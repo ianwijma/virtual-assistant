@@ -147,7 +147,8 @@ jobs:
           path: ~/.cache/heem-voice-models
           key: speech-models-${{ hashFiles('crates/voice/models.toml') }}
 
-      # Also when the panel's test failed: the two do not depend on each other.
+      # Also when the panel's test failed. It takes the licence list that `just
+      # e2e` made, which the web app's build needs.
       - name: The saved copy and talking in a browser
         if: ${{ !cancelled() }}
         run: HEEM_VOICE_MODELS="$HOME/.cache/heem-voice-models" just e2e-saved-copy

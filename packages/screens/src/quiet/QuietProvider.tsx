@@ -16,6 +16,8 @@ export type Quiet = {
   /** A marked change is about a record whose key passes the test. */
   isWaiting: (recordKeyTest: (recordKey: string) => boolean) => boolean;
   tryAgain: () => void;
+  /** What the app around the screens has to say at their top. */
+  notice?: ReactNode;
 };
 
 const allQuiet: Quiet = {
@@ -34,8 +36,8 @@ export function useQuiet(): Quiet {
 }
 
 /**
- * For what sits under a frame that draws the banner and the wait line itself:
- * the screens in it draw neither again.
+ * For what sits under a frame that draws the banner, the wait line and the
+ * notice itself: the screens in it draw none of them again.
  */
 export function QuietFramed({
   drawn = true,
@@ -48,7 +50,14 @@ export function QuietFramed({
   const quiet = useQuiet();
   const framed = useMemo(
     () =>
-      drawn ? { ...quiet, bannerShown: false, waitLineShown: false } : quiet,
+      drawn
+        ? {
+            ...quiet,
+            bannerShown: false,
+            waitLineShown: false,
+            notice: undefined,
+          }
+        : quiet,
     [quiet, drawn],
   );
   return (
@@ -67,9 +76,11 @@ export function QuietProvider({
   bridge,
   bannerElsewhere = false,
   onReachHome,
+  notice,
   children,
 }: {
   bridge: Bridge;
+  notice?: ReactNode;
   /**
    * Given while home cannot be reached in a way that the session does not tell,
    * such as a page that is too old for its server. "Try again" then calls this.
@@ -118,11 +129,13 @@ export function QuietProvider({
             change.record_key !== undefined && recordKeyTest(change.record_key),
         ),
       tryAgain: onReachHome ?? (() => tryAgain(bridge)),
+      notice,
     };
   }, [
     bridge,
     bannerElsewhere,
     onReachHome,
+    notice,
     reach,
     copyUpToDateAt,
     waitingChanges,

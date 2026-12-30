@@ -90,6 +90,7 @@ import { useHouseholdDevices } from "../settings/useHouseholdDevices";
 import type { MicrophoneMute } from "../settings/useMicrophoneMute";
 import { AssistantFigure } from "./AssistantFigure";
 import { EnrolmentCards } from "./EnrolmentCards";
+import { LostCallNotice } from "./LostCallNotice";
 import {
   acknowledgeAction,
   moveAction,
@@ -169,7 +170,10 @@ export type DesktopScreensProps = {
    * and no person at its foot. Default false.
    */
   householdDevice?: boolean;
-  /** Whether the microphone and the speaker of a household computer work. */
+  /**
+   * Whether the microphone and the speaker work, where the app around these
+   * screens knows: a household computer and the web app.
+   */
   listeningNow?: MissingSound;
   /**
    * A conversation is open that this screen did not start (a wake-word turn):
@@ -210,6 +214,11 @@ export type DesktopScreensProps = {
    * The screens then say so, and "Try again" calls this.
    */
   onReachHome?: () => void;
+  /**
+   * Why talking does not work, for the top of whatever shows the call. Given
+   * only during a call.
+   */
+  callNotice?: ReactNode;
   /** The one playback of the app, kept above every page. */
   playback: MediaPlayback;
   /** Called for each card that arrives. */
@@ -272,6 +281,7 @@ export function DesktopScreens({
   microphoneMute,
   assistantWindow,
   onReachHome,
+  callNotice,
   playback,
   onCard,
   onOpenPlayer,
@@ -283,6 +293,8 @@ export function DesktopScreens({
 }: DesktopScreensProps) {
   const {
     canTalk,
+    hearsWakeWord = true,
+    tellsLostCall,
     leftOutAreas,
     openCardPage,
     openEmailInMail,
@@ -438,7 +450,9 @@ export function DesktopScreens({
     muted,
     toggleMute,
     end: endConversation,
+    lostCall,
     start,
+    callAgain,
   } = useTalking(bridge, {
     shown,
     signedIn: session.signedIn,
@@ -790,6 +804,16 @@ export function DesktopScreens({
     if (assistantWindow) assistantWindow.open(true);
     else if (start()) setOpenKey("assistant");
   };
+  // Only home back again can take the call.
+  const notice =
+    callNotice ??
+    (tellsLostCall && lostCall && session.signedIn ? (
+      <LostCallNotice
+        onCallAgain={() => {
+          if (callAgain()) setOpenKey("assistant");
+        }}
+      />
+    ) : undefined);
   const callProps = {
     assistantName,
     figure,
@@ -838,7 +862,13 @@ export function DesktopScreens({
   const person = householdDevice ? undefined : sidePerson;
   const coveredCall =
     covered && foldedCall && coveredCallPlace
-      ? createPortal(<FoldedCall {...foldedCall} />, coveredCallPlace)
+      ? createPortal(
+          <>
+            {callNotice ? <div className="mb-2">{callNotice}</div> : null}
+            <FoldedCall {...foldedCall} />
+          </>,
+          coveredCallPlace,
+        )
       : null;
 
   const onOpen = (key: string) => {
@@ -855,6 +885,7 @@ export function DesktopScreens({
         bridge={bridge}
         bannerElsewhere={householdDevice}
         onReachHome={onReachHome}
+        notice={notice}
       >
         <CardHost parts={cardHostParts}>
           <StageScreen
@@ -910,6 +941,7 @@ export function DesktopScreens({
           notifications={notifications}
           assistantName={assistantName}
           canTalk={canTalk}
+          wakeHintShown={hearsWakeWord}
           onTalk={() =>
             assistantWindow
               ? assistantWindow.open()
@@ -1016,7 +1048,7 @@ export function DesktopScreens({
             onDraftChange={emailWords.setDraft}
             onEnd={spokenOpen ? endConversation : undefined}
             speakerChip={speakerChip}
-            wakeHintShown={wakeHintShown}
+            wakeHintShown={(wakeHintShown ?? true) && hearsWakeWord}
           />
         )
       ) : openKey === "chat" ? (
@@ -1139,6 +1171,7 @@ export function DesktopScreens({
       bridge={bridge}
       bannerElsewhere={householdDevice}
       onReachHome={onReachHome}
+      notice={notice}
     >
       <CardHost parts={cardHostParts}>
         {layout}

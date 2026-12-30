@@ -41,8 +41,10 @@ export type BrowserPlatform = AppPlatform & {
 
 export const browserPlatform: BrowserPlatform = {
   isPhoneApp: false,
-  // Not yet: the page has no microphone and no sound.
-  canTalk: false,
+  canTalk: true,
+  // Not yet: a call starts with a touch.
+  hearsWakeWord: false,
+  tellsLostCall: true,
   // It is only a name so far.
   leftOutAreas: ["clipboard"],
   registrationForm: () => "web_app",

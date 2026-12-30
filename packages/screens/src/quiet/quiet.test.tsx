@@ -10,6 +10,7 @@ import {
 } from "@testing-library/react";
 import { useEffect } from "react";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
+import { useBannerRoom } from "../layout/NarrowPage";
 import { AdminReach, useRefreshCount } from "./AdminReach";
 import { AdminWaitLine } from "./AdminWaitLine";
 import { AwayFrame } from "./AwayFrame";
@@ -102,6 +103,49 @@ test("the household tablet has the bar outside the areas and no count", async ()
   expect(screen.getByTestId("list").textContent).toBe("marked");
   // The areas were not mounted again.
   expect(screen.getByLabelText("Draft")).toBe(draft);
+});
+
+test("a narrow page keeps room for a notice, also beside the banner", async () => {
+  // jsdom lays nothing out: each banner is 40 high here.
+  Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
+    configurable: true,
+    get(this: HTMLElement) {
+      return this.querySelectorAll('[role="status"], p').length * 40;
+    },
+  });
+  function Page() {
+    const { bannerRef, style } = useBannerRoom();
+    return (
+      <div data-testid="page" style={style}>
+        <QuietTop bannerRef={bannerRef} />
+      </div>
+    );
+  }
+  try {
+    const core = fakeCore();
+    render(
+      <QuietProvider bridge={core.bridge} notice={<p>A notice</p>}>
+        <Page />
+      </QuietProvider>,
+    );
+    const room = () =>
+      screen.getByTestId("page").style.getPropertyValue("--quiet-room");
+    await core.start();
+    expect(room()).toBe("calc(40px + var(--s-2))");
+    cleanup();
+    render(
+      <QuietProvider
+        bridge={core.bridge}
+        notice={<p>A notice</p>}
+        onReachHome={() => {}}
+      >
+        <Page />
+      </QuietProvider>,
+    );
+    expect(room()).toBe("calc(80px + var(--s-2))");
+  } finally {
+    Reflect.deleteProperty(HTMLElement.prototype, "offsetHeight");
+  }
 });
 
 /** Longer than the web admin waits before it says that home is gone. */

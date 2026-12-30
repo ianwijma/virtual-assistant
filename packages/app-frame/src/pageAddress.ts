@@ -27,6 +27,7 @@ export function addressOf(page: FramePage): string {
 type Parts = Pick<
   AppPlatform,
   | "canTalk"
+  | "registrationForm"
   | "leftOutAreas"
   | "commandKeys"
   | "assistantWindowSettings"
@@ -50,7 +51,8 @@ function hasGroup(groupId: string, parts: Parts): boolean {
     case "notifications":
       return !!(parts.cardText ?? parts.systemNotifications);
     case "sound":
-      return parts.canTalk;
+      // As the settings show it: a browser plays none of these sounds.
+      return parts.canTalk && parts.registrationForm() !== "web_app";
     case "updates":
       return parts.appUpdate !== undefined;
     default:

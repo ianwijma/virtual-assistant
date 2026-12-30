@@ -17,8 +17,38 @@ import { REMOVAL_WAIT_MS, WITHDRAW_WAIT_MS } from "./session";
 import { createTabPlace } from "./tabPlace";
 import { START_WAIT_MS } from "./WebApp";
 
+/** The microphone and speaker of the browser, which jsdom has none of. */
+const devices = vi.hoisted(() => ({ openMicrophones: 0, isRefused: false }));
+vi.mock("./sound/soundDevices", async (original) => {
+  const real = await original<typeof import("./sound/soundDevices")>();
+  const browserSoundDevices: typeof real.browserSoundDevices = {
+    mayOpenMicrophone: () => true,
+    async openMicrophone() {
+      if (devices.isRefused) throw new real.MicrophoneError("refused");
+      devices.openMicrophones++;
+      return {
+        stream: {} as MediaStream,
+        close: () => void devices.openMicrophones--,
+      };
+    },
+    openOutput: () => ({
+      ready: Promise.resolve(),
+      openCorePort: () => ({}) as MessagePort,
+      closeCorePort() {},
+      resume() {},
+      isPlaying: () => true,
+      hear() {},
+      close() {},
+    }),
+  };
+  return { ...real, browserSoundDevices };
+});
+
 afterEach(() => {
+  // Before the count: it closes the microphone of a call that is still on.
   cleanup();
+  devices.openMicrophones = 0;
+  devices.isRefused = false;
   localStorage.clear();
   sessionStorage.clear();
   history.replaceState(null, "", "/app/");
@@ -91,7 +121,7 @@ async function openPage(
     receive(JSON.stringify({ type, id: 1, body, re }));
   const open = vi.fn(async (given: CoreEvents) => {
     events = given;
-    return createBridge({
+    const bridge = createBridge({
       start: (listener) => {
         receive = listener;
       },
@@ -104,6 +134,13 @@ async function openPage(
       },
       close: () => {},
     });
+    const sound = {
+      join() {},
+      leave() {},
+      listen() {},
+      microphoneQuiet() {},
+    };
+    return { ...bridge, sound };
   });
   await act(async () => {
     render(
@@ -233,7 +270,7 @@ test("a browser that is set up opens without home, until home removed it", async
   expect(loadAnew).toHaveBeenCalledOnce();
 });
 
-test("a personal browser is the app by typing alone, with no way to call", async () => {
+test("a personal browser is the app, with calls and without what it cannot do", async () => {
   const { say, bodiesOf } = await openPage({
     "device_copy.identity_read": signedInAs,
     "device_copy.settings_read": [
@@ -255,8 +292,8 @@ test("a personal browser is the app by typing alone, with no way to call", async
   await say("assistants.assigned", {
     assistants: [{ assistant: "juno", name: "Juno", wake_phrases: [] }],
   });
-  const calls = () => button(/^Talk to|^Start a conversation/);
   // It opens on Chat, as the person chose.
+  expect(button("Start a conversation")).toBeTruthy();
   fireEvent.change(screen.getByRole("textbox", { name: "Message Juno" }), {
     target: { value: "Hello" },
   });
@@ -264,15 +301,13 @@ test("a personal browser is the app by typing alone, with no way to call", async
   expect(bodiesOf("voice.typed")).toMatchObject([
     { assistant: "juno", text: "Hello" },
   ]);
-  expect(calls()).toBeNull();
   await press("Assistant");
-  expect(calls()).toBeNull();
+  expect(button("Talk to Juno")).toBeTruthy();
   await press("Overview");
-  expect(calls()).toBeNull();
-  await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: /^Chat with Juno/ }));
-  });
-  expect(screen.getByRole("textbox", { name: "Message Juno" })).toBeTruthy();
+  expect(button(/^Talk to Juno/)).toBeTruthy();
+  // Nothing hears the wake word yet.
+  expect(screen.getByText("Tap to talk")).toBeTruthy();
+  expect(screen.queryByText(/say “Hey/)).toBeNull();
   expect(button("Clipboard")).toBeNull();
   expect(bodiesOf("call.start")).toEqual([]);
 
@@ -297,6 +332,95 @@ test("a personal browser is the app by typing alone, with no way to call", async
     fireEvent.click(screen.getByRole("button", { name: /^Accent/ }));
   });
   expect(screen.getByText("This web app")).toBeTruthy();
+});
+
+/** A personal browser with its assistant, a call to it started by a touch. */
+async function startCall() {
+  const page = await openPage({ "device_copy.identity_read": signedInAs });
+  await page.say(...welcome("d1", "ada"));
+  await page.say("assistants.assigned", {
+    assistants: [{ assistant: "juno", name: "Juno", wake_phrases: [] }],
+  });
+  await press("Assistant");
+  await press("Talk to Juno");
+  return page;
+}
+
+test("a call opens the microphone at the touch, and End closes it", async () => {
+  const { bodiesOf } = await startCall();
+  expect(bodiesOf("call.start")).toEqual([{ assistant: "juno" }]);
+  expect(devices.openMicrophones).toBe(1);
+  await press("End");
+  expect(bodiesOf("call.end")).toHaveLength(1);
+  expect(devices.openMicrophones).toBe(0);
+});
+
+const lost = () =>
+  screen.queryByText("The call ended because the connection was lost.");
+
+test("a call that is lost with its connection is told once home is back, and called again", async () => {
+  const { say, bodiesOf } = await startCall();
+  await say("session.connect_failed", {});
+  expect(devices.openMicrophones).toBe(0);
+  expect(lost()).toBeNull();
+  await say(...welcome("d1", "ada"));
+  expect(lost()).toBeTruthy();
+  await press("Call again");
+  expect(bodiesOf("call.start")).toEqual([
+    { assistant: "juno" },
+    { assistant: "juno" },
+  ]);
+  expect(devices.openMicrophones).toBe(1);
+  expect(lost()).toBeNull();
+});
+
+test("a lost call can be tried again when home refuses the next one", async () => {
+  const { say, answers, bodiesOf } = await startCall();
+  await say("session.connect_failed", {});
+  await say(...welcome("d1", "ada"));
+  answers["call.start"] = ["permission.denied", { action: "call.start" }];
+  await press("Call again");
+  expect(bodiesOf("call.start")).toHaveLength(2);
+  expect(devices.openMicrophones).toBe(0);
+  expect(lost()).toBeTruthy();
+});
+
+test("a call that was ended is not told as lost", async () => {
+  const { say } = await startCall();
+  await press("End");
+  await say("session.connect_failed", {});
+  await say(...welcome("d1", "ada"));
+  expect(lost()).toBeNull();
+});
+
+test("a refused microphone is told on every screen of the call, and typing stays", async () => {
+  devices.isRefused = true;
+  const widthBefore = window.innerWidth;
+  const bar = () => screen.queryAllByText(/^Heem may not use the microphone/);
+  try {
+    for (const width of [widthBefore, 390]) {
+      window.innerWidth = width;
+      await startCall();
+      expect(bar()).toHaveLength(1);
+      expect(screen.getByText("No microphone")).toBeTruthy();
+      expect(screen.queryByText("Listening")).toBeNull();
+      // Narrow, the chat is a page of its own with the call folded on it.
+      // The call's own button: narrow, the tab bar has one of this name too.
+      const [chat] = screen.getAllByRole("button", { name: "Chat" });
+      await act(async () => {
+        if (chat) fireEvent.click(chat);
+      });
+      expect(bar()).toHaveLength(1);
+      expect(
+        screen.getByRole("textbox", { name: "Message Juno" }),
+      ).toBeTruthy();
+      await press("End");
+      expect(bar()).toEqual([]);
+      cleanup();
+    }
+  } finally {
+    window.innerWidth = widthBefore;
+  }
 });
 
 test("what home says before the kept sign-in is read is heard by all", async () => {

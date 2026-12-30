@@ -2,11 +2,15 @@ import { startAppFrame } from "@heem/app-frame";
 import type { AppPlatform } from "@heem/app-frame/platform";
 import { SetupScreen, WaitingPane } from "@heem/app-frame/setup-screens";
 import type { Bridge, WaitingRegistration } from "@heem/bridge";
-import type { SavedCopyOpenFailure } from "@heem/bridge/saved-copy-worker";
+import type {
+  SavedCopyBridge,
+  SavedCopyOpenFailure,
+} from "@heem/bridge/saved-copy-worker";
 import { OutOfReachBanner } from "@heem/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CoreEvents } from "./bridge";
 import { type BrowserPlatform, platformOfFrame } from "./browserPlatform";
+import { capabilities } from "./browserPlatform/capabilities";
 import { type Connection, FirstScreen } from "./FirstScreen";
 import {
   CouldNotStart,
@@ -22,6 +26,9 @@ import { clearBrowser, isResetNoted, noteReset } from "./reset/clearBrowser";
 import { createResetRules } from "./reset/resetRules";
 import { SettingsPage } from "./SettingsPage";
 import { followSignIn, type Session, type SetUpAs, type View } from "./session";
+import { type BrowserSound, createBrowserSound } from "./sound/browserSound";
+import { keepsMicrophone } from "./sound/keepsMicrophone";
+import { browserSoundDevices } from "./sound/soundDevices";
 import type { TabPlace } from "./tabPlace";
 
 /** How long the first welcome may take, as in the admin panel. */
@@ -29,7 +36,7 @@ export const START_WAIT_MS = 15_000;
 
 /** The core of the web app, and what clears its copy without one. */
 export type WebAppCore = {
-  open: (events: CoreEvents) => Promise<Bridge>;
+  open: (events: CoreEvents) => Promise<SavedCopyBridge>;
   /** Rejects when the browser did not clear it. */
   clearCopy: () => Promise<void>;
   /** Home is in reach: keep what `clearCopy` needs without home, if missing. */
@@ -76,6 +83,7 @@ export function WebApp({
     bridge: Bridge;
     wiring: ReturnType<typeof startAppFrame>;
     framePlatform: AppPlatform;
+    sound: BrowserSound;
   }>();
   // Set while home has this browser signed in on the open connection.
   const [signedInDevice, setSignedInDevice] = useState<string>();
@@ -106,6 +114,7 @@ export function WebApp({
     let isClosedToClear = false;
     let isHousehold = false;
     let bridge: Bridge | undefined;
+    let sound: BrowserSound | undefined;
     isRemoved.current = false;
     const resetRules = createResetRules({
       isHousehold: () => isHousehold,
@@ -120,6 +129,8 @@ export function WebApp({
     const end = () => {
       if (isDone) return false;
       isDone = true;
+      // First, so that the microphone's way to the core ends while it is there.
+      sound?.close();
       bridge?.close();
       resetRules.stop();
       return true;
@@ -187,7 +198,17 @@ export function WebApp({
         openedBridge.close();
         return;
       }
-      bridge = openedBridge;
+      // Its bridge is the one for everything from here on: it has to see each
+      // message of a call. Outside a call it does nothing.
+      sound = createBrowserSound({
+        bridge: openedBridge,
+        core: openedBridge.sound,
+        devices: browserSoundDevices,
+        page: document,
+        capabilities,
+        keepsMicrophone: keepsMicrophone(navigator),
+      });
+      bridge = sound.bridge;
       bridge.on("device_copy.save_failed", ({ reason }) => {
         if (reason === "place_taken") copyTaken();
       });
@@ -232,7 +253,7 @@ export function WebApp({
         isResetUnderWay: resetRules.isNoted,
         onUnreadable: breakDown,
       });
-      setOpened({ bridge, wiring, framePlatform });
+      setOpened({ bridge, wiring, framePlatform, sound });
     }, breakDown);
     const deadline = setTimeout(
       () => setConnection((now) => (now === "connecting" ? "silent" : now)),
@@ -294,6 +315,7 @@ export function WebApp({
       <PersonalApp
         wiring={opened.wiring}
         platform={opened.framePlatform}
+        sound={opened.sound}
         onReachHome={needsNewPage ? loadAnew : undefined}
       />
     );

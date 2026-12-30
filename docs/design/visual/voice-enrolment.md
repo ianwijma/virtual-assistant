@@ -78,6 +78,16 @@ The recording step in motion is on
     it in its settings, then try again." The microphone picker, then
     "Try again" (primary). There is no "Open settings": the desktop has
     no one place to allow it.
+- **The web app has words of its own** (decision 2729), under the banner
+  "Juno cannot use the microphone.", each with one button. None found is as on
+  the phone.
+
+  | Why | Title | Text | Button |
+  |---|---|---|---|
+  | Not allowed | Allow the microphone | Allow it for this page in the browser, then try again. | Try again |
+  | Used by another app | The microphone is not available | Another app may be using it. Close that app, then try again. | Try again |
+  | No certificate | This device needs a certificate | The browser gives Heem no microphone without the certificate of your home. | Show how |
+
 - **Leaving halfway asks first:** "Stop recording? Nothing is kept." The
   recordings are then thrown away. Every way out of a running recording
   asks (decision 1965): within the settings, and also leaving the

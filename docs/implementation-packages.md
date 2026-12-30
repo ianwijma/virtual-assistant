@@ -1863,6 +1863,27 @@ Done when: A test page has a spoken conversation with the real server, and recov
 
 Design: [web app](design/technical/clients/web-voice.md#voice-and-chat), [summoning](design/technical/voice/summoning.md), [wake word](design/technical/voice/wake-word.md), [protocol](design/technical/server/protocol.md#playback-position-and-stopping-speech).
 
+### Web app 10: the call, with the figure
+
+A building thread. Slice 10 of [the web app plan](https://artifact.wijma.cloud/page/uqvy0o27), which keeps the state of these slices in place of the Heem Build Plan.
+
+- The call screen with Mute, Chat and End, which folds into the chat. On a wide window the call is the stage.
+- The words under the figure follow the speech. A typed message gets a silent answer.
+- A bar says why talking does not work, with one button.
+- The moving figure, drawn in the browser, with a still picture where that fails.
+- Recording a voice, in the set-up and in the settings.
+- A personal page hears the wake word while it is visible, when the person switched that on. Listening on after an answer is off at first.
+- Several pull requests: the call, the figure, recording a voice, then the wake word.
+- Not in it: the household screen, and the speed on an old tablet (slice 11). Nothing of this was tried on an iPhone yet.
+
+Owns: `apps/web-voice`, without its notifications and service worker (slice 8), and `packages/figure-view`. It also changes `packages/app-frame`, `packages/screens`, `packages/bridge`, `crates/bridge-wasm`, `crates/bridge`, `crates/device-store` and `figures`.
+
+Needs: Web app 7, Web app 9.
+
+Done when: A person holds a call in the browser, as on the phone.
+
+Design: [web app](design/technical/clients/web-voice.md#voice-and-chat), [its look](design/visual/voice-page.md), [talking screens](design/visual/talking-screens.md), [rendering](design/technical/figure/rendering.md), [voice enrolment screens](design/visual/voice-enrolment.md), [wake word](design/technical/voice/wake-word.md).
+
 ### Clipboard
 
 A building thread.

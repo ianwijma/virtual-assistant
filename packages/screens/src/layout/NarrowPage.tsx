@@ -9,12 +9,14 @@ export const topBarOffset =
   "calc(var(--s-3) * 2 + var(--control-h-sm) + var(--s-4) + 2px + var(--safe-top, 0px) + var(--quiet-room, 0px))";
 
 /**
- * The room a banner in the dock takes from the content: give `bannerRef` to
- * `QuietTop` and put `style` on an element around what keeps the room.
+ * The room that the banner and the notice in the dock take from the content:
+ * give `bannerRef` to `QuietTop` and put `style` on an element around what
+ * keeps the room.
  */
 export function useBannerRoom() {
   const [bannerRef, height] = useMeasuredHeight();
-  const shown = useQuiet().bannerShown;
+  const { bannerShown, notice } = useQuiet();
+  const shown = bannerShown || !!notice;
   const style = {
     "--quiet-room": shown ? `calc(${height}px + var(--s-2))` : "0px",
   } as CSSProperties;

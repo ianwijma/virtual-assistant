@@ -59,15 +59,30 @@ export function useTalking(
   // that ends its call, answers it.
   const startId = useRef<number | undefined>(undefined);
   const [callStart, setCallStart] = useState<number>();
+  // The assistant of a call whose connection dropped, until a call starts.
+  const [lostCall, setLostCall] = useState<ShownAssistant>();
+  // The same, while home has not refused the call that came after it.
+  const lostBefore = useRef<ShownAssistant>(undefined);
+  /** The assistant of the call that starts. */
+  const startWith = useRef("");
   const call = useCall({
     onStart: () => {
-      startId.current = bridge.send("call.start", { assistant: assistantId });
+      lostBefore.current = lostCall;
+      setLostCall(undefined);
+      startId.current = bridge.send("call.start", {
+        assistant: startWith.current,
+      });
       setCallStart(startId.current);
     },
     onMute: (muted) => bridge.send("call.mute", { muted }),
     onEnd: () => bridge.send("call.end", {}),
   });
   const resetCall = call.reset;
+  // For the listeners below: the call that a drop would take with it.
+  const onCall = useRef<ShownAssistant>(undefined);
+  onCall.current = call.callOn
+    ? { assistantId, name: assistantName }
+    : undefined;
   useEffect(() => {
     if (!call.callOn) setCallAssistant(undefined);
   }, [call.callOn]);
@@ -149,9 +164,17 @@ export function useTalking(
   useEffect(() => {
     const ofThisCall = (re: number | undefined) =>
       re !== undefined && re === startId.current;
+    const loseCall = () => {
+      if (onCall.current) setLostCall(onCall.current);
+      resetCall();
+      setSpokenOpen(false);
+    };
     const stops = [
       bridge.on("permission.denied", (_, envelope) => {
-        if (ofThisCall(envelope.re)) resetCall();
+        if (!ofThisCall(envelope.re)) return;
+        resetCall();
+        // Such as a home that has just started: the person can try again.
+        setLostCall(lostBefore.current);
       }),
       // Any other `voice.closed` leaves the call on: a typed turn in it that
       // ends, or the late end of an earlier call.
@@ -165,20 +188,22 @@ export function useTalking(
         if (message.from === "heard") setSpokenOpen(true);
       }),
       // The connection dropped: the call is lost with it.
-      bridge.on("session.connect_failed", () => {
-        resetCall();
-        setSpokenOpen(false);
-      }),
+      bridge.on("session.connect_failed", loseCall),
       // A new session (after a lost connection) starts with no call.
-      bridge.on("session.welcome", () => {
-        resetCall();
-        setSpokenOpen(false);
-      }),
+      bridge.on("session.welcome", loseCall),
     ];
     return () => {
       for (const stop of stops) stop();
     };
   }, [bridge, resetCall]);
+
+  const startWithAssistant = (id: string, name = "Assistant") => {
+    if (id === "" || !signedIn) return false;
+    setCallAssistant({ assistantId: id, name });
+    startWith.current = id;
+    call.startCall();
+    return true;
+  };
 
   const live = call.callOn || conversationOpen;
   const heard = owner !== undefined && (serverHears || owner.talkKeyOn);
@@ -204,12 +229,15 @@ export function useTalking(
     end,
     /** Whether a call can start: there is an assistant, and home is there. */
     canStart: assistantId !== "" && signedIn,
-    /** Start a call. False when it cannot. */
-    start: () => {
-      if (assistantId === "" || !signedIn) return false;
-      setCallAssistant({ assistantId, name: assistantName });
-      call.startCall();
-      return true;
-    },
+    /** The assistant of a call that ended because the connection was lost. */
+    lostCall,
+    /**
+     * Start a call with the assistant that is shown. False when it cannot. It
+     * takes nothing: a button may give it its click.
+     */
+    start: () => startWithAssistant(assistantId, assistantName),
+    /** The same, with the assistant of the lost call. */
+    callAgain: () =>
+      startWithAssistant(lostCall?.assistantId ?? "", lostCall?.name),
   };
 }
