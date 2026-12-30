@@ -10,6 +10,7 @@
 | [implementation-packages.md](implementation-packages.md) | What each part of the plan builds, needs and is done by. Agreed | Yes, while building |
 | [implementation-kickoff.md](implementation-kickoff.md) | When each thread can start, with its one-line goal and the rules a thread follows. Agreed | Yes, while building |
 | [web-app-iphone-plan.md](web-app-iphone-plan.md) | What the web app needs to serve an iPhone and an iPad, in parts | Yes, while building |
+| [install-web-app.md](install-web-app.md) | For the people of a household: how to use Heem in a browser. A part of the install guide, which is not written yet | Yes |
 | [development-machine.md](development-machine.md) | The tools and keys on the machine the threads run on | Yes |
 | [open-questions.md](open-questions.md) | Every open question in one list, for the owner to answer from | Yes |
 | [reference/existing-voice-assistant.md](reference/existing-voice-assistant.md) | Findings from the earlier voice assistant project | Rarely |

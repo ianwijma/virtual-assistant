@@ -7,7 +7,9 @@ its slices, which are named here by number. The research is in
 [iPhone and iPad](reference/ios.md#the-web-app-on-an-iphone).
 
 Status: a plan. The parts are not work packages yet, and the owner starts
-every thread. All of it is in the first release (decision 2633).
+every thread. All of it is in the first release (decision 2633). Slice 14, the
+test of the web app as a whole, does not wait for it (decision 2811): the
+iPhone and the iPad are still to be tried, in the parts below.
 
 ## What a person gets
 
@@ -33,7 +35,7 @@ These are small. The thread of the slice takes them along.
 | 8. Notifications while it is open | Its service worker is written so that push can be added to it. Its line "never to a closed page" no longer holds (decision 2630) |
 | 9. Sound in the browser | The microphone is opened once and kept while the page is visible, so that iOS asks as rarely as it can. How often that is, the try finds out. A phone call that takes the microphone is recovered from |
 | 11. The household screen | It is also tried on an iPad, on the Home Screen |
-| 14. Tested as a whole | It waits for the parts below, and an iPhone is one of the real devices |
+| 14. Tested as a whole | Nothing: it goes ahead without an iPhone (decision 2811). [Tried on iPhone and iPad](#tried-on-iphone-and-ipad) does that later |
 
 ## The parts
 
@@ -46,7 +48,7 @@ These are small. The thread of the slice takes them along.
 | [Alarms on a closed web app](#alarms-on-a-closed-web-app) | Slice 12, Notifications while closed | |
 | [Widget design](#widget-design) | Nothing | Now |
 | [Widget on Android](#widget-on-android) | Widget design | |
-| [Tried on iPhone and iPad](#tried-on-iphone-and-ipad) | Slice 13, and every part above except the widget | Before slice 14 |
+| [Tried on iPhone and iPad](#tried-on-iphone-and-ipad) | Slice 13, and every part above except the widget | Before the first release |
 
 ### A try on a real iPhone
 
@@ -215,8 +217,8 @@ does so right after unlocking.
 - The household form on an iPad: the screen stays on, it hears the wake word,
   and what a person has to touch after a restart. Guided Access can hold the
   iPad in Heem; a person starts it by hand.
-- The install guide gets the steps for an iPhone, with pictures, and what an
-  iPhone can not do.
+- [The guide of the web app](install-web-app.md) gets the steps for an iPhone,
+  with pictures, and what an iPhone can not do.
 
 Needs also: an iPad, for the household form only.
 
