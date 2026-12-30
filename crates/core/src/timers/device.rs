@@ -307,6 +307,12 @@ impl DeviceTimer {
 }
 
 impl DeviceTimer {
+    /// Whether `device` must ring this timer now: an occurrence that is due and
+    /// did not ring yet, or one whose snooze has ended.
+    pub fn is_due_on(&self, device: &DeviceId, now: Timestamp) -> bool {
+        self.due_to_ring(device, now) || self.snooze_returns(device, now)
+    }
+
     /// The timer counts down to `due`.
     fn run_until(&mut self, due: Timestamp) {
         // A new due time ends a snooze or ring of an earlier one. This device's
@@ -782,9 +788,7 @@ impl DeviceTimers {
             .store
             .load_timers()?
             .into_iter()
-            .filter(|timer| {
-                timer.due_to_ring(&self.device, now) || timer.snooze_returns(&self.device, now)
-            })
+            .filter(|timer| timer.is_due_on(&self.device, now))
             .collect())
     }
 
@@ -1093,7 +1097,21 @@ impl DeviceTimers {
         change: ChangeId,
         cal: &dyn LocalCalendar,
     ) -> Result<LocalRing, PortError> {
-        let due_at = expected_due_at;
+        self.plan_later_ring(timer_id, expected_due_at, expected_due_at, now, change, cal)
+    }
+
+    /// [`Self::plan_local_ring`] for the occurrence due at `due_at`, of a timer
+    /// that still waits for the one at `expected_due_at`. That one, and those in
+    /// between, were missed and are over.
+    pub fn plan_later_ring(
+        &self,
+        timer_id: &TimerId,
+        expected_due_at: Timestamp,
+        due_at: Timestamp,
+        now: Timestamp,
+        change: ChangeId,
+        cal: &dyn LocalCalendar,
+    ) -> Result<LocalRing, PortError> {
         let mut timer = self
             .find(timer_id)?
             .ok_or_else(|| PortError::not_found("that timer is not on this device"))?;
@@ -1103,11 +1121,12 @@ impl DeviceTimers {
         if timer.timer_state == TimerState::Paused {
             return Err(PortError::refused("a paused timer does not ring"));
         }
-        if timer.next_due_at != Some(due_at) {
+        if timer.next_due_at != Some(expected_due_at) {
             return Err(PortError::refused(
                 "that occurrence is not the one the timer waits for",
             ));
         }
+        timer.next_due_at = Some(due_at);
         timer.mark_rung(due_at, now, cal);
         timer.ringing = Some(DeviceRing {
             due_at,

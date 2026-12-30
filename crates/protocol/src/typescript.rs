@@ -640,6 +640,12 @@ pub fn protocol_ts() -> String {
     o.message::<device_copy::DeviceTimersRead>();
     o.message::<device_copy::DeviceTimers>();
     o.message::<device_copy::DeviceTimersChanged>();
+    o.message::<device_copy::DeviceTimerRingsRead>();
+    o.plain::<device_copy::DeviceTimerRingState>();
+    o.plain::<device_copy::DeviceTimerRing>();
+    o.message::<device_copy::DeviceTimerRings>();
+    o.plain::<device_copy::DeviceSoundingRing>();
+    o.message::<device_copy::DeviceTimersSounding>();
     o.message::<device_copy::DeviceListsRead>();
     o.message::<device_copy::DeviceLists>();
     o.message::<device_copy::DeviceListsChanged>();

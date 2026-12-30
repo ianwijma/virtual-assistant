@@ -353,6 +353,94 @@ impl Message for DeviceTimersChanged {
     const TYPE: &'static str = "device_copy.timers_changed";
 }
 
+/// Page to core, in a web app: read what rings on this device. Answered by
+/// `device_copy.timer_rings`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct DeviceTimerRingsRead {}
+
+impl Message for DeviceTimerRingsRead {
+    const TYPE: &'static str = "device_copy.timer_rings_read";
+}
+
+/// Where a ring on this device is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum DeviceTimerRingState {
+    /// It is due, and nobody heard it yet: the page makes the sound if it can.
+    Due,
+    /// It was heard here, and nobody stopped or snoozed it.
+    Ringing,
+    /// It is due for so long that another device would have rung it by now. None
+    /// did, and it was not heard here.
+    Missed,
+}
+
+/// An occurrence of a timer or an alarm that rings on this device, or should.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct DeviceTimerRing {
+    /// The timer.
+    pub timer_id: TimerId,
+    /// A timer or an alarm, never a reminder.
+    pub timer_kind: TimerKind,
+    /// What the person called it. May be empty.
+    pub label: String,
+    /// The occurrence: the time it was due.
+    pub due_at: Timestamp,
+    /// The minute of the day an alarm is set for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub minute_of_day: Option<u16>,
+    /// Since when it has to ring: `due_at`, or the end of its snooze.
+    pub due_since: Timestamp,
+    /// When it was heard here. Absent until then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub rang_at: Option<Timestamp>,
+    /// Where it is.
+    pub ring_state: DeviceTimerRingState,
+}
+
+/// Core to page, in a web app: everything that rings on this device, or should.
+/// Sent on every change, and as the answer to `device_copy.timer_rings_read`.
+/// What another device rang, or somebody stopped, is not in it any more.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct DeviceTimerRings {
+    /// The rings, the oldest first. One for each timer.
+    pub rings: Vec<DeviceTimerRing>,
+    /// A timer or an alarm is set to ring on this device.
+    pub has_timer_to_ring: bool,
+}
+
+impl Message for DeviceTimerRings {
+    const TYPE: &'static str = "device_copy.timer_rings";
+}
+
+/// An occurrence the page makes a sound for.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct DeviceSoundingRing {
+    /// The timer.
+    pub timer_id: TimerId,
+    /// The occurrence: the time it was due.
+    pub due_at: Timestamp,
+    /// Since when it is heard. It counts as heard only when that is not before
+    /// the `due_since` of the ring.
+    pub sounding_since: Timestamp,
+}
+
+/// Page to core, in a web app: everything that sounds now. It replaces the
+/// list before it. The core rings a timer, and tells the server, only once it is
+/// in here. No answer: a change comes as `device_copy.timer_rings`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct DeviceTimersSounding {
+    /// What sounds. Empty: nothing.
+    pub sounding_rings: Vec<DeviceSoundingRing>,
+}
+
+impl Message for DeviceTimersSounding {
+    const TYPE: &'static str = "device_copy.timers_sounding";
+}
+
 /// Page to core: set a timer, alarm or reminder from the device's copy. The core
 /// saves it to the outbox. Answered by `device_copy.timer_saved`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -1746,6 +1834,27 @@ mod tests {
         round_trip(DeviceTimerSaved {
             saved: false,
             timer_id: TimerId("t1".into()),
+        });
+        round_trip(DeviceTimerRingsRead {});
+        round_trip(DeviceTimerRings {
+            rings: vec![DeviceTimerRing {
+                timer_id: TimerId("t1".into()),
+                timer_kind: TimerKind::Alarm,
+                label: "Work".into(),
+                due_at: Timestamp(9),
+                minute_of_day: Some(420),
+                due_since: Timestamp(9),
+                rang_at: None,
+                ring_state: DeviceTimerRingState::Missed,
+            }],
+            has_timer_to_ring: true,
+        });
+        round_trip(DeviceTimersSounding {
+            sounding_rings: vec![DeviceSoundingRing {
+                timer_id: TimerId("t1".into()),
+                due_at: Timestamp(9),
+                sounding_since: Timestamp(10),
+            }],
         });
         let change: DeviceTimerChange =
             serde_json::from_str(r#"{"timer_id":"t1","label":"x"}"#).unwrap();

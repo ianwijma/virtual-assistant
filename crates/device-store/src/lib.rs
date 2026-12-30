@@ -415,6 +415,11 @@ impl DeviceStore {
         self.closed.store(true, Ordering::SeqCst);
     }
 
+    /// Whether [`Self::close`] was called.
+    pub fn is_closed(&self) -> bool {
+        self.closed.load(Ordering::SeqCst)
+    }
+
     /// On a closed store: put the new sign-in in place of the old one, for the
     /// next start to carry over when it clears everything else.
     pub fn keep_for_next_start(

@@ -14,11 +14,16 @@ use heem_bridge::tauri::EVENT as BRIDGE_EVENT;
 use heem_core::notifications::schedule::LocalCalendar;
 use heem_core::ports::PortError;
 use heem_core::sync::SyncClient;
+#[cfg(test)]
+use heem_core::timers::DeviceTimers;
+use heem_core::timers::TimerId;
 use heem_core::timers::device::{DeviceRing, DeviceTimer, DeviceTimerStore};
-use heem_core::timers::{DeviceTimers, TimerId};
-use heem_device_copy::{OnTimerEvent, fold_timer_events};
+use heem_device_copy::{OnTimerEvent, fold_timer_events, ring_due_timers};
+pub use heem_device_copy::{RingSink, Ringing};
 use heem_protocol::Envelope;
-use heem_protocol::ids::{ChangeId, DeviceId, Timestamp};
+#[cfg(test)]
+use heem_protocol::ids::ChangeId;
+use heem_protocol::ids::{DeviceId, Timestamp};
 use heem_protocol::session::Welcome;
 use heem_protocol::signin::Granted;
 use tauri::{AppHandle, Listener};
@@ -29,23 +34,6 @@ use crate::system_calendar::household_calendar;
 
 /// How often the runner looks for a timer that is due.
 const STEP_EVERY: Duration = Duration::from_secs(1);
-
-/// A timer that rings now.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Ringing {
-    /// The timer's id.
-    pub timer_id: String,
-    /// What the person called it.
-    pub label: String,
-    /// The moment this occurrence was due, in milliseconds since 1970.
-    pub due_at: i64,
-}
-
-/// Where a ringing timer goes.
-pub trait RingSink: Send + Sync {
-    /// A timer rings.
-    fn ring(&self, ringing: Ringing);
-}
 
 /// How long the alarm sounds at most, when nobody stops it. The timer rings on
 /// without a sound: its card stays.
@@ -296,51 +284,16 @@ impl DesktopTimers {
             return Ok(());
         }
 
-        let timers = DeviceTimers::new(self.store.clone(), generation.device.clone());
-        for timer in timers.due(now)? {
-            let first_ring = timer
-                .next_due_at
-                .filter(|due| *due <= now && timer.last_rang_due_at != Some(*due));
-            let Some(due_at) = first_ring else {
-                // A snoozed occurrence rings again, once. The server knows the
-                // snooze already, so nothing goes to the outbox.
-                if let Some(snooze) = timer.snoozed
-                    && self.is_heard(&timer.timer_id, snooze.due_at, snooze.snoozed_until)
-                    && self.store.end_snooze(
-                        &timer.timer_id,
-                        snooze.snoozed_until,
-                        now,
-                        &generation,
-                    )?
-                {
-                    self.sink.ring(Ringing {
-                        timer_id: timer.timer_id.0,
-                        label: timer.label,
-                        due_at: snooze.due_at.0,
-                    });
-                }
-                continue;
-            };
-            if !self.is_heard(&timer.timer_id, due_at, due_at) {
-                continue;
-            }
-            // The same occurrence always has the same change id, so a resend is harmless.
-            let change_id = ChangeId(format!("rang-{}-{}", timer.timer_id.0, due_at.0));
-            let ring = timers.plan_local_ring(&timer.timer_id, due_at, now, change_id, cal)?;
-            // The outbox row is the queue: the relay sends it to the server.
-            if !self
-                .store
-                .ring_locally(due_at, &ring.timer_after, &ring.change, &generation)?
-            {
-                continue;
-            }
-            self.sink.ring(Ringing {
-                timer_id: timer.timer_id.0,
-                label: timer.label,
-                due_at: due_at.0,
-            });
-        }
-        Ok(())
+        // The server knows the end of a snooze here: it is not reported.
+        ring_due_timers(
+            &self.store,
+            &generation,
+            now,
+            cal,
+            &|timer_id, due_at, since| self.is_heard(timer_id, due_at, since),
+            &*self.sink,
+            false,
+        )
     }
 }
 

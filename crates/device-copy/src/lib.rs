@@ -22,6 +22,7 @@ mod figure_updates;
 mod home_file_routes;
 mod host;
 mod page_notices;
+mod ring_due_timers;
 mod timer_fold;
 mod timers;
 
@@ -37,6 +38,7 @@ pub use home_file_routes::{
 };
 pub use host::{HomeFiles, Host, Task};
 pub use page_notices::tell_page_of_changes;
+pub use ring_due_timers::{RingSink, Ringing, ring_due_timers};
 pub use timer_fold::{OnTimerEvent, fold_timer_events};
 pub use timers::{snooze_timer, stop_timer};
 
