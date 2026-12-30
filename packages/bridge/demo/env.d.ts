@@ -1,5 +1,5 @@
-// The few Bun and Node names the check scripts use, so the type check needs
-// no @types packages. Harness only.
+// The few Bun and Node names the check scripts use. `process` comes from the
+// types of Node, which the end-to-end tests bring. Harness only.
 declare const Bun: {
   serve(options: {
     port: number;
@@ -22,11 +22,6 @@ declare const Bun: {
     exists(): Promise<boolean>;
     text(): Promise<string>;
   } & Blob;
-};
-
-declare const process: {
-  env: Record<string, string | undefined>;
-  exit(code: number): never;
 };
 
 declare module "node:fs/promises" {

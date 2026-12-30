@@ -18,7 +18,8 @@ const core = {
 const root = document.getElementById("root");
 // An old browser has no `navigator.locks`.
 const place = createTabPlace(navigator.locks, PLACE_LOCK_NAME);
-if (root) {
+if (window.location.search === "?measure=figure") import("./measure/figure");
+else if (root) {
   createRoot(root).render(
     // No `light` or `dark` class: the tokens follow the device's appearance.
     <div className="min-h-[100dvh] bg-bg text-text">
