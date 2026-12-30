@@ -22,7 +22,7 @@ home.
    `http://192.168.1.20`. Type `http`, without an `s`. The address is the one
    that was chosen when the server was set up.
 3. Touch **Download the certificate**. Do not install it yet.
-4. Check that it is really yours. Open **Check the certificate first** on that
+4. Check that it is really yours (on Android, first read the part below). Open **Check the certificate first** on that
    page and compare the fingerprint with the one in the server's log. If you
    cannot read that log, ask who set up the server. Stop when they differ. You
    can skip this check on a home network where you trust everybody.
@@ -32,8 +32,9 @@ home.
 
 **On Android** use Chrome: Firefox there is not tried. Android may show the
 fingerprint only after you installed the certificate. Then do step 5 first, and
-compare before you open Heem or anything else: search the settings for the
-trusted certificates, and look under "User". Remove the certificate when the
+compare before you open Heem or anything else. Search the settings for "Trusted
+credentials", or on a Samsung "View security certificates", and look under
+"User". The names may differ on your phone. Remove the certificate when the
 fingerprint differs.
 
 ## 2. Open it and set it up
