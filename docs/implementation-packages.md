@@ -1949,6 +1949,26 @@ Done when: With the server off, both forms open. A person adds to a list and a t
 
 Design: [web app](design/technical/clients/web-voice.md), [data and sync](design/technical/server/data-and-sync.md), [protocol](design/technical/server/protocol.md#versions).
 
+### Web app 14: tested as a whole and released
+
+A building thread. Slice 14 of [the web app plan](https://artifact.wijma.cloud/page/uqvy0o27), which keeps the state of these slices in place of the Heem Build Plan.
+
+- One browser test for each form, on the packaged server: set up, chat, go offline, come back.
+- The check of the package also reads the service worker's list: every file in it is served as it was built.
+- A try by the owner on real devices, at home and at the Tailscale address, from a short list of steps. It also measures the figure on an older tablet (decision 2750).
+- The web app's part of the install guide: the certificate, the Tailscale address, and what works without home.
+- A fault of the web app that the try finds is fixed in this thread. Anything else becomes an issue.
+- It does not wait for [the iPhone plan](web-app-iphone-plan.md) (decision 2811).
+- Not in it: making a release, the rest of the install guide, the public domain ([issue 905](https://github.com/ianwijma/virtual-assistant/issues/905)) and moving to a new address ([issue 907](https://github.com/ianwijma/virtual-assistant/issues/907)).
+
+Owns: `packages/bridge/e2e/package` and `docs/install-web-app.md`. It also changes `packaging/server`, `.github/workflows/server.yml` and the helpers of the browser tests.
+
+Needs: Web app 13. For the try: a release candidate on the owner's test server.
+
+Done when: The tests pass on the package of a release candidate, the guide part is merged, and the owner has tried the web app on real devices or said that it can close without that.
+
+Design: [web app](design/technical/clients/web-voice.md), [networking](design/technical/server/networking.md), [implementation plan](implementation-plan.md).
+
 ### Clipboard
 
 A building thread.
@@ -2544,6 +2564,7 @@ Design: [implementation-plan](implementation-plan.md), [first release](design/te
 A building thread.
 
 - A short guide: install the server, create the first admin, pair the first device.
+- The part about the web app is written already, in [install-web-app.md](install-web-app.md). The guide takes it from there.
 
 Owns: `docs/install.md`.
 
