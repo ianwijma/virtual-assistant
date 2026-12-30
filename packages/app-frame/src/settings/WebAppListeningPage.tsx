@@ -20,18 +20,20 @@ export interface WebAppListeningApi {
   /** While the page is open and in view. Undefined until it is read. */
   isOn: () => boolean | undefined;
   /**
-   * Call it in the touch itself: the browser may ask for the microphone. Rejects
-   * when the browser did not keep it. "On" then goes back to what is kept. "Off"
-   * stays off, and is saved again by itself.
+   * Call it in the touch itself: the browser may ask for the microphone. It holds
+   * at once. When the browser does not keep it, the app around the frame says so.
    */
-  choose: (isOn: boolean) => Promise<void>;
+  choose: (isOn: boolean) => void;
 }
 
 /** What the page Listening of a web app needs. */
 export type WebAppListeningSetup = {
   api: WebAppListeningApi;
   bridge: Bridge;
-  /** Why the wake word is not heard now, with what the person can do. */
+  /**
+   * Why the wake word is not heard now, or that the switch was not saved, with
+   * what the person can do.
+   */
   notice?: ReactNode;
 };
 
@@ -113,14 +115,9 @@ export function WebAppListeningPage({
 }) {
   const hearsInView = useHearsInView(api);
   const listensOn = useListensOn(bridge);
-  const [isNotKept, setIsNotKept] = useState(false);
-  const chooseInView = (isOn: boolean) => {
-    setIsNotKept(false);
-    api.choose(isOn).catch(() => setIsNotKept(true));
-  };
   return (
     <div className="flex flex-col gap-4 py-3">
-      {isNotKept || listensOn.isRefused ? (
+      {listensOn.isRefused ? (
         <Banner kind="error">Your changes were not saved. Try again.</Banner>
       ) : null}
       {notice}
@@ -134,7 +131,7 @@ export function WebAppListeningPage({
             <Toggle
               aria-label={IN_VIEW}
               checked={hearsInView}
-              onCheckedChange={chooseInView}
+              onCheckedChange={api.choose}
             />
           </Setting>
         </SettingsGroup>

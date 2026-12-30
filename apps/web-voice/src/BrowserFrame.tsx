@@ -8,6 +8,7 @@ import {
   screenNoticeAnswer,
 } from "./browserPlatform";
 import { forgetAddress } from "./browserPlatform/pageAddresses";
+import { NotKeptNotice } from "./NotKeptNotice";
 import { ScreenNotice } from "./ScreenNotice";
 import { createScreenLock, type ScreenLock } from "./screenLock";
 import type { SetUpAs } from "./session";
@@ -92,9 +93,9 @@ export function BrowserFrame({
     sound.wakeWordProblem,
   );
   // From the start, not only once the settings show the switch.
-  const isListeningUnread = useSyncExternalStore(
+  const listeningFault = useSyncExternalStore(
     webAppListening.subscribe,
-    webAppListening.isUnread,
+    webAppListening.fault,
   );
   const screen = useScreenKeptOn(isHousehold);
   useEffect(() => {
@@ -126,10 +127,14 @@ export function BrowserFrame({
         onReachHome={onReachHome}
         callNotice={noticeOf(problem)}
         wakeWordNotice={
-          // No page is deaf without a word: somebody may have switched it on.
-          isListeningUnread
-            ? noticeOf("needs_touch", webAppListening.readAtTouch)
-            : noticeOf(wakeWordProblem)
+          listeningFault === "not_kept" ? (
+            <NotKeptNotice onTryAgain={webAppListening.tryAgain} />
+          ) : // No page is deaf without a word: somebody may have switched it on.
+          listeningFault === "unread" ? (
+            noticeOf("needs_touch", webAppListening.tryAgain)
+          ) : (
+            noticeOf(wakeWordProblem)
+          )
         }
         idleNotice={
           screen.isToTell ? (

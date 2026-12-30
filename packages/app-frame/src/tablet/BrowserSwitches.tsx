@@ -1,5 +1,5 @@
-import { Banner, Setting, Toggle } from "@heem/ui";
-import { useState, useSyncExternalStore } from "react";
+import { Setting, Toggle } from "@heem/ui";
+import { useSyncExternalStore } from "react";
 import { usePlatform } from "../platform/PlatformProvider";
 import { IN_VIEW, useHearsInView } from "../settings/WebAppListeningPage";
 
@@ -20,13 +20,9 @@ export function BrowserSwitches() {
     fullScreenSwitch?.isOn ?? none,
   );
   const hears = useHearsInView(webAppListening);
-  const [isNotKept, setIsNotKept] = useState(false);
   if (isFullScreen === undefined && hears === undefined) return null;
   return (
     <div>
-      {isNotKept ? (
-        <Banner kind="error">Your changes were not saved. Try again.</Banner>
-      ) : null}
       {isFullScreen === undefined ? null : (
         <Setting title={FULL_SCREEN}>
           <Toggle
@@ -41,10 +37,7 @@ export function BrowserSwitches() {
           <Toggle
             aria-label={HEARS}
             checked={hears}
-            onCheckedChange={(isOn) => {
-              setIsNotKept(false);
-              webAppListening?.choose(isOn).catch(() => setIsNotKept(true));
-            }}
+            onCheckedChange={webAppListening?.choose}
           />
         </Setting>
       )}

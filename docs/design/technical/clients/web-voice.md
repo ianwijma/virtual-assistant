@@ -251,8 +251,9 @@ voice need home, as on every client.
   off.
 - **A failure never opens the microphone.** When the browser cannot read the
   switch for the wake word, nobody is heard: the bar says so, on a personal page
-  too, and the page reads it again by itself. When it could not keep "off", the
-  page stays off, says that it was not saved, and saves it again.
+  too, and the page reads it again by itself. What somebody chose last always
+  holds on the page. Until the browser has kept it, the same bar says "Your
+  changes were not saved." with "Try again", and the page saves it again.
 - **A household page asks the browser to keep the screen on** while it is
   visible. Where the browser refuses, a bar on the idle screen says "This screen
   may turn off by itself. Set its screen timeout to never in the settings of
