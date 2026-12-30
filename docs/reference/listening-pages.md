@@ -8,7 +8,10 @@ This page says how they are done and what they found. It decides nothing.
 The design is in [wake word](../design/technical/voice/wake-word.md) and
 [rendering](../design/technical/figure/rendering.md).
 
-Status: the measurements are built. The tables are still empty.
+Status: measured on 30 December 2026, in
+[this run](https://github.com/ianwijma/virtual-assistant/actions/runs/52663873269).
+The figure on a real tablet follows in slice 14 of the web app (decision
+2750).
 
 ## Several listening pages on a small server
 
@@ -84,18 +87,36 @@ The limits of 1 second, 3 seconds and 100 ms were chosen for this table.
 
 With 4 cores and 4 GB:
 
-| Pages | Sound | Kept up with the sound | Processor, mean | Processor, highest second | Memory, highest | Phrases heard in time | Late | Missed | First message, median | First message, slowest | Work left after the last sound |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1, 2, 4, 8 | Silence and talk | to be filled in from the run | | | | | | | | | |
+| Pages | Sound | Kept up with the sound | Processor, mean | Processor, highest second | Memory, highest | Phrases heard in time | Late | Missed | Extra wakes | First message, median | First message, slowest | Work left after the last sound |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | Silence | Yes | 0% | 0% | 400 MB | - | - | - | 0 | - | - | 0.00 s |
+| 1 | Talk | Yes | 1% | 18% | 443 MB | 6 of 6 | 0 | 0 | 0 | 0.95 s | 0.96 s | 0.00 s |
+| 2 | Silence | Yes | 1% | 1% | 410 MB | - | - | - | 0 | - | - | 0.00 s |
+| 2 | Talk | Yes | 3% | 17% | 450 MB | 6 of 6 | 0 | 0 | 0 | 0.93 s | 0.98 s | 0.00 s |
+| 4 | Silence | Yes | 1% | 1% | 422 MB | - | - | - | 0 | - | - | 0.00 s |
+| 4 | Talk | Yes | 5% | 18% | 523 MB | 12 of 12 | 0 | 0 | 0 | 0.93 s | 0.97 s | 0.00 s |
+| 8 | Silence | Yes | 2% | 2% | 450 MB | - | - | - | 0 | - | - | 0.00 s |
+| 8 | Talk | Yes | 10% | 23% | 583 MB | 24 of 24 | 0 | 0 | 0 | 0.93 s | 1.00 s | 0.00 s |
 
 With 2 cores and 4 GB:
 
-| Pages | Sound | Kept up with the sound | Processor, mean | Processor, highest second | Memory, highest | Phrases heard in time | Late | Missed | First message, median | First message, slowest | Work left after the last sound |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1, 2, 4, 8 | Silence and talk | to be filled in from the run | | | | | | | | | |
+| Pages | Sound | Kept up with the sound | Processor, mean | Processor, highest second | Memory, highest | Phrases heard in time | Late | Missed | Extra wakes | First message, median | First message, slowest | Work left after the last sound |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | Silence | Yes | 1% | 1% | 405 MB | - | - | - | 0 | - | - | 0.00 s |
+| 1 | Talk | Yes | 3% | 30% | 475 MB | 6 of 6 | 0 | 0 | 0 | 0.98 s | 0.99 s | 0.00 s |
+| 2 | Silence | Yes | 1% | 1% | 409 MB | - | - | - | 0 | - | - | 0.00 s |
+| 2 | Talk | Yes | 5% | 31% | 446 MB | 6 of 6 | 0 | 0 | 0 | 0.98 s | 1.00 s | 0.00 s |
+| 4 | Silence | Yes | 2% | 2% | 420 MB | - | - | - | 0 | - | - | 0.00 s |
+| 4 | Talk | Yes | 11% | 40% | 470 MB | 12 of 12 | 0 | 0 | 0 | 0.97 s | 1.00 s | 0.00 s |
+| 8 | Silence | Yes | 4% | 4% | 449 MB | - | - | - | 0 | - | - | 0.00 s |
+| 8 | Talk | Yes | 22% | 52% | 577 MB | 24 of 24 | 0 | 0 | 0 | 0.97 s | 1.01 s | 0.00 s |
 
-The runner's processor and its one-core result: to be filled in from the
-run.
+- The sound was sent at most 11 ms late, the looks at the server were at
+  most 2 ms late, and nothing waited in a socket.
+- The runner has a Neoverse-N2 with 4 cores. One core made 1300 signatures
+  a second in `openssl speed -seconds 5 rsa2048`.
+- So on this processor a server of 2 cores hears 8 pages with room to
+  spare. A slower processor was not measured.
 
 ## The figure
 
@@ -140,7 +161,16 @@ In GitHub Actions, rough:
 
 | Slowed down | The figure | Frames drawn a second | Page's work a frame, mean | Page's work a frame, 95th percentile | 95th percentile at most 8 ms | Between the browser's calls to draw, 95th percentile | Between the browser's calls to draw, longest |
 |---|---|---|---|---|---|---|---|
-| 1, 4 and 6 times | At rest and speaking | to be filled in from the run | | | | | |
+| Not | At rest | 30.0 | 0.6 ms | 0.8 ms | Yes | 16.7 ms | 33.4 ms |
+| Not | Speaking | 30.0 | 0.5 ms | 0.6 ms | Yes | 16.7 ms | 16.8 ms |
+| 4 times | At rest | 30.0 | 2.4 ms | 3.2 ms | Yes | 16.8 ms | 33.4 ms |
+| 4 times | Speaking | 30.0 | 2.0 ms | 2.6 ms | Yes | 16.8 ms | 50.0 ms |
+| 6 times | At rest | 29.9 | 3.5 ms | 4.8 ms | Yes | 16.8 ms | 33.4 ms |
+| 6 times | Speaking | 29.9 | 3.3 ms | 4.2 ms | Yes | 16.8 ms | 50.0 ms |
+
+The runner has an AMD EPYC 9V74, and SwiftShader drew the figure. At rest it
+draws 30 frames a second, where the design says 15:
+[issue 1008](https://github.com/ianwijma/virtual-assistant/issues/1008).
 
 On a real tablet, in slice 14:
 
