@@ -164,11 +164,11 @@ async function addLine(tab: Page, line: string) {
   ).toBeVisible();
 }
 
-/** Another browser of the same person gets the line, so home has it. */
-const expectLineAtHome = (
+/** Work in another browser of the same person, on the page of the tests. */
+const inOtherBrowser = (
   browserType: BrowserType,
   server: TestServer,
-  line: string,
+  work: (tab: Page) => Promise<void>,
 ) =>
   inBrowser(
     browserType,
@@ -176,17 +176,32 @@ const expectLineAtHome = (
       const tab = await openTab(context);
       await expectConnected(tab);
       await signIn(tab, server);
-      const lines = async () => {
-        const read = "device_copy.lists_read";
-        const { lists } = await ask(tab, read, {}, "device_copy.lists");
-        return lists
-          .find(({ list_name }) => list_name === LIST)
-          ?.lines.map(({ item_text }) => item_text);
-      };
-      await expect.poll(lines).toEqual([line]);
+      await work(tab);
     },
     "another-browser",
   );
+
+/** The list as the copy of that browser has it. */
+async function listOf(tab: Page) {
+  const read = "device_copy.lists_read";
+  const { lists } = await ask(tab, read, {}, "device_copy.lists");
+  return lists.find(({ list_name }) => list_name === LIST);
+}
+
+const expectLine = (tab: Page, line: string) =>
+  expect
+    .poll(
+      async () => (await listOf(tab))?.lines.map(({ item_text }) => item_text),
+      { timeout: RECONNECT_WAIT_MS },
+    )
+    .toEqual([line]);
+
+/** Another browser of the same person gets the line, so home has it. */
+const expectLineAtHome = (
+  browserType: BrowserType,
+  server: TestServer,
+  line: string,
+) => inOtherBrowser(browserType, server, (tab) => expectLine(tab, line));
 
 const waitingMark = (tab: Page) =>
   tab.getByText("Waiting to send", { exact: true });
@@ -429,6 +444,95 @@ test("an older home is said and gets nothing, until it is updated", async ({
       await expect(tryAgain(tab)).toHaveCount(0, inTime);
       await expectNothingWaits(tab);
       await expectLineAtHome(browserType, server, "Bread");
+    }),
+  );
+});
+
+test("a change that another device made first is shown with both values, and Use mine brings it home", async ({
+  browserType,
+}) => {
+  test.skip(
+    browserType.name() !== "chromium",
+    "which change was first is decided at home, and one browser shows the card",
+  );
+  test.setTimeout(TEST_WAIT_MS);
+  await withHome(browserType, (server, address) =>
+    inWebAppBrowser(browserType, async (context) => {
+      const tab = await openPersonal(context, server, address);
+      await addLine(tab, "Bread");
+      await expectNothingWaits(tab);
+
+      await inOtherBrowser(browserType, server, async (other) => {
+        await expectLine(other, "Bread");
+
+        await test.step("without home a person changes the line, and closes the page", async () => {
+          await server.stopForNow();
+          await expect(awayBar(tab)).toBeVisible();
+          await button(tab, "Bread").click();
+          const field = tab.getByRole("textbox", { name: "Item text" });
+          await field.fill("Rye bread");
+          await field.press("Enter");
+          await expect(button(tab, "Rye bread")).toBeVisible();
+          await expect(waitingMark(tab).first()).toBeVisible();
+          expect(await waitingChanges(tab)).toHaveLength(1);
+          // No core runs here any more, so nothing of it reaches home.
+          await tab.goto("about:blank");
+        });
+
+        await test.step("home is back, and takes the change of the other device", async () => {
+          await server.startAgain();
+          const list = await listOf(other);
+          const [line] = list?.lines ?? [];
+          if (!list || !line) throw new Error("the other device has no line");
+          await ask(
+            other,
+            "device_copy.list_item_change",
+            {
+              list_id: list.list_id,
+              item_id: line.item_id,
+              item_text: "White bread",
+            },
+            "device_copy.list_saved",
+          );
+          const outbox = async () => {
+            const read = "device_copy.sync_state_read";
+            const state = await ask(other, read, {}, "device_copy.sync_state");
+            return [state.waiting_changes, state.refused_changes];
+          };
+          await expect
+            .poll(outbox, { timeout: RECONNECT_WAIT_MS })
+            .toEqual([[], []]);
+        });
+
+        // The nearest box around the title and the card in it.
+        const section = tab
+          .locator("div")
+          .filter({ hasText: /^Needs attention.*was not changed/ })
+          .last();
+        const useMine = section.getByRole("button", { name: "Use mine" });
+        await test.step("the page shows both values, and nothing waits", async () => {
+          await tab.goto(address);
+          await expect(useMine).toBeVisible({ timeout: RECONNECT_WAIT_MS });
+          await expect(section).toContainText("YoursRye bread");
+          await expect(section).toContainText("StandsWhite bread");
+          await expect(section).toContainText(
+            "Another device changed it first",
+          );
+          expect(await waitingChanges(tab)).toEqual([]);
+          await openList(tab);
+          await expect(button(tab, "White bread")).toBeVisible();
+          await expect(waitingMark(tab)).toHaveCount(0);
+        });
+
+        await test.step("Use mine brings the person's value to home", async () => {
+          await area(tab, "Overview").click();
+          await useMine.click();
+          await expect(useMine).toHaveCount(0);
+          await expectLine(other, "Rye bread");
+          await expectNothingWaits(tab);
+          await expect(useMine).toHaveCount(0);
+        });
+      });
     }),
   );
 });
