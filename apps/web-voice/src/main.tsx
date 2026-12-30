@@ -8,6 +8,9 @@ import { browserPlatform } from "./browserPlatform";
 import { PLACE_LOCK_NAME } from "./placeLock";
 import { createTabPlace } from "./tabPlace";
 
+// Not waited for: a touch on a notification comes in right from the start.
+browserPlatform.keptPage.start();
+
 const core = {
   open: openBridge,
   clearCopy,

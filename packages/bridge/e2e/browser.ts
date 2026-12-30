@@ -38,6 +38,8 @@ export async function inBrowser<T>(
   expectedError?: RegExp,
   /** Only for Chromium. */
   chromiumArguments: string[] = [],
+  /** Only for Firefox. */
+  firefoxUserPrefs: Record<string, string> = {},
 ): Promise<T> {
   const isExpected = (line: string) => expectedError?.test(line) ?? false;
   const profile = profilePath(profileName);
@@ -49,6 +51,7 @@ export async function inBrowser<T>(
       browserType.name() === "chromium"
         ? ["--ignore-certificate-errors", ...chromiumArguments]
         : [],
+    firefoxUserPrefs,
   });
   const consoleLines: string[] = [];
   const errors: string[] = [];

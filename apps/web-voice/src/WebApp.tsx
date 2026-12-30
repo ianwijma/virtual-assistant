@@ -89,7 +89,7 @@ export function WebApp({
   core: WebAppCore;
   platform: BrowserPlatform;
 }) {
-  const { loadAnew, forgetPerson, systemNotifications } = platform;
+  const { loadAnew, keptPage, forgetPerson, systemNotifications } = platform;
   const [connection, setConnection] = useState<Connection>("connecting");
   const [view, setView] = useState<View>({ at: "starting" });
   const [isUpdateNeeded, setIsUpdateNeeded] = useState(false);
@@ -278,6 +278,9 @@ export function WebApp({
             isHousehold = next.setUpAs === "household";
             setSetUpAs(next.setUpAs);
           }
+          // Once that is finished, home sends the page on to the household's
+          // address. A page that is kept at this one would never ask it.
+          if (next.at === "finish_set_up") void keptPage.forget();
           // It rings only where it can show: not after home removed this browser.
           const isLeaving = next.at !== "first" || resetRules.isNoted();
           ringing?.follow(isLeaving ? undefined : next.setUpAs);
@@ -293,6 +296,7 @@ export function WebApp({
           setConnection("connected");
           setIsUpdateNeeded(false);
           core.prepareClearing();
+          void keptPage.lookForNewer();
         },
         onUpdateNeeded: () => {
           setConnection("away");
@@ -323,6 +327,7 @@ export function WebApp({
     core,
     platform,
     loadAnew,
+    keptPage,
     forgetPerson,
     systemNotifications,
     clearAndLoadAnew,
@@ -345,12 +350,13 @@ export function WebApp({
   if (ended === "not_saved") return <NotSaved onTryAgain={loadAnew} />;
   if (ended === "not_cleared") return <NotCleared onTryAgain={loadAnew} />;
 
-  if (ended === "broken") return <CouldNotStart onTryAgain={loadAnew} />;
+  // The server has the page that fits it. A plain reload gives the kept one.
+  const loadNewest = () => void keptPage.loadNewest();
+  if (ended === "broken") return <CouldNotStart onTryAgain={loadNewest} />;
 
-  // The server has the page that fits it.
   const needsNewPage = isUpdateNeeded || connection === "silent";
   const tryAgain = () => {
-    if (needsNewPage) loadAnew();
+    if (needsNewPage) loadNewest();
     else {
       const address = window.location.host;
       opened?.bridge.send("session.connect", { address });
@@ -376,7 +382,7 @@ export function WebApp({
         platform={opened.framePlatform}
         sound={opened.sound}
         ringing={opened.ringing}
-        onReachHome={needsNewPage ? loadAnew : undefined}
+        onReachHome={needsNewPage ? loadNewest : undefined}
         isPageOutdated={isUpdateNeeded}
       />
     );

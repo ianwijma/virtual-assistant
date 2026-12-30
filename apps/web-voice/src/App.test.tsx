@@ -198,6 +198,12 @@ async function openPage(
   let events: CoreEvents | undefined;
   const sent: Envelope[] = [];
   const loadAnew = vi.fn();
+  const keptPage = {
+    ...browserPlatform.keptPage,
+    lookForNewer: vi.fn(async () => {}),
+    loadNewest: vi.fn(async () => {}),
+    forget: vi.fn(async () => {}),
+  };
   const give = ([type, body]: Message, re?: number) =>
     receive(JSON.stringify({ type, id: 1, body, re }));
   const open = vi.fn(async (given: CoreEvents) => {
@@ -231,13 +237,14 @@ async function openPage(
       <App
         place={place}
         core={{ open, clearCopy, prepareClearing: () => {} }}
-        platform={{ ...browserPlatform, loadAnew }}
+        platform={{ ...browserPlatform, loadAnew, keptPage }}
       />,
     );
   });
   return {
     open,
     loadAnew,
+    keptPage,
     clearCopy,
     answers,
     say: (...message: Message) => act(async () => give(message)),
@@ -301,10 +308,13 @@ test("the set-up shows once home has nothing left to set up itself", async () =>
 });
 
 test("before the first set-up of home is finished there is only a message", async () => {
-  const { say, loadAnew } = await openPage();
+  const { say, loadAnew, keptPage } = await openPage();
   await say(...welcome());
+  expect(keptPage.forget).not.toHaveBeenCalled();
   await say("setup.needed", { mail_account_set: false });
   expect(title()).toBe("Finish setting up Heem");
+  // The next page has to come from home, which sends it on.
+  expect(keptPage.forget).toHaveBeenCalled();
   await say("signin.methods", { has_google: false });
   expect(title()).toBe("Finish setting up Heem");
   expect(loadAnew).not.toHaveBeenCalled();
@@ -1383,16 +1393,18 @@ test("a new connection forgets an invite that was accepted before asking an admi
   expect(bodiesOf("signin.invite")).toHaveLength(1);
 });
 
-test("a page that does not fit the server any more is loaded anew", async () => {
-  const { say, loadAnew, bodiesOf } = await openPage({
+test("a page that does not fit the server any more loads the newest", async () => {
+  const { say, loadAnew, keptPage, bodiesOf } = await openPage({
     "device_copy.identity_read": signedInAs,
   });
   await say(...welcome("d1", "ada"));
+  expect(keptPage.lookForNewer).toHaveBeenCalledOnce();
   await say("session.update_needed", { behind: "app" });
   expect(button("Try again")).not.toBeNull();
   await say("session.connect_failed", {});
   await press("Try again");
-  expect(loadAnew).toHaveBeenCalledOnce();
+  expect(keptPage.loadNewest).toHaveBeenCalledOnce();
+  expect(loadAnew).not.toHaveBeenCalled();
   expect(bodiesOf("session.connect")).toEqual([]);
   expect(bodiesOf("session.retry")).toEqual([]);
 });
@@ -1508,12 +1520,15 @@ test.each([
   ["place_taken", "Heem is open in another tab"],
   ["other", "Heem could not start"],
 ] as const)("a copy that does not open (%s) is told", async (reason, words) => {
-  const { end, open, loadAnew } = await openPage();
+  const { end, open, loadAnew, keptPage } = await openPage();
   await end((events) => events.onOpenFailed({ reason, message: "" }));
   expect(title()).toBe(words);
   if (reason === "place_taken") {
     await press("Use here");
     expect(open).toHaveBeenCalledTimes(2);
+  } else if (reason === "other") {
+    await press("Try again");
+    expect(keptPage.loadNewest).toHaveBeenCalledOnce();
   } else {
     await press("Try again");
     expect(loadAnew).toHaveBeenCalledOnce();
@@ -1727,7 +1742,7 @@ test("a reset of a household browser replaces an attempt that hangs", async () =
 test("a household browser on an outdated page is not reset, but loaded anew", async () => {
   vi.useFakeTimers();
   try {
-    const { say, clearCopy, loadAnew } = await openPage({
+    const { say, clearCopy, keptPage } = await openPage({
       "device_copy.identity_read": ofHousehold,
       "session.connect": ["session.connect_failed", {}],
     });
@@ -1742,7 +1757,7 @@ test("a household browser on an outdated page is not reset, but loaded anew", as
     await act(() => vi.advanceTimersByTimeAsync(10_000));
     expect(screen.queryByText("Reset this app")).toBeNull();
     await press("Try again");
-    expect(loadAnew).toHaveBeenCalledOnce();
+    expect(keptPage.loadNewest).toHaveBeenCalledOnce();
     expect(clearCopy).not.toHaveBeenCalled();
   } finally {
     vi.useRealTimers();
@@ -1797,12 +1812,12 @@ test("after another person took over, the page begins again", async () => {
 test("a server that stays silent is told after a while, and may still answer", async () => {
   vi.useFakeTimers();
   try {
-    const { say, loadAnew } = await openPage({
+    const { say, keptPage } = await openPage({
       "device_copy.identity_read": signedInAs,
     });
     act(() => vi.advanceTimersByTime(START_WAIT_MS));
     await press("Try again");
-    expect(loadAnew).toHaveBeenCalledOnce();
+    expect(keptPage.loadNewest).toHaveBeenCalledOnce();
     await say(...welcome("d1", "ada"));
     expect(button("Try again")).toBeNull();
   } finally {

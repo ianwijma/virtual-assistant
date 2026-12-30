@@ -48,7 +48,7 @@ test("nothing is sent to an older server, and a change waits for a newer one", a
         { list_id: made.list_id, item_text: "tea" },
         "device_copy.list_saved",
       );
-      await server.startAgain(OLDER_VERSION);
+      await server.startAgain({ env: OLDER_VERSION });
 
       // A page that opens with the kept sign-in, and tries again by itself.
       const tab = await openTab(context);

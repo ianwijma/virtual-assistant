@@ -101,6 +101,8 @@ interface ServerOptions {
   httpsPort?: number;
   /** More environment variables for the server. */
   env?: Record<string, string>;
+  /** A build of the web app in another folder than its own `dist`. */
+  webAppDir?: string;
 }
 
 /** The built server on this data folder. It says in its log on which port. */
@@ -110,7 +112,8 @@ async function runServer(dataDir: string, options: ServerOptions) {
     [
       ...["--data-dir", dataDir],
       ...["--admin-dir", join(REPO, "apps/web-admin/dist")],
-      ...["--web-app-dir", join(REPO, "apps/web-voice/dist")],
+      "--web-app-dir",
+      options.webAppDir ?? join(REPO, "apps/web-voice/dist"),
       ...["--https-port", String(options.httpsPort ?? 0), "--http-port", "0"],
     ],
     {
@@ -205,11 +208,16 @@ export async function startTestServer(options: ServerOptions = {}) {
     /** It answers no more, and its connections stay open, as after a power cut. */
     freeze: () => running?.freeze(),
     /**
-     * Start it after `stopForNow`, on the same port and data folder, with `env`
-     * in place of the variables of the first start.
+     * Start it after `stopForNow`, on the same port and data folder. As after an
+     * update or a step back when it gets another version or another web app: what
+     * is left out is as at the first start.
      */
-    async startAgain(env = options.env) {
-      running = await runServer(dataDir, { ...options, httpsPort: port, env });
+    async startAgain(changed: Pick<ServerOptions, "env" | "webAppDir"> = {}) {
+      running = await runServer(dataDir, {
+        ...options,
+        httpsPort: port,
+        ...changed,
+      });
     },
   };
 }

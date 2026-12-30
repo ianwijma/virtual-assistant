@@ -1,6 +1,15 @@
-// The service worker of the web app, for `/app/` only. It answers a touch on a
-// notification. `vite.service-worker.config.ts` builds it into one script.
+// The service worker of the web app, for `/app/` only. It keeps the whole page in
+// the browser and opens it from there, and answers a touch on a notification.
+// `vite.service-worker.config.ts` builds it into one script, after the page.
 import { PLACE_LOCK_NAME } from "../placeLock";
+import { keptPathOf } from "./keptAddresses";
+import {
+  ASK_KEPT_PAGE,
+  type KeptPageAnswer,
+  messageTypeOf,
+  TAKE_OVER,
+} from "./keptPageMessages";
+import { createPageCache, type PageBuild } from "./pageCache";
 import {
   notificationIdOf,
   TAPPED_PARAMETER,
@@ -18,9 +27,17 @@ type Tab = {
 type Clicked = Extendable & {
   notification: { data: unknown; close(): void };
 };
+type Fetched = Extendable & {
+  request: Request;
+  respondWith(answer: Promise<Response>): void;
+};
+type Told = Extendable & { data: unknown; ports: readonly MessagePort[] };
 const worker = self as unknown as {
   skipWaiting(): Promise<void>;
-  registration: { scope: string };
+  registration: Pick<
+    ServiceWorkerRegistration,
+    "scope" | "installing" | "waiting" | "active"
+  >;
   clients: {
     claim(): Promise<void>;
     matchAll(options: {
@@ -37,14 +54,72 @@ const worker = self as unknown as {
     type: "notificationclick",
     listener: (event: Clicked) => void,
   ): void;
+  addEventListener(type: "fetch", listener: (event: Fetched) => void): void;
+  addEventListener(type: "message", listener: (event: Told) => void): void;
 };
 
-worker.addEventListener("install", (event) => {
-  event.waitUntil(worker.skipWaiting());
+/** What this worker keeps. `vite.service-worker.config.ts` fills it in. */
+declare const __PAGE_BUILD__: PageBuild;
+const build = __PAGE_BUILD__;
+const { scope } = worker.registration;
+const page = createPageCache(build, scope, {
+  caches: self.caches,
+  fetch: (...asked) => self.fetch(...asked),
 });
 
-worker.addEventListener("activate", (event) => {
-  event.waitUntil(worker.clients.claim());
+async function install() {
+  // After a step back the server has an older page. Without a worker that runs,
+  // a newer page is only left behind, and keeps nobody out.
+  if (worker.registration.active && (await page.keepsNewer())) {
+    throw new Error(`${build.version} is older than the page kept here`);
+  }
+  await page.store();
+}
+
+/** It never skips the waiting: a tab that is open goes on with its own page. */
+worker.addEventListener("install", (event) => event.waitUntil(install()));
+
+async function activate() {
+  // The next one clears up, when it is on its way: its page is one of these.
+  const { installing, waiting } = worker.registration;
+  if (!installing && !waiting) await page.deleteOthers();
+  await worker.clients.claim();
+}
+
+worker.addEventListener("activate", (event) => event.waitUntil(activate()));
+
+worker.addEventListener("fetch", (event) => {
+  const { request } = event;
+  if (request.method !== "GET") return;
+  const path = keptPathOf(request.url, scope, page.isListed);
+  // Not answered at all: the browser goes to the network by itself.
+  if (path === undefined) return;
+  event.respondWith(
+    page.answer(request, path, (work) => event.waitUntil(work)),
+  );
+});
+
+/** Answers at once, and again after it fetched what was missing. */
+async function tellOfPage(port: MessagePort) {
+  const tell = (isWhole: boolean) => {
+    const answer: KeptPageAnswer = { version: build.version, isWhole };
+    port.postMessage(answer);
+  };
+  const isWhole = await page.isWhole();
+  tell(isWhole);
+  if (isWhole) return;
+  await page.repair();
+  tell(true);
+}
+
+worker.addEventListener("message", (event) => {
+  const type = messageTypeOf(event.data);
+  const [port] = event.ports;
+  if (type === TAKE_OVER) event.waitUntil(worker.skipWaiting());
+  else if (type === ASK_KEPT_PAGE && port) {
+    // Without home it stays as it is, and the page asks again later.
+    event.waitUntil(tellOfPage(port).catch(() => {}));
+  }
 });
 
 /** The page that holds the lock of the web app. */
@@ -58,7 +133,6 @@ async function idOfTabWithPlace(): Promise<string | undefined> {
 }
 
 async function openTapped(notificationId: string) {
-  const { scope } = worker.registration;
   // The page that measures the figure is no app, and opens no notification.
   const measuringPage = `${scope}measure-figure.html`;
   // The admin panel has the same address, outside the scope.

@@ -2,6 +2,7 @@
 // screens leave out what needs it.
 import type { AppPlatform, ResetApi } from "@heem/app-frame/platform";
 import type { Bridge } from "@heem/bridge";
+import { createKeptPage, type KeptPage } from "../keptPage/keptPage";
 import { createBrowserRecorder } from "../sound/browserRecorder";
 import type { BrowserSound } from "../sound/browserSound";
 import { browserSoundDevices } from "../sound/soundDevices";
@@ -15,6 +16,7 @@ import { createPageAddresses, forgetAddress } from "./pageAddresses";
 import {
   type BrowserSystemNotifications,
   createSystemNotifications,
+  notifyingBrowser,
 } from "./systemNotifications";
 import { createTappedNotifications } from "./tappedNotifications";
 import {
@@ -27,7 +29,10 @@ const loadAnew = () => window.location.reload();
 /** A browser that never answers holds no reset up. */
 const TAKE_DOWN_WAIT_MS = 1500;
 
-const systemNotifications = createSystemNotifications();
+const keptPage = createKeptPage();
+const systemNotifications = createSystemNotifications(
+  notifyingBrowser(keptPage.whenRunning),
+);
 const tapped = createTappedNotifications();
 export const browserFullScreen = createFullScreen(document);
 /** "OK" was said to the bar about a screen that may turn off. */
@@ -52,8 +57,12 @@ async function forgetPerson() {
 }
 
 export type BrowserPlatform = AppPlatform & {
-  /** A browser can always load its page anew. It keeps the address. */
+  /**
+   * A browser can always load its page anew. It keeps the address, and the page
+   * where the browser has it: `keptPage.loadNewest` gets one that fits home.
+   */
   loadAnew(): void;
+  keptPage: KeptPage;
   /**
    * Call it before the page begins again for somebody else, and wait for it
    * before it loads anew: the address and the browser's notifications may name
@@ -75,6 +84,7 @@ export const browserPlatform: BrowserPlatform = {
   appSendsReceipts: true,
   hasOwnServer: true,
   loadAnew,
+  keptPage,
   forgetPerson,
   pageAddresses: createPageAddresses(),
   systemNotifications,
