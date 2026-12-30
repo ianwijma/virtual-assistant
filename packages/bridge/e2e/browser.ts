@@ -37,7 +37,8 @@ export function profilePath(profileName = "profile") {
 /**
  * Work in a browser whose profile is kept for the whole test. An error in a
  * page or its worker fails the test, unless it is an `expectedError`, and a
- * failed test prints the console and what each page showed. Another `profileName` is another browser.
+ * failed test prints the console and what each page showed. Another `profileName`
+ * is another browser.
  */
 export async function inBrowser<T>(
   browserType: BrowserType,
