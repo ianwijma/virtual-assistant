@@ -70,7 +70,6 @@ async function showsNothingPersonal(page: Page) {
 test("a household browser works like the household tablet", async ({
   browser,
 }) => {
-  test.setTimeout(120_000);
   const server = await startTestServer();
   const address = webAppAddress(server);
   try {
@@ -105,6 +104,8 @@ test("a household browser works like the household tablet", async ({
           console.log(`${asked}permission`);
           return request();
         };
+        // As if somebody had switched them on: a personal page would show them.
+        localStorage.setItem("heem.web-app.system-notifications", "on");
       }, ASKED);
       return page;
     };
@@ -272,9 +273,9 @@ test("a household browser works like the household tablet", async ({
       await openArea(page, "Overview");
       await expect(heading(page, "Overview")).toBeVisible();
       await expect(page.getByText("Get notifications here")).toHaveCount(0);
-      // The browser would let it, and nobody looks at the page: a personal page
-      // shows the browser's notifications then. No `visibilitychange`, so that
-      // the web app stays as it is.
+      // They are switched on, the browser would let it, and nobody looks at the
+      // page: a personal page shows the browser's notifications then. No
+      // `visibilitychange`, so that the web app stays as it is.
       await household.grantPermissions(["notifications"], {
         origin: new URL(address).origin,
       });
@@ -321,11 +322,12 @@ test("a household browser works like the household tablet", async ({
     });
 
     await test.step("it uses none of the browser's own notifications", async () => {
-      const shown = await page.evaluate(async () => {
-        const registration = await navigator.serviceWorker.getRegistration();
-        return (await registration?.getNotifications())?.length ?? 0;
-      });
-      expect(shown).toBe(0);
+      // Not even the service worker that would show them.
+      const hasServiceWorker = await page.evaluate(
+        async () =>
+          (await navigator.serviceWorker.getRegistration()) !== undefined,
+      );
+      expect(hasServiceWorker).toBe(false);
       expect(askedOfBrowser).toEqual([]);
       await page.close();
     });
