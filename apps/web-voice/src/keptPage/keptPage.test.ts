@@ -3,7 +3,12 @@ import {
   keptPageQuestionOf,
   TAKE_OVER,
 } from "../serviceWorker/keptPageMessages";
-import { createKeptPage, type KeepingBrowser, LOAD_WAIT_MS } from "./keptPage";
+import {
+  createKeptPage,
+  type KeepingBrowser,
+  LOAD_WAIT_MS,
+  TRIES_LIMIT,
+} from "./keptPage";
 
 beforeEach(() => void vi.useFakeTimers({ toFake: ["setTimeout"] }));
 afterEach(() => void vi.useRealTimers());
@@ -218,7 +223,7 @@ test("a page that only waited does not take over on an older home", async () => 
   expect(page.get().newerVersion).toBeUndefined();
 });
 
-test("a newer page that cannot be stored comes from home, and is fetched once", async () => {
+test("a newer page that cannot be stored is tried a few times, and then comes from home", async () => {
   const { page, registration, home, names, reload, newWorker } =
     await openKept();
   home.version = "1.0.1";
@@ -226,10 +231,18 @@ test("a newer page that cannot be stored comes from home, and is fetched once", 
     registration.comesIn(newWorker("1.0.1"));
     setTimeout(() => registration.fails(), 0);
   };
-  await page.lookForNewer();
-  await vi.advanceTimersByTimeAsync(0);
-  await page.lookForNewer();
-  expect(registration.update).toHaveBeenCalledOnce();
+  const welcomes = async (count: number) => {
+    for (let at = 0; at < count; at++) {
+      await page.lookForNewer();
+      await vi.advanceTimersByTimeAsync(0);
+    }
+  };
+  await welcomes(TRIES_LIMIT + 2);
+  expect(registration.update).toHaveBeenCalledTimes(TRIES_LIMIT);
+  // Another version may fit.
+  home.version = "1.0.2";
+  await welcomes(1);
+  expect(registration.update).toHaveBeenCalledTimes(TRIES_LIMIT + 1);
 
   const loading = page.loadNewest();
   await vi.advanceTimersByTimeAsync(0);
@@ -298,13 +311,19 @@ test("a page at an address that home sends on is forgotten, and not without home
   expect(registration.unregister).toHaveBeenCalledOnce();
 });
 
-test("what is missing is fetched once in the life of a page", async () => {
-  const { page, running } = await openKept();
+test("what is missing is fetched a few times in the life of a page", async () => {
+  const { page, running, home, registration } = await openKept();
   running.isWhole = false;
+  for (let at = 0; at < TRIES_LIMIT + 2; at++) {
+    await page.lookForNewer();
+    await vi.waitFor(() => expect(page.get().isWhole).toBe(false));
+  }
+  expect(running.repairs).toBe(TRIES_LIMIT);
+  // Nothing is asked of a home that does not answer.
+  registration.update.mockClear();
+  home.version = undefined;
   await page.lookForNewer();
-  await vi.waitFor(() => expect(page.get().isWhole).toBe(false));
-  await page.lookForNewer();
-  expect(running.repairs).toBe(1);
+  expect(registration.update).not.toHaveBeenCalled();
 });
 
 test("a page that is forgotten is not kept again", async () => {

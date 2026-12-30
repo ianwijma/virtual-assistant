@@ -15,6 +15,7 @@ import type { CoreEvents } from "./bridge";
 import { browserPlatform } from "./browserPlatform";
 import { fakeLocks } from "./fakeLocks";
 import { LOOK_AGAIN_MS } from "./messages";
+import { noteReset } from "./reset/clearBrowser";
 import { REMOVAL_WAIT_MS, WITHDRAW_WAIT_MS } from "./session";
 import { createTabPlace } from "./tabPlace";
 import { START_WAIT_MS } from "./WebApp";
@@ -1413,6 +1414,81 @@ test("a page that does not fit the server any more loads the newest", async () =
   expect(bodiesOf("session.retry")).toEqual([]);
 });
 
+const olderHome: Message = [
+  "session.connect_failed",
+  { failure: "older_server" },
+];
+
+test("a browser that is not set up goes back to an older home, once by itself", async () => {
+  // Somebody types in the set-up.
+  const first = await openPage({
+    "signin.methods_read": ["signin.methods", { has_google: false }],
+  });
+  await first.say(...welcome());
+  await press("Get started");
+  await first.say("session.connect_failed", { failure: "unreachable" });
+  expect(first.clearCopy).not.toHaveBeenCalled();
+  await first.say(...olderHome);
+  await waitFor(() => expect(first.loadAnew).toHaveBeenCalledOnce());
+  expect(first.clearCopy).toHaveBeenCalledOnce();
+  expect(first.keptPage.forget).toHaveBeenCalledOnce();
+  cleanup();
+
+  // It did not help: the next page of this tab waits for a press.
+  const second = await openPage();
+  await second.say(...olderHome);
+  await second.say(...olderHome);
+  expect(title()).toBe("Home cannot be reached");
+  expect(second.clearCopy).not.toHaveBeenCalled();
+  second.clearCopy.mockRejectedValueOnce(new Error());
+  await press("Try again");
+  expect(second.bodiesOf("session.connect")).toEqual([]);
+  expect(title()).toBe("This device could not be cleared");
+  expect(second.keptPage.forget).not.toHaveBeenCalled();
+  cleanup();
+
+  const third = await openPage();
+  await third.say(...olderHome);
+  await press("Try again");
+  await waitFor(() => expect(third.loadAnew).toHaveBeenCalledOnce());
+  expect(third.keptPage.forget).toHaveBeenCalledOnce();
+});
+
+test.each([
+  ["of a person", { "device_copy.identity_read": signedInAs }],
+  ["of the household", { "device_copy.identity_read": ofHousehold }],
+  ["that waits", { "device_copy.waiting_registration_read": waits }],
+])("a browser %s keeps everything at an older home", async (_, kept) => {
+  const { say, clearCopy, keptPage, loadAnew } = await openPage(kept);
+  await say(...olderHome);
+  await press("Try again");
+  await say(...olderHome);
+  expect(clearCopy).not.toHaveBeenCalled();
+  expect(keptPage.forget).not.toHaveBeenCalled();
+  expect(loadAnew).not.toHaveBeenCalled();
+  // Home may have a newer page again.
+  expect(keptPage.lookForNewer).toHaveBeenCalledOnce();
+});
+
+test("nothing is cleared for an older home in a tab without the place, or before a reset", async () => {
+  const place = createTabPlace(undefined, "place");
+  const lost = await openPage({}, undefined, undefined, {
+    ...place,
+    has: async () => false,
+  });
+  await lost.say(...olderHome);
+  expect(lost.clearCopy).not.toHaveBeenCalled();
+  cleanup();
+
+  const { say, clearCopy, keptPage } = await openPage();
+  // By another tab.
+  noteReset("reset");
+  await say(...olderHome);
+  await press("Try again");
+  expect(clearCopy).not.toHaveBeenCalled();
+  expect(keptPage.forget).not.toHaveBeenCalled();
+});
+
 test("after a removal nothing shows, and the page waits until that is stored", async () => {
   vi.useFakeTimers();
   try {
@@ -1767,6 +1843,31 @@ test("a household browser on an outdated page is not reset, but loaded anew", as
     vi.useRealTimers();
   }
 });
+
+test.each([
+  ["older than the page is not", "unreachable", "older_server", 0],
+  ["out of reach, after an older one, is", "older_server", "unreachable", 1],
+])(
+  "a household browser whose home is %s reset",
+  async (_, before, onPress, clearings) => {
+    vi.useFakeTimers();
+    try {
+      const { say, clearCopy } = await openPage({
+        "device_copy.identity_read": ofHousehold,
+        // What the attempt that the press makes is answered with.
+        "session.connect": ["session.connect_failed", { failure: onPress }],
+      });
+      await say("session.connect_failed", { failure: before });
+      await openHouseholdSettings();
+      await act(() => vi.advanceTimersByTimeAsync(10_000));
+      await confirm("Reset this app", "Reset");
+      await act(() => vi.advanceTimersByTimeAsync(60_000));
+      expect(clearCopy).toHaveBeenCalledTimes(clearings);
+    } finally {
+      vi.useRealTimers();
+    }
+  },
+);
 
 test("a household browser within reach of home asks for an admin first", async () => {
   const { say } = await openPage({

@@ -122,7 +122,6 @@ async function runServer(dataDir: string, options: ServerOptions) {
         ...process.env,
         NO_COLOR: "1",
         RUST_LOG: "info",
-        ...options.env,
         ...(options.allowNetwork
           ? {}
           : {
@@ -131,6 +130,7 @@ async function runServer(dataDir: string, options: ServerOptions) {
               NO_PROXY: "127.0.0.1,localhost",
               no_proxy: "127.0.0.1,localhost",
             }),
+        ...options.env,
       },
     },
   );
@@ -208,15 +208,14 @@ export async function startTestServer(options: ServerOptions = {}) {
     /** It answers no more, and its connections stay open, as after a power cut. */
     freeze: () => running?.freeze(),
     /**
-     * Start it after `stopForNow`, on the same port and data folder, with these in
-     * place of those of the first start.
+     * Start it after `stopForNow`, on the same port and data folder. What `changed`
+     * has comes in place of that of the first start.
      */
-    async startAgain(env = options.env, webAppDir = options.webAppDir) {
+    async startAgain(changed: Pick<ServerOptions, "env" | "webAppDir"> = {}) {
       running = await runServer(dataDir, {
         ...options,
         httpsPort: port,
-        env,
-        webAppDir,
+        ...changed,
       });
     },
   };

@@ -213,7 +213,14 @@ test("what went missing comes from home, and the page is whole again", async () 
   const unreadable = new ReadableStream({
     start: (controller) => controller.error(new Error("unreadable")),
   });
-  kept?.set(`${SCOPE}assets/a.js`, new Response(unreadable));
+  const broken = new Response(unreadable);
+  broken.clone = () => broken;
+  kept?.set(`${SCOPE}assets/a.js`, broken);
+  // It stays until home gave another.
+  home.isOff = true;
+  await expect(ask(page, "assets/a.js")).rejects.toThrow("no network");
+  expect(kept?.get(`${SCOPE}assets/a.js`)).toBe(broken);
+  home.isOff = false;
   expect(await ask(page, "assets/a.js")).toBe("code 1");
   home.isOff = true;
   expect(await ask(page, "assets/a.js")).toBe("code 1");

@@ -4,9 +4,8 @@
 use std::time::Duration;
 
 use heem_core::ports::PortError;
+use heem_core::version::Version;
 use serde::Deserialize;
-
-use super::version::Version;
 
 /// How long the list may take.
 const FEED_TIME_LIMIT: Duration = Duration::from_secs(30);

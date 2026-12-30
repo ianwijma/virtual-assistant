@@ -28,6 +28,8 @@ declare global {
       openFailures: SavedCopyOpenFailure[];
       /** The times at which the worker ran, see worker.ts. */
       pulses: number[];
+      /** The address of every WebSocket the worker opened, see worker.ts. */
+      socketAddresses: string[];
       /**
        * Make the worker stand still, at this moment after everything that was
        * sent to it before. Gives the time once it does.
@@ -62,12 +64,16 @@ interface StoresSummary {
 const received: Envelope[] = [];
 const openFailures: SavedCopyOpenFailure[] = [];
 const pulses: number[] = [];
+const socketAddresses: string[] = [];
 
 const worker = new Worker(new URL("./worker.ts", import.meta.url), {
   type: "module",
 });
 worker.addEventListener("message", ({ data }) => {
   if (typeof data?.pulseAt === "number") pulses.push(data.pulseAt);
+  if (typeof data?.socketAddress === "string") {
+    socketAddresses.push(data.socketAddress);
+  }
 });
 // The bridge is dead after one. The test reads the console.
 worker.addEventListener("error", ({ message, filename, lineno }) => {
@@ -238,6 +244,7 @@ window.savedCopy = {
   received,
   openFailures,
   pulses,
+  socketAddresses,
   pauseWorker,
   wakeWorker,
   hasStored,

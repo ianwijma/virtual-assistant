@@ -255,9 +255,10 @@ impl From<PortError> for Refusal {
         let reason = match error.kind {
             PortErrorKind::NotFound => AdminRefusedReason::NotFound,
             PortErrorKind::Refused => AdminRefusedReason::InvalidValue,
-            PortErrorKind::Unavailable | PortErrorKind::TimedOut | PortErrorKind::Other => {
-                AdminRefusedReason::ServiceFailed
-            }
+            PortErrorKind::Unavailable
+            | PortErrorKind::TimedOut
+            | PortErrorKind::Older
+            | PortErrorKind::Other => AdminRefusedReason::ServiceFailed,
         };
         Self {
             reason,

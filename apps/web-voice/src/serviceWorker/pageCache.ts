@@ -30,6 +30,10 @@ type ActiveNote = Pick<PageBuild, "version" | "buildId">;
 /** The tab that asks for a file, and the one that opens with it. */
 export type AskingTab = { clientId: string; resultingClientId: string };
 
+/** `Response.json` is not in every browser that Heem opens in. */
+const jsonOf = (value: PageRecord | ActiveNote) =>
+  new Response(JSON.stringify(value));
+
 async function hashOf(response: Response) {
   const digest = await crypto.subtle.digest(
     "SHA-256",
@@ -107,17 +111,19 @@ export function createPageCache(
     const lane = async () => {
       for (let file = rest.shift(); file; file = rest.shift()) {
         const address = addressOf(file.path);
-        const response = await browser.fetch(address, {
-          cache: "no-store",
-          redirect: "error",
-          integrity: file.hash,
-          signal: AbortSignal.any([
-            stop.signal,
-            AbortSignal.timeout(FETCH_WAIT_MS),
-          ]),
-        });
-        if (!response.ok) throw new Error(`${file.path}: ${response.status}`);
-        await cache.put(address, response);
+        const timer = setTimeout(() => stop.abort(), FETCH_WAIT_MS);
+        try {
+          const response = await browser.fetch(address, {
+            cache: "no-store",
+            redirect: "error",
+            integrity: file.hash,
+            signal: stop.signal,
+          });
+          if (!response.ok) throw new Error(`${file.path}: ${response.status}`);
+          await cache.put(address, response);
+        } finally {
+          clearTimeout(timer);
+        }
       }
     };
     const lanes = Array.from({ length: FETCHES_AT_ONCE }, () =>
@@ -141,7 +147,7 @@ export function createPageCache(
       const cache = await caches.open(cacheName);
       await fetchInto(cache, await missingFiles(cache));
       const record: PageRecord = { version: build.version };
-      await cache.put(addressOf(RECORD_PATH), Response.json(record));
+      await cache.put(addressOf(RECORD_PATH), jsonOf(record));
       if (!(await isWhole())) throw new Error("the browser did not keep it");
     } catch (error) {
       // One that was whole may be in use, and works but for what is missing.
@@ -165,15 +171,18 @@ export function createPageCache(
     try {
       const cache = await openExisting(cacheName);
       const kept = await cache?.match(addressOf(path), { ignoreVary: true });
-      if (!kept) return undefined;
+      if (!kept) return "missing";
       const { status, headers } = kept;
       return new Response(await kept.arrayBuffer(), { status, headers });
     } catch {
-      // The browser cannot read it. Home has it, and it is stored again.
-      const cache = await openExisting(cacheName).catch(() => undefined);
-      await cache?.delete(addressOf(path)).catch(() => {});
-      return undefined;
+      return "unreadable";
     }
+  };
+
+  /** One that is unreadable stays until home gave it, and is not missing. */
+  const replace = async (path: string, response: Response) => {
+    const cache = await openExisting(cacheName);
+    await cache?.put(addressOf(path), response);
   };
 
   /** Whether home's file is the one of this build. A fault does not say so. */
@@ -213,7 +222,7 @@ export function createPageCache(
       const { version, buildId } = build;
       const note: ActiveNote = { version, buildId };
       const cache = await caches.open(ACTIVE_PAGE_CACHE);
-      await cache.put(addressOf(ACTIVE_PATH), Response.json(note));
+      await cache.put(addressOf(ACTIVE_PATH), jsonOf(note));
     },
 
     async deleteOthers() {
@@ -237,7 +246,7 @@ export function createPageCache(
         }
       };
       const kept = await readKept(path);
-      if (kept) {
+      if (kept instanceof Response) {
         isOwn();
         return partOf(request, kept);
       }
@@ -254,7 +263,11 @@ export function createPageCache(
       if (found === "unknown") return response;
       if (found === "same") {
         isOwn();
-        later(repair().catch(() => {}));
+        const replaced =
+          kept === "unreadable"
+            ? replace(path, response.clone())
+            : Promise.resolve();
+        later(replaced.then(repair).catch(() => {}));
         return partOf(request, response);
       }
       // Home has another build, and this one cannot be made whole any more. From

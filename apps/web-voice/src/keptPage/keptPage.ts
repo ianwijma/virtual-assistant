@@ -35,6 +35,8 @@ export type KeepingBrowser = {
 export const FIND_WAIT_MS = 5000;
 /** The longest that `loadNewest` takes until the page is loaded anew. */
 export const LOAD_WAIT_MS = 30_000;
+/** How often a page tries to store what one home has. */
+export const TRIES_LIMIT = 3;
 /** How long a worker may take to say what it keeps. */
 const ASK_WAIT_MS = 2000;
 
@@ -122,10 +124,10 @@ export function createKeptPage(
   let isReplaced = false;
   /** What home said last. */
   let homeVersion: string | undefined;
-  // A worker came in and could not store its page, or was refused.
-  let failure: { homeVersion: string | undefined } | undefined;
-  // Once in the life of a page: what cannot be stored would be fetched each time.
-  let mayRepair = true;
+  // How often a page of this home could not be stored, or was refused. A lost
+  // connection may be over. What cannot be stored is fetched whole each time.
+  let failures = { homeVersion, times: 0 };
+  let repairs = 0;
   let setRunning: (running: ServiceWorkerRegistration) => void = () => {};
   let setNeverRunning: (why: unknown) => void = () => {};
   const running = new Promise<ServiceWorkerRegistration>((resolve, reject) => {
@@ -159,9 +161,9 @@ export function createKeptPage(
     const { active, waiting } = now;
     if (active) {
       setRunning(now);
-      const repairs = isHomeInReach && mayRepair;
-      ask(active, repairs, ({ isWhole }) => {
-        if (repairs && !isWhole) mayRepair = false;
+      const mayRepair = isHomeInReach && repairs < TRIES_LIMIT;
+      ask(active, mayRepair, ({ isWhole }) => {
+        if (mayRepair && !isWhole) repairs++;
         if (now.active === active && !isForgotten) become({ isWhole });
       });
     } else become({ isWhole: false });
@@ -187,7 +189,9 @@ export function createKeptPage(
     installing.addEventListener("statechange", lookAtWorkers);
     const askedAt = homeVersion;
     void reaches(installing, ["installed", "redundant"]).then(() => {
-      if (installing.state === "redundant") failure = { homeVersion: askedAt };
+      if (installing.state !== "redundant") return;
+      const before = failures.homeVersion === askedAt ? failures.times : 0;
+      failures = { homeVersion: askedAt, times: before + 1 };
     });
   };
 
@@ -212,17 +216,28 @@ export function createKeptPage(
     await registering;
   };
 
+  /** What `read` makes of home's answer. Nothing without one in time. */
+  const fetchFromHome = async <T>(
+    path: string,
+    options: RequestInit,
+    read: (response: Response) => Promise<T>,
+  ) => {
+    if (!browser) return undefined;
+    const { fetch: get } = browser;
+    const stop = new AbortController();
+    const { signal } = stop;
+    const given = await within(
+      FIND_WAIT_MS,
+      get(path, { cache: "no-store", ...options, signal }).then(read),
+    );
+    stop.abort();
+    return given;
+  };
+
   /** Nothing when it did not answer, or in no way that can be read. */
   const askHome = async () => {
-    const answer = await within(
-      FIND_WAIT_MS,
-      (async () => {
-        const response = await browser?.fetch(VERSION_PATH, {
-          cache: "no-store",
-          signal: AbortSignal.timeout(FIND_WAIT_MS),
-        });
-        return response?.ok ? await response.json() : undefined;
-      })(),
+    const answer = await fetchFromHome(VERSION_PATH, {}, async (response) =>
+      response.ok ? await response.json() : undefined,
     );
     const version = (answer as { server_version?: unknown } | null | undefined)
       ?.server_version;
@@ -231,40 +246,35 @@ export function createKeptPage(
     return version;
   };
 
+  const deleteAll = async (caches: KeepingBrowser["caches"]) => {
+    await started;
+    await registering;
+    await registration?.unregister();
+    for (const name of await caches.keys()) {
+      if (name.startsWith(PAGE_CACHE_PREFIX) || name === ACTIVE_PAGE_CACHE) {
+        await caches.delete(name);
+      }
+    }
+  };
+
+  /** It never rejects, and never hangs. The next page looks at what is left. */
   const forget = async () => {
     if (!browser || isForgotten) return;
     isForgotten = true;
     become({ isWhole: false, newerVersion: undefined });
-    try {
-      await started;
-      await registering;
-      await registration?.unregister();
-      for (const name of await browser.caches.keys()) {
-        if (name.startsWith(PAGE_CACHE_PREFIX) || name === ACTIVE_PAGE_CACHE) {
-          await browser.caches.delete(name);
-        }
-      }
-    } catch {
-      // The next page finds what is left, and looks at it again.
-    }
+    await within(FIND_WAIT_MS, deleteAll(browser.caches));
   };
 
   /**
    * Home sends this address on to the household's, so no worker can come from it
    * any more. Only an answer of home says so, never that it is away.
    */
-  const isSentOn = async () => {
-    const answer = await within(
-      FIND_WAIT_MS,
-      (async () =>
-        browser?.fetch(WORKER_PATH, {
-          cache: "no-store",
-          redirect: "manual",
-          signal: AbortSignal.timeout(FIND_WAIT_MS),
-        }))(),
+  const isSentOn = () =>
+    fetchFromHome(
+      WORKER_PATH,
+      { redirect: "manual" },
+      async ({ type }) => type === "opaqueredirect",
     );
-    return answer?.type === "opaqueredirect";
-  };
 
   /** Asks home for a newer worker. It comes in after this. */
   const update = async () => {
@@ -300,7 +310,7 @@ export function createKeptPage(
   /** Makes the next load give the page that home has, as far as it can. */
   const prepareNewest = async (isBroken: boolean, isOver: () => boolean) => {
     if (!registration || isForgotten) return;
-    failure = undefined;
+    const failuresBefore = failures;
     const [home] = await Promise.all([
       askHome(),
       within(FIND_WAIT_MS, update()),
@@ -316,7 +326,7 @@ export function createKeptPage(
     const homeNow = await askHome();
     if (isOver() || homeNow === undefined) return;
     const isStuck =
-      failure !== undefined &&
+      failures !== failuresBefore &&
       ours !== undefined &&
       !isOlderVersion(homeNow, ours.version);
     if (isBroken || isStuck) await forget();
@@ -375,14 +385,16 @@ export function createKeptPage(
      */
     whenRunning: () => running,
 
-    /** Home is in reach: fetch its page, if it is a newer one or missing here. */
+    /**
+     * Fetch home's page, if it is a newer one or missing here. Nothing happens
+     * while home does not say its version.
+     */
     async lookForNewer() {
       if (!browser || !started || isForgotten) return;
       await started;
-      await askHome();
-      // One that failed would be fetched whole again, and fail again.
-      const isWorthIt = !failure || failure.homeVersion !== homeVersion;
-      if (isWorthIt) {
+      const home = await askHome();
+      if (home === undefined) return;
+      if (failures.homeVersion !== home || failures.times < TRIES_LIMIT) {
         if (hasWorker()) await update();
         else await register();
       }

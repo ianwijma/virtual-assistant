@@ -1,6 +1,15 @@
-// The web app's own worker, with two additions for the test.
+// The web app's own worker, with three additions for the test.
 import "../src/saved-copy-worker-entry";
 import { type PauseRequest, STANDING_STILL } from "./worker-pause";
+
+// It tells the page of every WebSocket it opens: a test can not see those of a
+// worker from outside.
+self.WebSocket = class extends WebSocket {
+  constructor(address: string | URL) {
+    super(address);
+    self.postMessage({ socketAddress: String(address) });
+  }
+};
 
 // A pulse: it tells the page the time ten times a second. A gap in those times
 // shows that the worker stood still, also when the page gets them later.

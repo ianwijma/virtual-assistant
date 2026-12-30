@@ -421,6 +421,10 @@ in [the research](../../../reference/ios.md#the-web-app-on-an-iphone).
 - **A kept page that is damaged comes from home again.** When home has another
   build by then, the kept page is dropped. It is also dropped when it cannot
   start, or when a newer one cannot be stored, but only once home answered.
+- **At an older home a browser that is not set up goes back by itself,** once
+  for each tab: it drops the kept page and its empty copy, and loads home's
+  page. After that "Try again" does it. One that is set up, or waits for an
+  admin, keeps everything.
 - **Nothing is kept before the server's first set-up is finished,** since the
   server then sends the page on to the household's address.
 - **Each page has an address of its own under `/app`,** such as

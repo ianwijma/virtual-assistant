@@ -22,13 +22,24 @@ import {
 } from "../../../apps/web-admin/src/pages/member/e2e/webAppSteps";
 import { inBrowser, openTab, profilePath, test } from "./browser";
 import { setUpHome } from "./home";
-import { makeOtherPage, marksOf, type OtherPage, serverOf } from "./other-page";
+import {
+  makeOtherPage,
+  markOfPage,
+  marksOf,
+  OLDER_THAN_REAL,
+  type OtherPage,
+  REAL_VERSION,
+  serverOf,
+} from "./other-page";
 import { SERVER_PORT } from "./page-address";
 import { HOUSEHOLD_HOST } from "./talking";
+import { receivedOf, trace } from "./waking";
 
 const TEST_WAIT_MS = 240_000;
 /** A whole page comes in, from a server that is built for debugging. */
 const KEEP_WAIT_MS = 60_000;
+/** The core waits up to 30 seconds between two tries. */
+const RETRY_WAIT_MS = 60_000;
 
 // Both newer than the core in the page, which goes on with a newer server only.
 const FIRST = "100.0.0";
@@ -41,18 +52,21 @@ const CORE_WORKER = "/app/heem-bridge-worker.js";
 /** Set in a tab: its next page cannot start its core. */
 const NO_CORE_KEY = "test.no-core";
 
-/**
- * While the server is off, each browser tells it in its own words. The last one is
- * the worker's, which some browsers show in the page.
- */
+/** What a browser says while the server is off, and of a worker that is refused. */
 const EXPECTED_ERROR = new RegExp(
-  `${HOUSEHOLD_HOST}|net::ERR_|Failed to load resource|NetworkError|is older than the page`,
+  [
+    `wss://${HOUSEHOLD_HOST}:${SERVER_PORT}/connection`,
+    "Failed to load resource: net::ERR_(CONNECTION_(REFUSED|RESET|CLOSED)|EMPTY_RESPONSE)",
+    `ServiceWorker for scope .https://${HOUSEHOLD_HOST}:${SERVER_PORT}/app/`,
+    "is older than the page in use here",
+  ].join("|"),
 );
 
 /** One browser, in which the household's address leads to the test server. */
 const inWebAppBrowser = <T>(
   browserType: BrowserType,
   work: (context: BrowserContext) => Promise<T>,
+  profileName = "web-app",
 ) =>
   inBrowser(
     browserType,
@@ -72,7 +86,7 @@ const inWebAppBrowser = <T>(
       }, NO_CORE_KEY);
       return work(context);
     },
-    "web-app",
+    profileName,
     EXPECTED_ERROR,
     [`--host-resolver-rules=MAP ${HOUSEHOLD_HOST} 127.0.0.1`],
     { "network.dns.localDomains": HOUSEHOLD_HOST },
@@ -96,9 +110,8 @@ const setUpHomeOf = (browserType: BrowserType, server: TestServer) =>
 
 /** An update or a step back of the server. */
 async function changeOver(server: TestServer, to: OtherPage) {
-  const { env, webAppDir } = serverOf(to);
   await server.stopForNow();
-  await server.startAgain(env, webAppDir);
+  await server.startAgain(serverOf(to));
 }
 
 /** Each page that is whole in the browser: its version, and how many files. */
@@ -182,6 +195,27 @@ async function tryAgainAfterFault(tab: Page) {
   await expect(heading(tab, "Heem could not start")).toHaveCount(0);
 }
 
+/**
+ * A tab that was reloaded with Shift held: no worker answers for it. Only Chromium
+ * lets a test do that.
+ */
+async function openPastWorker(context: BrowserContext, address: string) {
+  const tab = await openAt(context, address);
+  const browser = await context.newCDPSession(tab);
+  await Promise.all([
+    tab.waitForEvent("load"),
+    browser.send("Page.reload", { ignoreCache: true }),
+  ]);
+  const isControlled = await tab.evaluate(async () => {
+    Object.assign(window, { isBeforeChange: true });
+    // The page asked for it before this, so it knows that there is one.
+    await navigator.serviceWorker.getRegistration();
+    return navigator.serviceWorker.controller !== null;
+  });
+  expect(isControlled).toBe(false);
+  return tab;
+}
+
 test("the web app opens without its server, and is replaced as a whole", async ({
   browserType,
 }) => {
@@ -254,8 +288,7 @@ test("the web app opens without its server, and is replaced as a whole", async (
         expect(await marksOf(tab)).toEqual(marked(FIRST));
       });
 
-      const { env, webAppDir } = serverOf(first);
-      await server.startAgain(env, webAppDir);
+      await server.startAgain();
       const isWholeAgain = async () => {
         await tab.goto(address);
         await isSetUpAsPersonal(tab);
@@ -367,7 +400,18 @@ test("a browser gets out of a newer page after a step back of the server", async
       await test.step("one that is in use gives way when it does not work", async () => {
         await changeOver(server, newer);
         await newerWaits(tab, [FIRST, NEWER]);
+        const pastWorker =
+          browserType.name() === "chromium"
+            ? await openPastWorker(context, addressOf(server))
+            : undefined;
         await tryAgainAfterFault(tab);
+        // That tab loads anew too, and then the worker answers for it.
+        await pastWorker?.waitForFunction(
+          () =>
+            !("isBeforeChange" in window) &&
+            navigator.serviceWorker.controller !== null,
+        );
+        await pastWorker?.close();
         await isOpen(NEWER);
         await isKept(tab, NEWER);
 
@@ -380,6 +424,86 @@ test("a browser gets out of a newer page after a step back of the server", async
         await isKept(tab, FIRST);
       });
     });
+  } finally {
+    await server.stop();
+  }
+});
+
+test("at an older home a browser goes back to its page only when nothing is set up", async ({
+  browserType,
+}) => {
+  test.setTimeout(TEST_WAIT_MS);
+  // The core in the page is really newer than the server after the step back.
+  const real = await makeOtherPage(profilePath("real-page"), REAL_VERSION);
+  const older = await makeOtherPage(
+    profilePath("older-page"),
+    OLDER_THAN_REAL,
+    OLDER_THAN_REAL,
+  );
+  const server = await startTestServer({
+    httpsPort: SERVER_PORT,
+    ...serverOf(real),
+  });
+  const address = addressOf(server);
+  /** It has home's page, which home greets. */
+  const wentBack = async (tab: Page) => {
+    await expect(markOfPage(tab, OLDER_THAN_REAL)).toBeAttached({
+      timeout: RETRY_WAIT_MS,
+    });
+    await expect(heading(tab, "Hello")).toBeVisible();
+    expect(await marksOf(tab)).toEqual(marked(OLDER_THAN_REAL));
+    await isKept(tab, OLDER_THAN_REAL);
+  };
+  try {
+    await setUpHomeOf(browserType, server);
+    await inWebAppBrowser(
+      browserType,
+      async (ofPerson) => {
+        const kept = await ofPerson.newPage();
+        await trace(kept);
+        await kept.goto(address);
+        await setUpAsPersonal(kept, server, "Laptop");
+        await isKept(kept, REAL_VERSION);
+
+        await inWebAppBrowser(
+          browserType,
+          async (ofNobody) => {
+            const tab = await openAt(ofNobody, address);
+            await expect(heading(tab, "Hello")).toBeVisible();
+            await isKept(tab, REAL_VERSION);
+            await changeOver(server, older);
+            await test.step("by itself, when nothing is set up", () =>
+              wentBack(tab));
+          },
+          "of-nobody",
+        );
+
+        await test.step("never when it is set up: it says nothing to home", async () => {
+          await kept.reload();
+          await expect(area(kept, "Overview")).toBeVisible();
+          await expect
+            .poll(
+              async () =>
+                (await receivedOf(kept, "session.connect_failed")).filter(
+                  ({ failure }) => failure === "older_server",
+                ).length,
+              { timeout: RETRY_WAIT_MS },
+            )
+            .toBeGreaterThanOrEqual(2);
+          expect(await receivedOf(kept, "session.welcome")).toEqual([]);
+          await expect(area(kept, "Overview")).toBeVisible();
+          expect(await marksOf(kept)).toEqual(marked(REAL_VERSION));
+        });
+
+        await test.step("and by itself after a reset", async () => {
+          await area(kept, "Settings").click();
+          await kept.getByRole("button", { name: "Dangerous actions" }).click();
+          await confirmAction(kept, "Reset this app", "Reset");
+          await wentBack(kept);
+        });
+      },
+      "of-a-person",
+    );
   } finally {
     await server.stop();
   }
