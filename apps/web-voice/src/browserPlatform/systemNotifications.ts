@@ -132,6 +132,8 @@ export type BrowserSystemNotifications = SystemNotifications & {
   /** Shows it where they are on, while the page is not in view. */
   showRing(ring: SystemRing): void;
   takeDownRing(id: string): void;
+  /** Takes down those of an earlier page, but for these. */
+  takeDownOldRings(ids: readonly string[]): void;
   /** Takes down all of them and forgets the choice. It never rejects. */
   takeDownAll(): Promise<void>;
 };
@@ -297,6 +299,16 @@ export function createSystemNotifications(
     },
     takeDownRing(id) {
       inTurn((registration) => close(registration, tagOf(shownIdOfRing(id))));
+    },
+    takeDownOldRings(ids) {
+      inTurn(async (registration) => {
+        const ofRing = (id: string) => tagOf(shownIdOfRing(id));
+        const stay = new Set(ids.map(ofRing));
+        for (const one of await registration.getNotifications()) {
+          const isRing = one.tag.startsWith(ofRing(""));
+          if (isRing && !stay.has(one.tag)) one.close();
+        }
+      });
     },
     async takeDownAll() {
       isOver = true;

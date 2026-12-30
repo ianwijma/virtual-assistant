@@ -7,6 +7,7 @@ import type {
   DeviceSoundingRing,
   DeviceTimerRings,
   Notification,
+  NotificationActed,
   NotificationDelivered,
 } from "@heem/bridge";
 import { clockWords, timelineTime } from "@heem/screens";
@@ -22,6 +23,9 @@ export const QUIET_AFTER_MS = 1000;
 
 /** A stop or a snooze that the core did not keep by then: it rings again. */
 export const ANSWERED_WAIT_MS = 5000;
+
+/** How long a snooze lasts, on every client. */
+export const SNOOZE_MS = 10 * 60_000;
 
 const LOOK_EVERY_MS = 250;
 
@@ -141,7 +145,7 @@ export function createTimerRinging({
   };
   systemNotifications: Pick<
     BrowserSystemNotifications,
-    "showRing" | "takeDownRing"
+    "showRing" | "takeDownRing" | "takeDownOldRings"
   >;
 }) {
   const listeners = new Set<() => void>();
@@ -159,6 +163,17 @@ export function createTimerRinging({
   const firstHeardAt = new Map<string, number>();
   /** The rings that the browser was asked to show, by the key of the ring. */
   const inSystem = new Map<string, string>();
+  /** The same of an earlier page: the browser may still show these. */
+  const leftInSystem = new Map<string, string>();
+  let hasReadCopy = false;
+  let hasLookedForLeft = false;
+  /** Home has this browser signed in on the open connection. */
+  let isConnected = false;
+  /**
+   * What was answered to home, by the id of the notification, until home says that
+   * it has it. Without a connection nothing else keeps it.
+   */
+  const untaken = new Map<string, NotificationActed>();
   let ticking: ReturnType<typeof setInterval> | undefined;
   let toldSounding = "[]";
   let shown: ShownRings = { rings: [], needsTouchFirst: false };
@@ -197,15 +212,24 @@ export function createTimerRinging({
   };
 
   const followSystem = (rings: Ring[]) => {
-    for (const [ringKey, id] of inSystem) {
-      if (rings.some((ring) => ring.ringKey === ringKey)) continue;
-      inSystem.delete(ringKey);
-      systemNotifications.takeDownRing(id);
+    const idOf = ({ timerId, dueAt }: Ring) => `${timerId} ${dueAt}`;
+    if (setUpAs === "personal" && hasReadCopy && !hasLookedForLeft) {
+      hasLookedForLeft = true;
+      for (const ring of rings) leftInSystem.set(ring.ringKey, idOf(ring));
+      systemNotifications.takeDownOldRings([...leftInSystem.values()]);
+    }
+    for (const taken of [inSystem, leftInSystem]) {
+      for (const [ringKey, id] of taken) {
+        if (rings.some((ring) => ring.ringKey === ringKey)) continue;
+        taken.delete(ringKey);
+        systemNotifications.takeDownRing(id);
+      }
     }
     if (setUpAs !== "personal" || page.visibilityState === "visible") return;
-    for (const { ringKey, timerId, dueAt, timerKind, label, time } of rings) {
+    for (const ring of rings) {
+      const { ringKey, timerKind, label, time } = ring;
       if (inSystem.has(ringKey)) continue;
-      const id = `${timerId} ${dueAt}`;
+      const id = idOf(ring);
       inSystem.set(ringKey, id);
       systemNotifications.showRing({
         id,
@@ -302,10 +326,17 @@ export function createTimerRinging({
         { timer_id: timerId, due_at: dueAt },
       );
     } else {
-      bridge.send("notifications.acted", {
+      const acted: NotificationActed = {
         notification_id: notificationId,
-        action: how === "stop" ? { type: "acknowledge" } : { type: "snooze" },
-      });
+        action:
+          how === "stop"
+            ? { type: "acknowledge" }
+            : // Without a time home takes the next morning.
+              { type: "snooze", until: now + SNOOZE_MS },
+        acted_at: now,
+      };
+      untaken.set(notificationId, acted);
+      if (isConnected) bridge.send("notifications.acted", acted);
     }
     // Also the one of home for the same occurrence: it is one ring.
     for (const [id, other] of fromHome) {
@@ -315,7 +346,22 @@ export function createTimerRinging({
     }
     update();
     // The touch counts for what rings later, once nothing would sound by it.
-    if (ringsNow(now).length === 0) player.tryNow();
+    if (ringsNow(now).length === 0) player.tryAtTouch();
+  };
+
+  /**
+   * Home is back. It may have settled the ring meanwhile, and says so only later:
+   * it then takes no snooze, and a stop from before a later snooze ends nothing.
+   */
+  const sendUntaken = () => {
+    for (const acted of untaken.values()) {
+      const { action } = acted;
+      // A snooze that is over by now would end nothing.
+      const isLate =
+        action.type === "snooze" && (action.until ?? 0) <= Date.now();
+      if (!isLate) bridge.send("notifications.acted", acted);
+    }
+    untaken.clear();
   };
 
   /** A delivery comes again until home knows that it arrived. */
@@ -323,7 +369,18 @@ export function createTimerRinging({
   const stops = [
     bridge.on("device_copy.timer_rings", (told) => {
       copy = told;
+      hasReadCopy = true;
       update();
+    }),
+    bridge.on("session.welcome", ({ device }) => {
+      isConnected = device !== undefined;
+      if (isConnected) sendUntaken();
+    }),
+    bridge.on("signin.granted", () => {
+      isConnected = true;
+    }),
+    bridge.on("session.connect_failed", () => {
+      isConnected = false;
     }),
     feed.onDelivered((delivered) => {
       const { notification, delivery_id } = delivered;
@@ -337,9 +394,12 @@ export function createTimerRinging({
       const { notification_id, section, snoozed_until } = notification;
       // After a snooze home delivers it again.
       const isOver = section === "settled" || (snoozed_until ?? 0) > Date.now();
-      if (isOver && fromHome.delete(notification_id)) update();
+      if (!isOver) return;
+      untaken.delete(notification_id);
+      if (fromHome.delete(notification_id)) update();
     }),
     feed.onRemoved(({ notification_id }) => {
+      untaken.delete(notification_id);
       if (fromHome.delete(notification_id)) update();
     }),
     player.subscribe(update),
@@ -359,12 +419,13 @@ export function createTimerRinging({
     follow(next: SetUpAs | undefined) {
       if (next === setUpAs) return;
       setUpAs = next;
+      if (!next) untaken.clear();
       update();
     },
     stop: (ringKey: string) => answer(ringKey, "stop"),
     snooze: (ringKey: string) => answer(ringKey, "snooze"),
     /** Call it at a touch. */
-    turnOnSound: player.tryNow,
+    turnOnSound: player.tryAtTouch,
     /** Silent at once. Call it before the bridge is closed. */
     close() {
       setUpAs = undefined;

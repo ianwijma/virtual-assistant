@@ -78,18 +78,19 @@ const wideButton = "h-[var(--s-16)]! rounded-lg!";
 
 /**
  * Covers everything until it is answered: nothing else closes it. It is always
- * dark, as on the phone. Focus goes to Stop, and back to where it was afterwards.
+ * dark, as on the phone. Focus goes to the screen itself, so that who is typing
+ * stops nothing, and back to where it was afterwards.
  */
 export function RingScreen({ onStop, onSnooze, ...ring }: RingingProps) {
   const { time, needsTouch } = ring;
   const nameId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
-  const stop = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
     const shown = dialog.current;
     if (!shown) return;
     shown.showModal();
-    stop.current?.focus();
+    // The browser chose the first button.
+    shown.focus();
     // Closed before it is taken away: only then the browser gives focus back.
     return () => shown.close();
   }, []);
@@ -97,6 +98,7 @@ export function RingScreen({ onStop, onSnooze, ...ring }: RingingProps) {
     <dialog
       ref={dialog}
       closedby="none"
+      tabIndex={-1}
       aria-labelledby={nameId}
       // For a browser that does not know `closedby`.
       onCancel={(event) => event.preventDefault()}
@@ -105,7 +107,7 @@ export function RingScreen({ onStop, onSnooze, ...ring }: RingingProps) {
         // No key is for the page behind it.
         event.stopPropagation();
       }}
-      className="dark m-[0px] flex h-dvh max-h-none w-screen max-w-none flex-col items-center overflow-y-auto overscroll-contain border-0 bg-bg pt-[calc(var(--s-5)+var(--safe-top,0px))] pr-[calc(var(--s-5)+var(--safe-right,0px))] pb-[calc(var(--s-5)+var(--safe-bottom,0px))] pl-[calc(var(--s-5)+var(--safe-left,0px))] text-text"
+      className="dark m-[0px] outline-none flex h-dvh max-h-none w-screen max-w-none flex-col items-center overflow-y-auto overscroll-contain border-0 bg-bg pt-[calc(var(--s-5)+var(--safe-top,0px))] pr-[calc(var(--s-5)+var(--safe-right,0px))] pb-[calc(var(--s-5)+var(--safe-bottom,0px))] pl-[calc(var(--s-5)+var(--safe-left,0px))] text-text"
     >
       <div className="flex flex-1 items-center justify-center py-10">
         <div
@@ -137,7 +139,6 @@ export function RingScreen({ onStop, onSnooze, ...ring }: RingingProps) {
           Snooze
         </Button>
         <Button
-          ref={stop}
           kind="primary"
           size="large"
           block

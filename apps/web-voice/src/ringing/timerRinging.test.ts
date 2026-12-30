@@ -12,6 +12,7 @@ import {
   LOOK_EVERY_MS,
   RING_ANSWER,
   STILL_MS,
+  TRY_AGAIN_MS,
 } from "../sound/ringPlayer";
 import type { RingSpeaker } from "../sound/ringSpeaker";
 import { createTimerRinging, SOUNDS_FOR_MS } from "./timerRinging";
@@ -38,7 +39,14 @@ async function setUp({
   setUpAs = "household" as "household" | "personal",
 } = {}) {
   see("visible");
-  const browser = { isBlocked, isRunning: false, hasAlarm: false, clock: 0 };
+  const browser = {
+    isBlocked,
+    isRunning: false,
+    hasAlarm: false,
+    clock: 0,
+    /** How often it was asked to play. */
+    resumes: 0,
+  };
   const isPlaying = () => browser.isRunning && !browser.isBlocked;
   setInterval(() => {
     if (isPlaying()) browser.clock++;
@@ -50,6 +58,7 @@ async function setUp({
     isInterrupted: () => false,
     time: () => browser.clock,
     resume: () => {
+      browser.resumes++;
       browser.isRunning = true;
     },
     pause: () => {
@@ -117,13 +126,18 @@ async function setUp({
     systemNotifications: {
       showRing: ({ title }) => void system.push(`shows ${title}`),
       takeDownRing: () => void system.push("takes down"),
+      takeDownOldRings: (ids) => void system.push(`keeps ${ids.length}`),
     },
   });
   ringing.follow(setUpAs);
+  const connect = () => listeners.get("session.welcome")?.({ device: "d1" });
+  connect();
   // The first try, without a touch.
   await wait(STILL_MS + LOOK_EVERY_MS);
   return {
     ringing,
+    connect,
+    disconnect: () => listeners.get("session.connect_failed")?.({}),
     browser,
     place,
     player,
@@ -251,7 +265,8 @@ test("Stop on a ring that nobody heard stops it without a sound", async () => {
   const stop = document.body.appendChild(document.createElement("button"));
   stop.setAttribute(RING_ANSWER, "");
   stop.addEventListener("click", () => {
-    expect(page.browser.hasAlarm).toBe(false);
+    // A browser may let what waited for a touch play by this one.
+    expect(page.isHeard()).toBe(false);
     page.ringing.stop(shown?.ringKey ?? "");
   });
   await page.touch(stop);
@@ -300,7 +315,12 @@ test("a ring of home sounds only when it is delivered here, and is answered ther
   expect(page.answers()).toEqual([
     [
       "notifications.acted",
-      { notification_id: "n1", action: { type: "snooze" } },
+      {
+        notification_id: "n1",
+        // Without a time home takes the next morning.
+        action: { type: "snooze", until: Date.now() + 10 * 60_000 },
+        acted_at: Date.now(),
+      },
     ],
   ]);
   expect(page.isHeard()).toBe(false);
@@ -314,6 +334,74 @@ test("a ring of home sounds only when it is delivered here, and is answered ther
     delivery_id: "settled",
   });
   expect(page.ringing.get().rings).toEqual([]);
+});
+
+test("after an interruption it rings again by itself, without asking all the time", async () => {
+  const page = await setUp();
+  page.copyHas(wakeUp());
+  await wait(2 * LOOK_EVERY_MS);
+  page.copyHas(wakeUp({ ring_state: "ringing", rang_at: Date.now() }));
+  await wait(LOOK_EVERY_MS);
+  expect(page.isHeard()).toBe(true);
+
+  // The assistant of an iPad speaks: the clock stands still.
+  page.browser.isBlocked = true;
+  const { resumes } = page.browser;
+  await wait(60_000);
+  expect(page.sounding().at(-1)).toEqual({ sounding_rings: [] });
+  expect(page.ringing.get().rings).toMatchObject([{ needsTouch: true }]);
+  const asked = page.browser.resumes - resumes;
+  expect(asked).toBeGreaterThan(5);
+  expect(asked).toBeLessThanOrEqual(60_000 / TRY_AGAIN_MS);
+
+  page.browser.isBlocked = false;
+  await wait(TRY_AGAIN_MS + STILL_MS);
+  expect(page.isHeard()).toBe(true);
+  expect(page.sounding().at(-1)).not.toEqual({ sounding_rings: [] });
+  expect(page.ringing.get().rings).toMatchObject([{ needsTouch: false }]);
+});
+
+test("an answer without a connection goes to home once it is back, and only once", async () => {
+  const page = await setUp();
+  const answerWithout = (id: string, how: "stop" | "snooze") => {
+    const delivered = ofHall({ delivery_id: id });
+    page.deliver({
+      ...delivered,
+      notification: { ...delivered.notification, notification_id: id },
+    });
+    page.ringing[how](page.ringing.get().rings[0]?.ringKey ?? "");
+    return delivered.notification;
+  };
+  page.disconnect();
+  const pressedAt = Date.now();
+  answerWithout("stopped", "stop");
+  answerWithout("snoozed", "snooze");
+  const notification = answerWithout("settled", "stop");
+  expect(page.answers()).toEqual([]);
+  expect(page.ringing.get().rings).toEqual([]);
+  page.change({
+    notification: {
+      ...notification,
+      notification_id: "settled",
+      section: "settled",
+    },
+    delivery_id: "changed",
+  });
+
+  // Longer than the snooze lasts: there is nothing left to put off.
+  await wait(11 * 60_000);
+  page.connect();
+  page.connect();
+  expect(page.answers()).toEqual([
+    [
+      "notifications.acted",
+      {
+        notification_id: "stopped",
+        action: { type: "acknowledge" },
+        acted_at: pressedAt,
+      },
+    ],
+  ]);
 });
 
 test("out of view it rings only once the browser says that the tab has the place", async () => {
@@ -346,6 +434,8 @@ test("a personal page out of view has the browser show a ring once, until it end
   see("hidden");
   page.copyHas(wakeUp());
   await wait(3 * STILL_MS);
+  // First what an earlier page left there goes.
+  expect(page.system.splice(0, 1)).toEqual(["keeps 0"]);
   expect(page.system).toEqual(["shows Wake up"]);
   see("visible");
   page.copyHas();

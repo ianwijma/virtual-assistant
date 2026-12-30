@@ -15,11 +15,20 @@ export const STILL_MS = 1000;
  */
 export const PAUSED_MS = 3000;
 
+/** The same while nothing is heard, which can last for hours. */
+export const LOOK_SLOWLY_MS = 1000;
+
+/** How often the browser is asked again to play what has to ring. */
+export const TRY_AGAIN_MS = 5000;
+
 /** How long after an alarm that could not be fetched it is fetched again. */
 export const LOAD_AGAIN_MS = 5000;
 
 /** On the buttons that end a ring: a touch on them must not let it be heard. */
 export const RING_ANSWER = "data-ring-answer";
+
+/** No leave to play by itself in every browser, but it comes before the others. */
+const TOUCH_BEGINS = "pointerdown";
 
 export type RingPlayer = ReturnType<typeof createRingPlayer>;
 
@@ -52,9 +61,13 @@ export function createRingPlayer({
   let isHeard = false;
   /** Runs during a try and while it rings. */
   let watch: ReturnType<typeof setInterval> | undefined;
+  let watchEveryMs = 0;
   let lastTime = 0;
   let movedAt = 0;
   let lookedAt = 0;
+  let openedAt = 0;
+  /** When the browser was asked last to play. */
+  let askedAt = 0;
   /** Counts the questions about the place. Only the last answer counts. */
   let asks = 0;
   let loadingAgain: ReturnType<typeof setTimeout> | undefined;
@@ -72,11 +85,23 @@ export function createRingPlayer({
     for (const listener of [...listeners]) listener();
   };
 
-  /** The audio context runs only during a try and while something rings. */
+  const lookEvery = (ms: number) => {
+    if (watch !== undefined && watchEveryMs === ms) return;
+    clearInterval(watch);
+    watchEveryMs = ms;
+    watch = setInterval(look, ms);
+  };
+
+  /** The audio context runs only during a try and while something has to ring. */
   const rest = () => {
     clearInterval(watch);
     watch = undefined;
     speaker?.pause();
+  };
+
+  const askToPlay = () => {
+    askedAt = Date.now();
+    speaker?.resume();
   };
 
   const silence = () => {
@@ -85,11 +110,15 @@ export function createRingPlayer({
     isHeard = false;
   };
 
-  /** The browser plays nothing. The next try is at a touch, or once seen again. */
+  /**
+   * The browser plays nothing. What has to ring stays ready and is tried again now
+   * and then: the browser may only be slow, or busy with a phone call. A touch may
+   * be needed, so that is said meanwhile.
+   */
   const block = () => {
-    silence();
-    rest();
+    isHeard = false;
     isAllowed = false;
+    if (isWanted) lookEvery(LOOK_SLOWLY_MS);
     tell();
   };
 
@@ -112,16 +141,37 @@ export function createRingPlayer({
     if (hasMoved) {
       movedAt = now;
       isAllowed = true;
-      if (isWanted) isHeard = isAlarmOn;
-      else rest();
+      if (isWanted) {
+        isHeard = isAlarmOn;
+        lookEvery(LOOK_EVERY_MS);
+      } else rest();
       tell();
-    } else if (now - movedAt >= STILL_MS) block();
+      return;
+    }
+    tell();
+    if (now - movedAt < STILL_MS) return;
+    block();
+    const isLongAgo = now - askedAt >= TRY_AGAIN_MS;
+    // Without anything to ring one try is enough.
+    if (!isWanted && isLongAgo) rest();
+    else if (isWanted && isLongAgo) askAgain();
+  };
+
+  /** Not at a touch: most often the browser then plays only after an interruption. */
+  const askAgain = () => {
+    if (mayStart()) askToPlay();
+    else if (!isInView()) void askAndStart();
   };
 
   /** The browser may stop it, or say that it goes on. */
   const onSpeakerChange = () => {
     if (!speaker) return;
     if (isHeard ? !speaker.isRunning() : speaker.isInterrupted()) block();
+    else if (isWanted && !isHeard && watch !== undefined) {
+      if (speaker.isRunning()) lookEvery(LOOK_EVERY_MS);
+      // An interruption ended. Not at once again, for a browser that says no.
+      else if (Date.now() - askedAt >= STILL_MS) askAgain();
+    }
   };
 
   const startAlarm = () => {
@@ -148,9 +198,9 @@ export function createRingPlayer({
   };
 
   /** Try to play: without a sound when nothing has to ring. */
-  const tryNow = () => {
+  const tryNow = (isTouched = false) => {
     if (isClosed || (isWanted ? isHeard : isAllowed)) return;
-    if (mayStart()) start();
+    if (mayStart()) start(isTouched);
     else if (isWanted && !isInView()) void askAndStart();
   };
 
@@ -166,14 +216,20 @@ export function createRingPlayer({
     } else if (!isHeard) start();
   };
 
-  const start = () => {
-    // Safari can leave one that was interrupted silent for good.
-    if (isAllowed === false && watch === undefined) {
+  const start = (isTouched = false) => {
+    // Safari can leave one that was interrupted silent for good. A touch comes as
+    // more than one event: the next one does not end what the first one began.
+    const isOld = Date.now() - openedAt >= STILL_MS;
+    if (isTouched && isAllowed === false && isOld) {
+      silence();
       speaker?.close();
       speaker = undefined;
     }
     try {
-      speaker ??= openSpeaker(onSpeakerChange);
+      if (!speaker) {
+        speaker = openSpeaker(onSpeakerChange);
+        openedAt = Date.now();
+      }
     } catch (error) {
       console.warn("web app: this browser cannot ring", error);
       isAllowed = false;
@@ -185,21 +241,27 @@ export function createRingPlayer({
     lastTime = speaker.time();
     movedAt = Date.now();
     lookedAt = movedAt;
-    speaker.resume();
-    clearInterval(watch);
-    watch = setInterval(look, LOOK_EVERY_MS);
+    askToPlay();
+    lookEvery(LOOK_EVERY_MS);
   };
 
   const onTouch = (event: Event) => {
-    const { target } = event;
+    const { target, type } = event;
     const isOnAnswer =
       target instanceof Element && target.closest(`[${RING_ANSWER}]`);
     // Of the keys on such a button only these two press it.
     const isOtherKey =
       event instanceof KeyboardEvent && ![" ", "Enter"].includes(event.key);
-    if (!isOnAnswer || isOtherKey) tryNow();
+    if (isOnAnswer && !isOtherKey) {
+      // A browser may let what waits for a touch play by this one.
+      if (isWanted && !isHeard && speaker) {
+        speaker.pause();
+        askedAt = Date.now();
+      }
+    } else if (type !== TOUCH_BEGINS) tryNow(true);
   };
-  for (const touch of TOUCHES) page.addEventListener(touch, onTouch, true);
+  const touches = [TOUCH_BEGINS, ...TOUCHES];
+  for (const touch of touches) page.addEventListener(touch, onTouch, true);
 
   /** The page went out of view or came back, or its place became sure or unsure. */
   const onPlace = () => {
@@ -236,7 +298,7 @@ export function createRingPlayer({
       tell();
     },
     /** Call it at a touch. */
-    tryNow,
+    tryAtTouch: () => tryNow(true),
     close() {
       isClosed = true;
       isWanted = false;
@@ -246,7 +308,7 @@ export function createRingPlayer({
       speaker?.close();
       stopPlace();
       page.removeEventListener("visibilitychange", onPlace);
-      for (const touch of TOUCHES) {
+      for (const touch of touches) {
         page.removeEventListener(touch, onTouch, true);
       }
       listeners.clear();

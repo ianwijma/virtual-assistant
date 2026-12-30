@@ -51,7 +51,6 @@ test("on a personal page the newest ring has the whole screen, and a missed one 
   const { rerender } = render(show(false, newest, ring("older")));
   expect(screen.getByRole("dialog", { name: "Wake up" })).toBeTruthy();
   expect(screen.getByText("Touch the screen to hear it")).toBeTruthy();
-  expect(document.activeElement?.textContent).toBe("Stop");
   press("Snooze");
   expect(answers.snooze).toHaveBeenCalledExactlyOnceWith("newest");
 
@@ -67,7 +66,9 @@ test("on a personal page the newest ring has the whole screen, and a missed one 
   expect(buttons()).toEqual(["Stop"]);
 });
 
-test("focus goes to Stop, and back to where it was once nothing rings", () => {
+test("no key of who is typing answers a ring, and focus goes back afterwards", () => {
+  answers.stop.mockClear();
+  answers.snooze.mockClear();
   const field = <input aria-label="Message" />;
   const { rerender } = render(
     <>
@@ -83,7 +84,14 @@ test("focus goes to Stop, and back to where it was once nothing rings", () => {
       {show(false, ring("wake"))}
     </>,
   );
-  expect(document.activeElement?.textContent).toBe("Stop");
+  // The screen itself has it, and no button: Space and Enter press nothing.
+  const dialog = screen.getByRole<HTMLDialogElement>("dialog");
+  expect(document.activeElement).toBe(dialog);
+  // The browser would close it on this key.
+  expect(fireEvent.keyDown(dialog, { key: "Escape" })).toBe(false);
+  expect(dialog.open).toBe(true);
+  expect(answers.stop).not.toHaveBeenCalled();
+  expect(answers.snooze).not.toHaveBeenCalled();
   rerender(
     <>
       {field}

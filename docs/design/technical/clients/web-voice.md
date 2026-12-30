@@ -447,6 +447,10 @@ Assumed, needing a build to confirm:
   yet?
   Reading: the whole screen, with "Touch the screen to hear it". Once it is
   missed the card takes its place, so the page can be used again.
+- A web app wakes up from a sleep, and an alarm was due meanwhile. Does it ring
+  at once?
+  Reading: no. It may have rung on another device, so the page first asks home.
+  Without a connection it waits 15 seconds, and never longer than a minute.
 - A person set up the web app at the household's address and at the Tailscale
   address on one phone. Which one notifies?
   Reading: each one where it was switched on. The page advises to switch it
