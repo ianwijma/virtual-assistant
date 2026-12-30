@@ -23,7 +23,12 @@ on:
       # package.
       - packages/bridge/e2e/without-home-steps.ts
       - packages/bridge/e2e/measure/talking-home.ts
+      - packages/bridge/e2e/measure/connection.ts
       - apps/web-admin/src/pages/member/e2e/testServer.ts
+      # What writes the list that the smoke test reads.
+      - apps/web-voice/pageBuild.ts
+      - apps/web-voice/vite.service-worker.config.ts
+      - apps/web-voice/src/serviceWorker/**
       - .github/workflows/server.yml
   workflow_call:
     inputs:

@@ -176,6 +176,7 @@ async function runServer(dataDir: string, options: ServerOptions) {
     server.once("exit", () => resolve());
     server.once("error", () => resolve());
   });
+  let starts = 0;
   const stop = async () => {
     // Ctrl-C is the server's own way to stop, and a supervisor then stops its
     // server first. A server that hangs is killed.
@@ -184,6 +185,10 @@ async function runServer(dataDir: string, options: ServerOptions) {
     const timer = setTimeout(() => server.kill("SIGKILL"), STOP_WAIT_MS);
     await exited;
     clearTimeout(timer);
+    // A supervisor starts a server that ended again, and the test would not see it.
+    if (starts > 1) {
+      throw new Error(`the server ended by itself: it started ${starts} times`);
+    }
   };
   try {
     const port = await new Promise<string>((resolve, reject) => {
@@ -194,6 +199,7 @@ async function runServer(dataDir: string, options: ServerOptions) {
         console.log(`[server] ${line}`);
         const found = line.match(/HTTPS on \S*:(\d+)/)?.[1];
         if (!found) return;
+        starts += 1;
         clearTimeout(timer);
         resolve(found);
       });
@@ -219,13 +225,17 @@ export async function startTestServer(options: ServerOptions = {}) {
   let running: Awaited<ReturnType<typeof runServer>> | undefined;
   /** Stop the server. What it stored stays, for `startAgain`. */
   const stopForNow = async () => {
-    await running?.stop();
+    const stopping = running;
     running = undefined;
+    await stopping?.stop();
   };
   const stop = async () => {
-    await stopForNow();
-    mail.stop();
-    await rm(dataDir, { recursive: true, force: true });
+    try {
+      await stopForNow();
+    } finally {
+      mail.stop();
+      await rm(dataDir, { recursive: true, force: true });
+    }
   };
   let hasSpeechModels = false;
   try {
