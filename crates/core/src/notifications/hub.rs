@@ -1914,13 +1914,12 @@ impl NotificationHub {
         let mut notification = notification.clone();
         // A report is for an admin to review: nobody else learns which it is. Without a
         // rule that names this device or its person it gets nothing of it, also when they
-        // were an admin before.
+        // were an admin before. A household device never gets it, whatever the rules say,
+        // nor does a device the directory cannot place.
         if notification.feedback_report_key.is_some() {
-            let person = placement.person.as_ref();
-            if !person.is_some_and(|person| self.directory.admins().contains(person)) {
-                if person.is_some()
-                    && !a_rule_names(&notification, &self.rules, &placement.device, person)
-                {
+            let person = placement.person.as_ref()?;
+            if !self.directory.admins().contains(person) {
+                if !a_rule_names(&notification, &self.rules, &placement.device, Some(person)) {
                     return None;
                 }
                 notification.feedback_report_key = None;
@@ -2009,11 +2008,13 @@ impl NotificationHub {
                 .is_some()
         });
         // The directory could not say whose the device is, for a personal
-        // approval or question, as when it cannot be read. Nothing of it goes
-        // there, and its delivery waits, so it still reaches its owner once
-        // the lookup works again.
-        let unknown = open.is_some_and(|stored| only_for_owner(&stored.notification).is_some())
-            && placement.unknown();
+        // approval or question or a report, as when it cannot be read. Nothing
+        // of it goes there, and its delivery waits, so it still reaches its
+        // owner or the admin once the lookup works again.
+        let unknown = open.is_some_and(|stored| {
+            only_for_owner(&stored.notification).is_some()
+                || stored.notification.feedback_report_key.is_some()
+        }) && placement.unknown();
         if unknown {
             // Not sent, and not lost: tried again on the next tick.
             if delivery.delivery_id.is_some() {
@@ -3752,6 +3753,45 @@ mod tests {
             at(Weekday::Monday, 12),
         );
         assert!(out.is_empty());
+    }
+
+    #[test]
+    fn a_household_device_never_gets_a_report_also_when_a_rule_names_it() {
+        let mut hub = hub();
+        let monday = at(Weekday::Monday, 12);
+        let tablet = device("tablet");
+        let reached = |out: &[Outgoing]| {
+            let mut names: Vec<String> = out.iter().map(|out| out.device.0.clone()).collect();
+            names.sort();
+            names
+        };
+        // Next to another device the rule still decides alone. With only household
+        // devices it does not count for a report: the admins get it as with no rule.
+        for (targets, plain_reaches, report_reaches) in [
+            (
+                &["ian-desktop", "tablet"][..],
+                &["ian-desktop", "tablet"][..],
+                &["ian-desktop"][..],
+            ),
+            (&["tablet"], &["tablet"], &["ian-desktop", "ian-phone"]),
+        ] {
+            let mut by_rule = rule(RuleWhat::Everything, targets, Arrival::Spoken);
+            by_rule.owner = NotificationOwner::Household;
+            hub.set_rules(vec![by_rule]);
+
+            let plain = new_notification(NotificationOwner::Household, "email");
+            let (_, out) = hub.post(plain, Timestamp(1), monday);
+            assert_eq!(reached(&out), plain_reaches);
+
+            let mut report = new_notification(NotificationOwner::Household, "Feedback");
+            report.feedback_report_key = Some("r1".to_owned());
+            report.also_to_desktops = true;
+            let (id, out) = hub.post(report, Timestamp(2), monday);
+            assert_eq!(reached(&out), report_reaches);
+            assert!(hub.to_speak(&id, &tablet, Timestamp(2)).is_none());
+            assert!(hub.show_on_device(&id, &tablet).is_empty());
+            assert!(!reached(&hub.tell_changed(&id)).contains(&tablet.0));
+        }
     }
 
     #[test]

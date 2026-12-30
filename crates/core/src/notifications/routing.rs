@@ -83,12 +83,17 @@ impl RoutingRule {
         }
     }
 
-    /// Whether a target of the rule is still there. A rule whose devices and people were
-    /// all removed does not count, so the fallback still reaches someone.
-    fn has_target(&self, directory: &dyn Directory) -> bool {
-        self.targets
-            .iter()
-            .any(|target| !target.is_removed(directory))
+    /// Whether a target of the rule is still there and may have the notification. A rule
+    /// whose devices and people were all removed does not count, so the fallback still
+    /// reaches someone. Nor does one with only household devices, for a feedback report.
+    fn has_target(&self, notification: &Notification, directory: &dyn Directory) -> bool {
+        let is_report = notification.feedback_report_key.is_some();
+        self.targets.iter().any(|target| {
+            let is_barred = is_report
+                && matches!(target, RuleTarget::Device(device)
+                    if directory.is_household_device(device));
+            !is_barred && !target.is_removed(directory)
+        })
     }
 }
 
@@ -177,7 +182,9 @@ fn route_to_person(
     let mut routes = Vec::new();
     let mut matched = false;
     for rule in rules.iter().filter(|rule| {
-        rule.owner == own && rule.matches(notification, at) && rule.has_target(directory)
+        rule.owner == own
+            && rule.matches(notification, at)
+            && rule.has_target(notification, directory)
     }) {
         matched = true;
         for target in &rule.targets {
@@ -231,7 +238,8 @@ pub fn people_handed_to(
 /// goes to the same devices of every admin. With `also_to_desktops`, that
 /// fallback reaches the own desktops of the owner, or of the admins, too; a
 /// matching rule still decides alone. A removed device gets nothing, and a rule
-/// with only removed targets counts as no match.
+/// with only removed targets counts as no match. For a feedback report, so does a
+/// rule with only household devices.
 ///
 /// A personal approval or question never goes to a device of another person.
 /// When the rules leave none of its owner's own devices, it goes to the same
@@ -258,7 +266,7 @@ pub fn route(
     };
     let by_a_rule = rules
         .iter()
-        .any(|rule| rule.applies(notification, at) && rule.has_target(directory));
+        .any(|rule| rule.applies(notification, at) && rule.has_target(notification, directory));
     let mut routes: Vec<(DeviceId, Arrival)> = routes
         .into_iter()
         .filter(|(device, _)| {
@@ -296,7 +304,7 @@ fn route_by_rules(
     let mut matched = false;
     for rule in rules
         .iter()
-        .filter(|rule| rule.applies(notification, at) && rule.has_target(directory))
+        .filter(|rule| rule.applies(notification, at) && rule.has_target(notification, directory))
     {
         matched = true;
         for target in &rule.targets {

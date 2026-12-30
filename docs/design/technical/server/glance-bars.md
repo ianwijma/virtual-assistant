@@ -83,7 +83,8 @@ Status: draft.
   pressing bar; a pinned list shows that list.
 - **The urgent items are the household notifications that need
   attention.** An approval that anyone in the household may answer
-  reaches the bars as such a notification.
+  reaches the bars as such a notification. The notification of a
+  [feedback report](feedback.md) is never a bar (decision 2059).
 - **The message** is `glance.bars`, in `crates/protocol/src/glance.rs`.
   Each bar carries its kind, its fact and the time it applies to.
 
