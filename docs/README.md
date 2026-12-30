@@ -22,6 +22,7 @@
 | [reference/ios.md](reference/ios.md) | Research into Heem on an iPhone and an iPad: as the web app, and as an iOS app without a Mac | Rarely |
 | [reference/repository-layouts.md](reference/repository-layouts.md) | Research into how nine projects lay out a repository of Rust and TypeScript, and which Rust tools they use | Rarely |
 | [reference/tag-timing.md](reference/tag-timing.md) | Research into lining a reply tag up with the speech: the estimate, the voices' own timings, splitting the text, and lining up afterwards | Rarely |
+| [reference/listening-pages.md](reference/listening-pages.md) | Two measurements that can be repeated: how many listening pages a small server can hear, and what the figure costs a slow browser | Rarely |
 | [sources/](sources/) | The original brief and design conversation, unedited | Never |
 
 ## Rules for these documents
