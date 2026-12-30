@@ -41,6 +41,17 @@ export async function askToJoin(webApp: Page, deviceName: string) {
   await expect(heading(webApp, "Waiting for approval")).toBeVisible();
 }
 
+/** Confirms one of the dangerous actions that the settings show. */
+export async function confirmAction(
+  webApp: Page,
+  action: string,
+  word: string,
+) {
+  await webApp.getByRole("button", { name: action }).click();
+  await webApp.getByPlaceholder("Type it here").fill(word);
+  await webApp.getByRole("button", { name: action }).click();
+}
+
 /** From the start of the set-up, as the admin's own device. */
 export async function setUpAsPersonal(
   webApp: Page,

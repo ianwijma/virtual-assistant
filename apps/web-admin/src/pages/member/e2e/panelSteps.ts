@@ -1,4 +1,9 @@
-import type { Envelope, Messages } from "@heem/bridge";
+import type {
+  DevicesListed,
+  Envelope,
+  Messages,
+  WaitingDevices,
+} from "@heem/bridge";
 import { expect, type Page } from "@playwright/test";
 import type { TestServer } from "./testServer";
 
@@ -72,20 +77,43 @@ export async function setUp(page: Page, server: TestServer) {
   await expect(page.getByRole("heading", { name: "People" })).toBeVisible();
 }
 
+/** Opens a page of the panel from its side bar. */
+export const openPage = (page: Page, name: string) =>
+  page
+    .getByRole("button", { name: new RegExp(`^${name}`) })
+    .first()
+    .click();
+
+/** The devices that wait, as an admin sees them. */
+export async function waitingDevices(panel: Page) {
+  const { body } = await ask(panel, "devices.list_waiting", {});
+  return (body as WaitingDevices).devices;
+}
+
+/** The devices of this name that home knows. It asks as the panel. */
+export async function devicesNamed(panel: Page, name: string) {
+  const answer = await ask(panel, "devices.list", {});
+  expect(answer.type).toBe("devices.listed");
+  const { devices } = answer.body as DevicesListed;
+  return devices.filter((one) => one.name === name && !one.revoked);
+}
+
 /**
  * Asks the server as the person signed in on the page, through a second core
- * on the same sign-in: the panel has no page for these requests yet.
+ * on the same sign-in: the panel has no page for these requests yet. What is in
+ * `before` goes first, on the same connection: messages that get no answer.
  */
 export async function ask<T extends keyof Messages>(
   page: Page,
   type: T,
   body: Messages[T],
+  before: { type: keyof Messages; body: Messages[keyof Messages] }[] = [],
 ) {
   // A worker started while the page is still loading or navigating can lose
   // its script request: wait until the page is loaded first.
   await page.waitForLoadState("load");
   return page.evaluate(
-    (request) =>
+    ({ request, before }) =>
       new Promise<Envelope>((resolve, reject) => {
         const core = new Worker("/heem-bridge-worker.js", { type: "module" });
         // A plain Event (the worker script did not load) has no message.
@@ -104,6 +132,9 @@ export async function ask<T extends keyof Messages>(
           if (typeof data !== "string") return;
           const envelope: Envelope = JSON.parse(data);
           if (envelope.type === "session.welcome") {
+            for (const [at, message] of before.entries()) {
+              core.postMessage(JSON.stringify({ ...message, id: 4000 + at }));
+            }
             core.postMessage(JSON.stringify(request));
           } else if (envelope.re === request.id) {
             core.terminate();
@@ -113,6 +144,6 @@ export async function ask<T extends keyof Messages>(
         const tabStorage = sessionStorage.getItem("heem.tab");
         core.postMessage({ init: { tabStorage } });
       }),
-    { type, id: 5000, body },
+    { request: { type, id: 5000, body }, before },
   );
 }

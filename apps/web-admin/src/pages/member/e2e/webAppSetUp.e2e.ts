@@ -1,7 +1,7 @@
 /// <reference types="node" />
-import type { HouseholdLists, WaitingDevices } from "@heem/bridge";
+import type { HouseholdLists } from "@heem/bridge";
 import { type BrowserContext, expect, type Page, test } from "@playwright/test";
-import { ask, setUp } from "./panelSteps";
+import { ask, setUp, waitingDevices } from "./panelSteps";
 import { startTestServer } from "./testServer";
 import {
   area,
@@ -25,12 +25,6 @@ test.use({
 async function startOver(page: Page) {
   await page.getByText("Start over", { exact: true }).click();
   await expect(heading(page, "Hello")).toBeVisible();
-}
-
-/** The devices that wait, as an admin sees them. */
-async function waitingDevices(panel: Page) {
-  const { body } = await ask(panel, "devices.list_waiting", {});
-  return (body as WaitingDevices).devices;
 }
 
 test("a browser is set up as a personal and as a household device", async ({
