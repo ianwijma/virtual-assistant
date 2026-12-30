@@ -20,8 +20,8 @@ export interface FrameTimes {
   /** 95 of 100 frames took at most this long. */
   slowWorkMs: number;
   /**
-   * 95 of 100 times the browser let the page draw again within this time. It asks
-   * once for each refresh of the screen, and less often when it cannot keep up.
+   * Between two calls of the browser to draw: 95 of 100 were at most this long. It
+   * may call and still not show the frame.
    */
   slowGapMs: number;
   longestGapMs: number;
@@ -33,7 +33,7 @@ type Wait = (ms: number) => Promise<void>;
 const slowest5Percent = (sorted: number[]) =>
   sorted[Math.ceil(sorted.length * 0.95) - 1] ?? 0;
 
-/** Times between two animation frames, until the function it gives is called. */
+/** Times between the browser's calls to draw, until the function it gives is called. */
 function watchGaps() {
   const gapsMs: number[] = [];
   let lastMs: number | undefined;
@@ -48,7 +48,11 @@ function watchGaps() {
   };
 }
 
+const graphicsLost = () =>
+  new Error("the browser took the graphics away. Load it again.");
+
 async function watchFrames(
+  canvas: HTMLCanvasElement,
   player: DrivePlayer,
   wait: Wait,
 ): Promise<FrameTimes> {
@@ -76,6 +80,10 @@ async function watchFrames(
   }
   if (workMs.length === 0) throw new Error("no frame was drawn");
   const sorted = workMs.sort((a, b) => a - b);
+  // Its event may still be on the way. This gives the context the figure has.
+  if (canvas.getContext("webgl2")?.isContextLost() !== false) {
+    throw graphicsLost();
+  }
   return {
     framesDrawn: sorted.length,
     framesDrawnPerSecond: sorted.length / seconds,
@@ -117,8 +125,7 @@ export async function measureFigure(
   // From then on every frame is drawn on nothing, and takes no time.
   let onContextLost = () => {};
   const contextLost = new Promise<never>((_, reject) => {
-    onContextLost = () =>
-      reject(new Error("the browser took the graphics away. Load it again."));
+    onContextLost = () => reject(graphicsLost());
   });
   // It is thrown by the wait of that moment, or by the next one.
   contextLost.catch(() => {});
@@ -142,10 +149,10 @@ export async function measureFigure(
     player = await createDrivePlayer(canvas, packageUrl, null);
     player.setVoiceState({ state: "idle" });
     onStep("Measuring at rest: about half a minute");
-    const atRest = await watchFrames(player, wait);
+    const atRest = await watchFrames(canvas, player, wait);
     onStep("Measuring while it speaks: about half a minute");
     stopSpeaking = speak(player, VOICE_SAMPLE_RATE_HZ);
-    return { atRest, speaking: await watchFrames(player, wait) };
+    return { atRest, speaking: await watchFrames(canvas, player, wait) };
   } finally {
     stopSpeaking();
     canvas.removeEventListener("webglcontextlost", onContextLost);

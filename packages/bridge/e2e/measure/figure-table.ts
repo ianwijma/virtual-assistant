@@ -28,8 +28,8 @@ const COLUMNS = [
   "Page's work a frame, mean",
   "Page's work a frame, 95th percentile",
   `95th percentile at most ${FRAME_BUDGET_MS} ms`,
-  "Between two animation frames, 95th percentile",
-  "Between two animation frames, longest",
+  "Between the browser's calls to draw, 95th percentile",
+  "Between the browser's calls to draw, longest",
 ];
 
 const ms = (value: number) => `${value.toFixed(1)} ms`;
@@ -82,8 +82,8 @@ export default class FigureTable implements Reporter {
 - Processor of this machine: ${cpus()[0]?.model ?? "unknown"}, ${cpus().length} cores.
 - Drawn by: ${this.drawnBy}.
 - The budget: at most ${MOST_FRAMES_PER_SECOND} frames a second, and ${FRAME_BUDGET_MS} ms a frame.
-- "Frames drawn" is what the page drew, not what a screen showed. The work is that of the page, without what draws the picture after it.
-- The time between two animation frames grows when the page or what draws the picture cannot keep up. It does not say which of the two.
+- "Frames drawn" is what the page drew, not what a screen showed. The work is that of the page only.
+- The browser calls the page each time it may draw. The time between these calls says nothing about what was shown: no number here shows stutter.
 
 | ${COLUMNS.join(" | ")} |
 |${COLUMNS.map(() => "---|").join("")}

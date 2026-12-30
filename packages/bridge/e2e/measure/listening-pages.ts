@@ -57,8 +57,11 @@ const DONE_WAIT_MS = 30_000;
 const MOST_WORK_LEFT_S = 1;
 /** and its first message came at most this long after each phrase. */
 const LATE_AFTER_S = 3;
-/** A row in which the sound itself was sent later than this is of no use. */
-const MOST_SENDER_LATE_MS = 100;
+/**
+ * This program may be so much late, with a frame of the sound or with a look at the
+ * server after it. A row in which it was later is of no use.
+ */
+const MOST_PROGRAM_LATE_MS = 100;
 
 interface Row extends Usage {
   pages: number;
@@ -76,6 +79,8 @@ interface Row extends Usage {
   /** How long the server worked on after the last sound. */
   workLeftS: number;
   senderLateMs: number;
+  /** The most that a look at the server after the last sound was late. */
+  lookLateMs: number;
   waitingBytes: number;
 }
 
@@ -86,24 +91,28 @@ interface FailedRow {
 }
 
 /**
- * Until the server rests. Called right after the last sound. Gives how long it
- * worked on, in seconds: up to the first of the quiet looks in a row.
+ * Until the server rests, from when the last sound was sent. Gives how long it
+ * worked on, in seconds: up to the first of the quiet looks in a row. A look that
+ * comes late sees work of a longer time, so it also gives how late they came.
  */
-async function timeUntilDone(server: LimitedServer) {
-  const startedAt = performance.now();
-  let last = { at: startedAt, used: server.processorSeconds() };
-  let quietSince = startedAt;
+async function timeUntilDone(server: LimitedServer, lastSoundAt: number) {
+  let last = { at: performance.now(), used: server.processorSeconds() };
+  let lookLateMs = last.at - lastSoundAt;
+  let quietSince = lastSoundAt;
   let quietLooks = 0;
-  while (performance.now() - startedAt < DONE_WAIT_MS) {
+  while (performance.now() - lastSoundAt < DONE_WAIT_MS) {
     await sleep(DONE_LOOK_MS);
     const now = { at: performance.now(), used: server.processorSeconds() };
+    lookLateMs = Math.max(lookLateMs, now.at - last.at - DONE_LOOK_MS);
     const cores = (now.used - last.used) / ((now.at - last.at) / 1000);
     if (cores >= DONE_BELOW_CORES) quietLooks = 0;
     else if (++quietLooks === 1) quietSince = last.at;
-    if (quietLooks >= DONE_QUIET_LOOKS) return (quietSince - startedAt) / 1000;
+    if (quietLooks >= DONE_QUIET_LOOKS) {
+      return { workLeftS: (quietSince - lastSoundAt) / 1000, lookLateMs };
+    }
     last = now;
   }
-  return DONE_WAIT_MS / 1000;
+  return { workLeftS: DONE_WAIT_MS / 1000, lookLateMs };
 }
 
 /**
@@ -184,7 +193,10 @@ async function measure(
     // The last phrase of every room is over for seconds by now. What the server
     // still has to do for it is work that is left.
     const usage = stopWatching();
-    const workLeftS = await timeUntilDone(server);
+    const lastSoundAt = Math.max(
+      ...heard.sentAtMs.map((sentAtMs) => sentAtMs.at(-1) ?? 0),
+    );
+    const left = await timeUntilDone(server, lastSoundAt);
 
     const matched = listeners.map(({ voice, room }, page) =>
       matchWakes(voice.wakes, room, heard.sentAtMs[page] ?? []),
@@ -193,6 +205,7 @@ async function measure(
       matched.reduce((sum, one) => sum + one[count], 0);
     return {
       ...usage,
+      ...left,
       pages,
       isTalk,
       phrases: rounds * pages,
@@ -201,7 +214,6 @@ async function measure(
         .sort((a, b) => a - b),
       missed: sumOf("missed"),
       extraWakes: sumOf("extraWakes"),
-      workLeftS,
       senderLateMs: heard.senderLateMs,
       waitingBytes: heard.waitingBytes,
     };
@@ -236,7 +248,8 @@ const COLUMNS = [
   "First message, slowest",
   "Work left after the last sound",
   "Sound sent late by at most",
-  "Waiting in a socket, most",
+  "Looked at the server late by at most",
+  "Highest `bufferedAmount` of one page",
 ];
 
 const countLate = (row: Row) =>
@@ -244,8 +257,11 @@ const countLate = (row: Row) =>
 
 /** What the row says about the server, and no more than that. */
 function keptUp(row: Row) {
-  if (row.senderLateMs > MOST_SENDER_LATE_MS) {
+  if (row.senderLateMs > MOST_PROGRAM_LATE_MS) {
     return "not usable: the sound was sent late";
+  }
+  if (row.lookLateMs > MOST_PROGRAM_LATE_MS) {
+    return "not usable: the work left was looked at late";
   }
   if (row.workLeftS > MOST_WORK_LEFT_S || countLate(row) > 0) return "no";
   if (row.missed > 0) return `not known: ${row.missed} missed`;
@@ -277,6 +293,7 @@ function tableLine(row: Row | FailedRow) {
     slowest === undefined ? "-" : seconds(slowest),
     seconds(row.workLeftS),
     `${Math.round(row.senderLateMs)} ms`,
+    `${Math.round(row.lookLateMs)} ms`,
     `${row.waitingBytes} bytes`,
   ];
   return `| ${cells.join(" | ")} |`;
@@ -319,11 +336,11 @@ ${oneCore}
 |${COLUMNS.map(() => "---|").join("")}
 ${rows.map(tableLine).join("\n")}
 
-- **Kept up with the sound:** "yes" when at most ${MOST_WORK_LEFT_S} s of work was left after the last sound and every phrase was heard within ${LATE_AFTER_S} s. "No" when more work was left or a phrase was late. "Not known" when phrases were missed: the server may have dropped the sound, or the small speech model did not understand it. "Not usable" when the sound itself was sent more than ${MOST_SENDER_LATE_MS} ms late.
+- **Kept up with the sound:** "yes" when at most ${MOST_WORK_LEFT_S} s of work was left after the last sound and every phrase was heard within ${LATE_AFTER_S} s. "No" when more work was left or a phrase was late. "Not known" when phrases were missed: the server may have dropped the sound, or the small speech model did not understand it. "Not usable" when the program that plays the pages was more than ${MOST_PROGRAM_LATE_MS} ms late, with the sound or with a look at the server after it.
 - The processor is a part of the whole limit: 100% is all ${limit.cores} cores.
 - The first message is counted from when the last sound of the sentence with the wake phrase was sent. The server waits for 0.3 to 0.6 seconds of silence before it takes a sentence as ended.
 - The small speech model misses some phrases also when it has all the time. Compare with the row of 1 page.
-- Sound that waits in a socket can come from the program that plays the pages, or from a server that does not read it.
+- \`bufferedAmount\` is what the socket of a page had not handed to the system yet. The program that plays the pages can cause it, and so can a server that does not read.
 - The program that plays the pages runs on the same machine${limit.cores < cpus().length ? ", on any core, also those of the server" : " and shares its cores"}. It used ${seconds((user + system) / 1e6)} of processor time in all.
 `;
 }

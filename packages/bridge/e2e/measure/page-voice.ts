@@ -6,6 +6,8 @@ import type { Connection } from "./connection";
 import { FRAME_MS, type Room } from "./room-sound";
 
 const SPEECH_SAMPLES_PER_MS = 24;
+/** 20 ms at 24 kHz (crates/protocol/src/audio.rs). */
+const SPEECH_FRAME_SAMPLES = 480;
 const TICK_MS = 20;
 const TICKS_PER_REPORT = 5;
 
@@ -72,10 +74,12 @@ export class PageVoice {
     if (this.phase === "playing" || this.phase === "drained") {
       this.hear();
       this.tellPlayed(true);
-      // What was not heard yet is dropped.
+      this.phase = state === "listening" ? "held" : "idle";
+      // A resumed answer goes on from the start of a frame. What was not heard yet
+      // is dropped, and comes again.
+      this.heard -= this.heard % SPEECH_FRAME_SAMPLES;
       this.received = this.heard;
       this.ticksSinceReport = 0;
-      this.phase = state === "listening" ? "held" : "idle";
     } else if (this.phase === "held" && state !== "listening") {
       this.phase = "idle";
     }

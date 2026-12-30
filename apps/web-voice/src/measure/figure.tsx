@@ -41,8 +41,9 @@ function Times({ title, times }: { title: string; times: FrameTimes }) {
         ms, {times.framesDrawn} frames.
       </p>
       <p className="type-body m-[0] text-text-2">
-        The browser let the page draw again within {times.slowGapMs.toFixed(1)}{" "}
-        ms, 95 of 100 times. Longest {times.longestGapMs.toFixed(1)} ms.
+        Between the browser's calls to draw: at most{" "}
+        {times.slowGapMs.toFixed(1)} ms, 95 of 100 times. Longest{" "}
+        {times.longestGapMs.toFixed(1)} ms.
       </p>
     </section>
   );
@@ -54,9 +55,14 @@ function FigureMeasurement({ shown }: { shown: Shown }) {
     <main className="flex min-h-[100dvh] flex-col items-center gap-6 bg-bg p-6 text-center text-text">
       <canvas id="measured-figure" style={figureSize} />
       {"step" in shown && (
-        <p className="type-title" role="status">
-          {shown.step}
-        </p>
+        <>
+          <p className="type-title m-[0]" role="status">
+            {shown.step}
+          </p>
+          <p className="type-body m-[0]">
+            Look whether the figure stutters. No number here shows that.
+          </p>
+        </>
       )}
       {"failure" in shown && (
         <p className="type-title" role="alert" data-figure-failure>
@@ -72,8 +78,8 @@ function FigureMeasurement({ shown }: { shown: Shown }) {
           <Times title="Speaking" times={shown.speaking} />
           <p className="type-body m-[0]">
             The budget: at most {MOST_FRAMES_PER_SECOND} frames a second, and{" "}
-            {FRAME_BUDGET_MS} ms a frame. The work of the graphics card is not
-            in these numbers.
+            {FRAME_BUDGET_MS} ms a frame. Did the figure stutter? No number here
+            shows that.
           </p>
           <p className="type-body m-[0]">
             Screen {innerWidth} × {innerHeight}, {devicePixelRatio} pixels to a

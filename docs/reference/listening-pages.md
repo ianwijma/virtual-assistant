@@ -47,7 +47,8 @@ while nobody speaks.
 | First message | From when the last sound of the sentence with the wake phrase was really sent to the first message of the conversation, also of the late ones. The server's wait for silence is in it |
 | Work left after the last sound | How long the server was still busy once the sound stopped. It is done after one second in a row in which it does next to nothing |
 | Sound sent late by at most | How far the program that plays the pages fell behind |
-| Waiting in a socket, most | Sound that the system did not take yet, of one page. That program can cause it, and so can a server that does not read |
+| Looked at the server late by at most | How late the same program was with its looks at the server after the last sound |
+| Highest `bufferedAmount` of one page | In bytes: the most that the socket of one page had not handed to the system yet. That program can cause it, and so can a server that does not read |
 
 What "Kept up with the sound" says:
 
@@ -56,7 +57,7 @@ What "Kept up with the sound" says:
 | Yes | At most 1 second of work was left, and every phrase was heard in time |
 | No | More work was left, or a phrase was late |
 | Not known, with the number missed | A phrase was missed. The server may have dropped the sound, or the small speech model did not understand it |
-| Not usable | The sound was sent more than 100 ms late, so the row says nothing about the server |
+| Not usable | The program that plays the pages was more than 100 ms late, with the sound or with a look at the server after it. The row then says nothing about the server |
 
 The limits of 1 second, 3 seconds and 100 ms were chosen for this table.
 
@@ -112,17 +113,11 @@ tablet of about five years old. See
 - Frames drawn a second are the frames that the page drew. A browser does
   not say what the screen showed.
 - The work on a frame is how long the page itself is busy with it: the
-  pose, the springs and the draw calls. What the graphics card does after
-  that is not in it.
-- The time between two animation frames is how long the browser let the
-  page wait before it could draw again. It asks once for each refresh of
-  the screen, about every 17 ms at 60 a second.
-
-  | It can tell | It cannot tell |
-  |---|---|
-  | That the page or the graphics card did not keep up: the times grow | Which of the two it was |
-  | How long the longest stop was | Whether a frame was shown, and how long the card worked on it |
-
+  pose, the springs and the draw calls. Nothing after that is in it.
+- The browser calls the page each time it may draw. The time between
+  these calls is given too. The browser may call and still not show the
+  frame.
+- **No number here shows stutter.** Look at the figure for that.
 - When the browser takes the graphics away, or the page goes out of view,
   it says "not measured".
 - In GitHub Actions the page runs in Chromium at the runner's own speed,
@@ -142,13 +137,13 @@ So the numbers from GitHub Actions are rough. Those of a tablet count.
 
 In GitHub Actions, rough:
 
-| Slowed down | The figure | Frames drawn a second | Page's work a frame, mean | Page's work a frame, 95th percentile | 95th percentile at most 8 ms | Between two animation frames, 95th percentile | Between two animation frames, longest |
+| Slowed down | The figure | Frames drawn a second | Page's work a frame, mean | Page's work a frame, 95th percentile | 95th percentile at most 8 ms | Between the browser's calls to draw, 95th percentile | Between the browser's calls to draw, longest |
 |---|---|---|---|---|---|---|---|
 | 1, 4 and 6 times | At rest and speaking | to be filled in from the run | | | | | |
 
 On a real tablet, in slice 14:
 
-| Tablet and browser | The figure | Frames drawn a second | Page's work a frame, 95th percentile | Between two animation frames, 95th percentile |
+| Tablet and browser | The figure | Frames drawn a second | Page's work a frame, 95th percentile | Stutter seen by eye |
 |---|---|---|---|---|
 | to be filled in from the tablet | At rest and speaking | | | |
 
@@ -170,18 +165,18 @@ itself, and on no other.
 2. Open the household's address with `/app/?measure=figure` behind it.
 3. Leave it in view and do not touch it, for a little over a minute. A
    page that went out of view says so: load it again.
-4. Read off, for "At rest" and "Speaking": the frames drawn a second, the
-   milliseconds of work a frame, and the time between two animation
-   frames in the small text. The screen and the browser are below them. A
-   screenshot holds it all.
+4. Meanwhile, look whether the figure stutters. No number shows that.
+5. Read off the two large numbers, for "At rest" and "Speaking": the
+   frames drawn a second and the milliseconds of work a frame. A
+   screenshot holds it all, with the screen and the browser.
 
-Good is close to 30 frames drawn a second while speaking, and at most
-8 ms of work a frame. Look at the figure too: whether it moves smoothly is
-not in the numbers.
+Good is close to 30 frames drawn a second while speaking, at most 8 ms of
+work a frame, and no stutter to be seen.
 
 ## Not checked
 
 - The processor of a real small server, such as a Raspberry Pi.
 - Real voices, noise and echo in a real room.
 - Two rooms that say the wake phrase at the same moment.
-- The work of the graphics card for one frame, and the power it uses.
+- The work of the graphics card, what the screen showed, and the power
+  that the figure uses.
