@@ -953,10 +953,11 @@ impl Session {
             CapabilitiesChanged::TYPE => {
                 if let Some(Ok(changed)) = envelope.decode::<CapabilitiesChanged>() {
                     self.capabilities = changed.capabilities;
-                    if let Some(device) = self.principal.as_ref().map(|p| p.device.clone()) {
-                        self.keep_capabilities(&device)?;
-                    }
+                    let device = self.principal.as_ref().map(|p| p.device.clone());
+                    let kept = device.map_or(Ok(()), |device| self.keep_capabilities(&device));
+                    // Also when they could not be stored: they hold on this connection.
                     self.announce_capabilities();
+                    kept?;
                     if let Some(principal) = &self.principal {
                         self.state.voice.set_capabilities(
                             &principal.device,

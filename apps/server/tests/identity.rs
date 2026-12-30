@@ -902,6 +902,8 @@ async fn only_a_household_web_app_is_given_an_idle_screen_it_did_not_state() {
         })
         .await;
     let (granted, _) = screen.expect::<Granted>().await;
+    let stored = server.state.identity.device_record(&granted.device);
+    assert!(stored.unwrap().unwrap().capabilities.idle_screen);
     screen.expect::<GlanceBarsChanged>().await;
     drop(screen);
 
@@ -930,7 +932,8 @@ async fn only_a_household_web_app_is_given_an_idle_screen_it_did_not_state() {
         .await;
     drop(personal);
     let mut personal = TestClient::connect(&server).await;
-    web_app_hello(&mut personal, Some(&own.credential)).await;
+    let welcome = web_app_hello(&mut personal, Some(&own.credential)).await;
+    assert_eq!(welcome.device.as_ref(), Some(&own.device));
     let stored = server.state.identity.device_record(&own.device);
     assert!(!stored.unwrap().unwrap().capabilities.idle_screen);
     personal.send(&page).await;
