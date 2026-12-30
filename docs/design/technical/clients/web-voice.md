@@ -195,11 +195,20 @@ voice need home, as on every client.
 - **A newer page is offered in a bar,** "Heem 0.0.2 is ready" with "Load", on a
   personal and on a household page (decision 2787). A household page shows it on
   the idle screen too, until somebody touches it. When every tab with Heem was
-  closed, the newer page opens without a question (decision 2789).
+  closed, the newer page opens without a question (decision 2789). It is not
+  offered during a call or while a voice is recorded, since loading would end
+  that: it comes after. The browser asks first about typed words that are not
+  saved, on a household page too. Whoever stays keeps the bar.
 - **While home is the older one a bar says so** (decision 2788): "Home runs an
   older version. Your changes wait here until home is updated.", with "Try
-  again". When home stays on the older version, the browser is reset and then
-  loads the older page from home. (A reading, to confirm.)
+  again", which tries at once. It follows the last attempt: when home is really
+  away, the usual words come back. A household page offers no reset meanwhile,
+  since home is in reach and no admin can confirm there.
+- **When home stays on the older version,** the browser is reset and then loads
+  the older page from home. (A reading, to confirm.)
+- **There is one bar at a time.** Home that is away or older goes first, then
+  what is wrong now (a call, the microphone, the wake word, a ring, the screen),
+  then a newer page, and last that Heem opens without home.
 - **A timer rings only while the page is open.** A closed page cannot ring.
   A page in the background may be paused by the browser, and sound may need
   one touch on the page first. Then the ring goes to another device after
