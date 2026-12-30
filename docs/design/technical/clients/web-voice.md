@@ -180,6 +180,8 @@ voice need home, as on every client.
   a cache, so that it opens without home. That needs a trusted certificate
   and one earlier visit while home could be reached. The page says that it
   works without home only once the whole page and the first copy are stored.
+  Then a bar says once "Heem now opens without home too.", with "OK", and the
+  settings keep a line "Opens without home" under the version (decision 2786).
 - **A save that fails is told.** When the browser blocks the storage or it
   is full, the page says so and does not show the change as waiting.
 - **The page is replaced as a whole.** The parts of one version are kept
@@ -190,6 +192,14 @@ voice need home, as on every client.
   has before it syncs, with a plain request that needs no sign-in and never
   comes from the saved page.
   See [versions](../server/protocol.md#versions).
+- **A newer page is offered in a bar,** "Heem 0.0.2 is ready" with "Load", on a
+  personal and on a household page (decision 2787). A household page shows it on
+  the idle screen too, until somebody touches it. When every tab with Heem was
+  closed, the newer page opens without a question (decision 2789).
+- **While home is the older one a bar says so** (decision 2788): "Home runs an
+  older version. Your changes wait here until home is updated.", with "Try
+  again". When home stays on the older version, the browser is reset and then
+  loads the older page from home. (A reading, to confirm.)
 - **A timer rings only while the page is open.** A closed page cannot ring.
   A page in the background may be paused by the browser, and sound may need
   one touch on the page first. Then the ring goes to another device after
@@ -442,18 +452,6 @@ Assumed, needing a build to confirm:
 
 ## Open questions
 
-- Where does a web app say that it works without home?
-  Suggested answer: a line "Opens without home" under the version in the
-  settings, and once a bar "Heem now opens without home too." with OK.
-- A newer version of the page is ready. Does a household page ask first?
-  Suggested answer: no. It loads it by itself when nobody uses it. A personal
-  page asks with a bar "Heem 0.0.2 is ready" and "Load".
-- What does the page say while home runs an older version than the page?
-  Suggested answer: "Home runs an older version. Your changes wait here until
-  home is updated.", with "Try again".
-- A person did not touch "Load" and closed every tab with Heem. Which version
-  opens next?
-  Suggested answer: the newer one, without a question.
 - Home stays on the older version. How does a browser with the newer page work
   with it again?
   Reading: it is reset, and then loads the older page from home. Changes that
