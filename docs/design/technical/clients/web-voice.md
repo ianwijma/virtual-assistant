@@ -249,6 +249,12 @@ voice need home, as on every client.
   2746): in a bar across the top, where "Home cannot be reached" shows, with the
   words and the button of a personal page. Nothing is told while the switch is
   off.
+- **A failure never opens the microphone.** When the browser cannot read the
+  switch for the wake word, nobody is heard: the bar says so, on a personal page
+  too, and the page reads it again by itself. What somebody chose last always
+  holds on the page, and is saved until the browser has kept it. The settings say
+  so above the switch meanwhile. "Off" is noted outside the saved copy in the
+  touch itself, so it also holds after a reload and in another tab.
 - **A household page asks the browser to keep the screen on** while it is
   visible. Where the browser refuses, a bar on the idle screen says "This screen
   may turn off by itself. Set its screen timeout to never in the settings of

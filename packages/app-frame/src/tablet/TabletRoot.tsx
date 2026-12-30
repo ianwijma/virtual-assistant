@@ -1,7 +1,13 @@
 import type { Bridge, ComposedCard } from "@heem/bridge";
-import { AwayFrame, IdleScreen } from "@heem/screens";
+import { AwayFrame, IdleScreen, shownDarkness } from "@heem/screens";
 import { type MediaPlayback, sheetsHoldInput } from "@heem/ui";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { usePlatform } from "../platform/PlatformProvider";
 import { AssistantFigure } from "../screens/AssistantFigure";
 import {
@@ -60,9 +66,18 @@ export function TabletRoot({
   listeningNow,
   soundOfCall,
   callNotice,
+  wakeWordNotice,
+  idleNotice,
   onReachHome,
 }: Pick<DesktopScreensProps, "callNotice" | "onReachHome"> & {
   bridge: Bridge;
+  /**
+   * Why the wake word is not heard, across the top of the idle screen, the areas
+   * and the settings alike.
+   */
+  wakeWordNotice?: ReactNode;
+  /** What else there is to say, there on the idle screen only. */
+  idleNotice?: ReactNode;
   /** Whether a household computer hears. A tablet does not tell the page. */
   listeningNow?: ListeningStatus;
   /** What of the sound does not work in a call, where the app around it knows. */
@@ -185,6 +200,22 @@ export function TabletRoot({
   }, [conversationOpen, clearChip]);
 
   const screenShown = mode !== "idle" || conversationOpen;
+  // The touch that is going on began on the bar across the top. It ends with its
+  // click, wherever that lands, and a key is another gesture.
+  const isOnNotice = useRef(false);
+  useEffect(() => {
+    const end = () => {
+      isOnNotice.current = false;
+    };
+    // On the window, so after the click did what it does.
+    window.addEventListener("click", end);
+    window.addEventListener("keydown", end, true);
+    return () => {
+      window.removeEventListener("click", end);
+      window.removeEventListener("keydown", end, true);
+    };
+  }, []);
+  const notice = wakeWordNotice ?? (screenShown ? undefined : idleNotice);
   // The settings go with the areas, and so does the way back to the player.
   useEffect(() => {
     if (screenShown) return;
@@ -220,7 +251,10 @@ export function TabletRoot({
       darkness={night.darkness}
       night={night.isNight}
       nightScreen={night.nightScreen}
-      onTouch={() => setMode("areas")}
+      onTouch={() => {
+        // The bar went during the touch on it, and this lay under the finger.
+        if (!isOnNotice.current) setMode("areas");
+      }}
       fault={
         listeningNow?.microphoneMissing ? microphoneMissingWords : undefined
       }
@@ -275,8 +309,28 @@ export function TabletRoot({
       : undefined;
   return (
     // While home cannot be reached its bar lies across the top of everything.
-    <AwayFrame bridge={bridge} onReachHome={onReachHome}>
+    <AwayFrame
+      bridge={bridge}
+      onReachHome={onReachHome}
+      notice={
+        notice && (
+          <div
+            onPointerDown={() => {
+              isOnNotice.current = true;
+            }}
+          >
+            {notice}
+          </div>
+        )
+      }
+      noticeDarkness={
+        screenShown ? "day" : shownDarkness(night.darkness, night.nightScreen)
+      }
+    >
       <div
+        onPointerDownCapture={() => {
+          isOnNotice.current = false;
+        }}
         className={`relative h-full w-full ${personAccent ? `accent-${personAccent}` : ""}`}
         style={ownAccentStyle}
       >

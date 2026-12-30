@@ -28,6 +28,19 @@ export async function isSetUpAsPersonal(webApp: Page) {
   await expect(tryAgain(webApp)).toHaveCount(0);
 }
 
+/** Go through the set-up as a household device, up to the waiting. */
+export async function askToJoin(webApp: Page, deviceName: string) {
+  await webApp.getByRole("button", { name: "Get started" }).click();
+  await webApp.getByText("Household", { exact: true }).click();
+  await next(webApp);
+  await expect(heading(webApp, "How do you want to join?")).toBeVisible();
+  await next(webApp);
+  await webApp.getByLabel("Device name").fill(deviceName);
+  await webApp.getByLabel("Room").fill("Kitchen");
+  await next(webApp);
+  await expect(heading(webApp, "Waiting for approval")).toBeVisible();
+}
+
 /** From the start of the set-up, as the admin's own device. */
 export async function setUpAsPersonal(
   webApp: Page,

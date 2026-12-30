@@ -1,9 +1,15 @@
 import { AppFrame, type startAppFrame } from "@heem/app-frame";
-import { type AppPlatform, PlatformProvider } from "@heem/app-frame/platform";
+import { PlatformProvider } from "@heem/app-frame/platform";
 import { type MediaRelay, usePlayback } from "@heem/screens";
-import { useEffect, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import {
+  browserFullScreen,
+  type FramePlatform,
+  screenNoticeAnswer,
+} from "./browserPlatform";
 import { forgetAddress } from "./browserPlatform/pageAddresses";
-import { createScreenLock } from "./screenLock";
+import { ScreenNotice } from "./ScreenNotice";
+import { createScreenLock, type ScreenLock } from "./screenLock";
 import type { SetUpAs } from "./session";
 import type { BrowserSound } from "./sound/browserSound";
 import { SoundNotice } from "./sound/SoundNotice";
@@ -24,6 +30,37 @@ const onCard = () => {};
 /** So the call does not say that it listens beside a microphone that fails. */
 const noMicrophone = { microphoneMissing: true, speakerMissing: false };
 
+const subscribeNothing = () => () => {};
+
+/**
+ * Keeps the screen on for as long as `isWanted`. True while the browser does not,
+ * until somebody says "OK" to that.
+ */
+function useScreenKeptOn(isWanted: boolean) {
+  const [lock, setLock] = useState<ScreenLock>();
+  useEffect(() => {
+    if (!isWanted) return;
+    const made = createScreenLock(document, navigator.wakeLock);
+    setLock(made);
+    return () => {
+      made.close();
+      setLock(undefined);
+    };
+  }, [isWanted]);
+  const state = useSyncExternalStore(lock?.subscribe ?? subscribeNothing, () =>
+    lock?.state(),
+  );
+  const [isTold, setIsTold] = useState(
+    () => screenNoticeAnswer.read() === "ok",
+  );
+  const acknowledge = useCallback(() => {
+    screenNoticeAnswer.keep("ok");
+    setIsTold(true);
+  }, []);
+  const mayTurnOff = state === "refused" || state === "unsupported";
+  return { isToTell: mayTurnOff && !isTold, acknowledge };
+}
+
 /**
  * The frame of the app, in a browser that is set up: the pages of a person, or
  * the screens of the household tablet.
@@ -38,7 +75,7 @@ export function BrowserFrame({
 }: {
   setUpAs: SetUpAs;
   wiring: ReturnType<typeof startAppFrame>;
-  platform: AppPlatform;
+  platform: FramePlatform;
   sound: BrowserSound;
   /** Given while only another page can reach home. */
   onReachHome?: () => void;
@@ -46,27 +83,34 @@ export function BrowserFrame({
   isPageOutdated: boolean;
 }) {
   const { bridge, feed } = wiring.notificationHub;
+  const { webAppListening } = platform;
+  const isHousehold = setUpAs === "household";
   const { playback } = usePlayback(bridge, mediaRelay);
   const problem = useSyncExternalStore(sound.subscribe, sound.problem);
   const wakeWordProblem = useSyncExternalStore(
     sound.subscribe,
     sound.wakeWordProblem,
   );
+  // From the start, not only once the settings show the switch.
+  const isListeningUnread = useSyncExternalStore(
+    webAppListening.subscribe,
+    webAppListening.isUnread,
+  );
+  const screen = useScreenKeptOn(isHousehold);
   useEffect(() => {
-    // From the start, not only once the settings show the switch. Only a
-    // personal page has it.
-    if (setUpAs === "personal") {
-      return platform.webAppListening?.subscribe(() => {});
-    }
+    if (!isHousehold) return;
     // The address may still name a page of a person.
     forgetAddress();
-    return createScreenLock(document, navigator.wakeLock).close;
-  }, [setUpAs, platform]);
-  const noticeOf = (what: typeof problem | typeof wakeWordProblem) =>
+    return browserFullScreen.followFirstTouch();
+  }, [isHousehold]);
+  const noticeOf = (
+    what: typeof problem | typeof wakeWordProblem,
+    onTryAgain = sound.tryAgain,
+  ) =>
     what && (
       <SoundNotice
         problem={what}
-        onTryAgain={sound.tryAgain}
+        onTryAgain={onTryAgain}
         onShowCertificate={() => platform.openCertificatePage?.()}
       />
     );
@@ -81,7 +125,17 @@ export function BrowserFrame({
         onCard={onCard}
         onReachHome={onReachHome}
         callNotice={noticeOf(problem)}
-        wakeWordNotice={noticeOf(wakeWordProblem)}
+        wakeWordNotice={
+          // No page is deaf without a word: somebody may have switched it on.
+          isListeningUnread
+            ? noticeOf("needs_touch", webAppListening.readAtTouch)
+            : noticeOf(wakeWordProblem)
+        }
+        idleNotice={
+          screen.isToTell ? (
+            <ScreenNotice onOk={screen.acknowledge} />
+          ) : undefined
+        }
         listeningNow={
           problem && problem !== "no_sound" ? noMicrophone : undefined
         }

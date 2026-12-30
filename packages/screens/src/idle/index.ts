@@ -8,6 +8,7 @@ export {
   isNight,
   type LightAndDark,
   type NightScreen,
+  shownDarkness,
 } from "./darkness";
 export { glanceBarsToProps } from "./glanceBars";
 export {

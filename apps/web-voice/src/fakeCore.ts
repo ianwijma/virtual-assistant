@@ -42,7 +42,9 @@ export function openFakeCore(
   let trySaving = 0;
   let hasConfirmed = false;
   let nextLine = 1;
-  let listening: DeviceWebAppListening = { while_page_in_view: false };
+  let listening: DeviceWebAppListening = {
+    while_page_in_view: state === "household",
+  };
   const say = (type: string, body: unknown, re?: number) => {
     const envelope: Envelope = { type, id: nextId++, body, re };
     queueMicrotask(() => receive(JSON.stringify(envelope)));

@@ -304,6 +304,23 @@ const PINNED_AREAS: SettingGroup = {
   ],
 };
 
+/** A browser has no light sensor. */
+function withoutRoomLight(group: SettingGroup): SettingGroup {
+  return {
+    ...group,
+    lines: group.lines.map((line) =>
+      line.key === "light_and_dark"
+        ? {
+            ...line,
+            options: line.options?.filter(
+              ({ value }) => value !== "room_light",
+            ),
+          }
+        : line,
+    ),
+  };
+}
+
 /**
  * The setting groups of a kind of device. Vibration is only for a phone, a
  * household one too. A device that never said its form counts as a tablet when
@@ -320,7 +337,9 @@ export function groupsOf(
       ...HOUSEHOLD_GROUPS.map((group) =>
         form === "phone" && group.heading === "Sound and motion"
           ? { ...group, lines: [VIBRATION, ...group.lines] }
-          : group,
+          : form === "web_app"
+            ? withoutRoomLight(group)
+            : group,
       ),
       PINNED_AREAS,
       ...(form === "desktop" || form === "web_app" ? [] : [kioskGroup(form)]),

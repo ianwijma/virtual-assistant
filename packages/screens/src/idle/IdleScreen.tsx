@@ -4,7 +4,10 @@ import {
   figureRestAt,
   type IdleDarkness,
   type IdleFigureRest,
+  isDarkStep,
   type NightScreen,
+  readableOpacity,
+  shownDarkness,
 } from "./darkness";
 
 /** How often the clock moves a little, to protect the screen. Not set by the design. */
@@ -24,14 +27,6 @@ const photoOpacity: Record<IdleDarkness, number> = {
   dusk: 0.7,
   night: 0.3,
   dark: 0,
-};
-
-/** The clock is always shown; at the darkest it is dim. */
-const clockOpacity: Record<IdleDarkness, number> = {
-  day: 1,
-  dusk: 0.9,
-  night: 0.7,
-  dark: 0.45,
 };
 
 const figureOpacity: Record<IdleDarkness, number> = {
@@ -105,9 +100,7 @@ export function IdleScreen({
     return () => clearInterval(timer);
   }, []);
   const shift = clockShiftOffsets[shiftIndex] ?? clockShiftOffsets[0];
-  // `figure_asleep` stops at night: the screen is never fully black.
-  const shown: IdleDarkness =
-    nightScreen === "figure_asleep" && darkness === "dark" ? "night" : darkness;
+  const shown = shownDarkness(darkness, nightScreen);
   const ringing = bars.some((bar) => bar.kind === "ringing");
 
   return (
@@ -115,7 +108,7 @@ export function IdleScreen({
       data-darkness={shown}
       // Black behind the photo, and the dark scheme for the text at night.
       className={`absolute inset-[0px] overflow-hidden text-text ${
-        shown === "night" || shown === "dark" ? "dark" : ""
+        isDarkStep(shown) ? "dark" : ""
       }`}
       style={{ backgroundColor: "#000" }}
     >
@@ -144,7 +137,7 @@ export function IdleScreen({
         <div
           className="pointer-events-none absolute top-[calc(var(--s-8)+var(--safe-top,0px))] left-[calc(var(--s-12)+var(--safe-left,0px))] flex flex-col transition-[opacity,transform] duration-slow ease-standard max-[600px]:static max-[600px]:flex-none max-[600px]:self-start max-[600px]:pl-[var(--s-6)]"
           style={{
-            opacity: clockOpacity[shown],
+            opacity: readableOpacity[shown],
             transform: `translate(${shift.x}px, ${shift.y}px)`,
           }}
         >
@@ -170,7 +163,7 @@ export function IdleScreen({
             // moves and dims with the clock.
             className="pointer-events-none absolute top-[calc(var(--s-8)+var(--safe-top,0px))] right-[calc(var(--s-6)+var(--safe-right,0px))] rounded-lg bg-glass-solid px-4 py-2 type-label text-danger transition-[opacity,transform] duration-slow ease-standard max-[600px]:static max-[600px]:flex-none max-[600px]:self-start"
             style={{
-              opacity: clockOpacity[shown],
+              opacity: readableOpacity[shown],
               transform: `translate(${-shift.x}px, ${shift.y}px)`,
             }}
           >

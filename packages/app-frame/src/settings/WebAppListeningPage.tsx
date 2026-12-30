@@ -20,10 +20,12 @@ export interface WebAppListeningApi {
   /** While the page is open and in view. Undefined until it is read. */
   isOn: () => boolean | undefined;
   /**
-   * Call it in the touch itself: the browser may ask for the microphone. Rejects,
-   * with the switch back as it was, when the browser did not keep it.
+   * Call it in the touch itself: the browser may ask for the microphone. It holds
+   * at once, and is saved until the browser has kept it.
    */
-  choose: (isOn: boolean) => Promise<void>;
+  choose: (isOn: boolean) => void;
+  /** What was chosen last is not kept yet. The page of the switch says so. */
+  isNotKept: () => boolean;
 }
 
 /** What the page Listening of a web app needs. */
@@ -41,6 +43,15 @@ export function useHearsInView(api: WebAppListeningApi | undefined) {
   return useSyncExternalStore(
     api?.subscribe ?? subscribeNothing,
     api?.isOn ?? notKnown,
+  );
+}
+
+const kept = () => false;
+
+export function useIsNotKept(api: WebAppListeningApi | undefined) {
+  return useSyncExternalStore(
+    api?.subscribe ?? subscribeNothing,
+    api?.isNotKept ?? kept,
   );
 }
 
@@ -92,7 +103,13 @@ function useListensOn(bridge: Bridge) {
   return { isOn, isRefused, change };
 }
 
-const IN_VIEW = "While Heem is open and in view";
+/**
+ * On a switch for the wake word: any other touch on the page may start the
+ * microphone, but one on this switch may be the one that turns it off.
+ */
+export const listeningSwitch = { "data-listening-switch": "" };
+
+export const IN_VIEW = "While Heem is open and in view";
 const LISTENS_ON = "Listen on without the wake word";
 
 /**
@@ -112,30 +129,29 @@ export function WebAppListeningPage({
 }) {
   const hearsInView = useHearsInView(api);
   const listensOn = useListensOn(bridge);
-  const [isNotKept, setIsNotKept] = useState(false);
-  if (hearsInView === undefined) return null;
-  const chooseInView = (isOn: boolean) => {
-    setIsNotKept(false);
-    api.choose(isOn).catch(() => setIsNotKept(true));
-  };
+  const isNotKept = useIsNotKept(api);
   return (
     <div className="flex flex-col gap-4 py-3">
       {isNotKept || listensOn.isRefused ? (
         <Banner kind="error">Your changes were not saved. Try again.</Banner>
       ) : null}
       {notice}
-      <SettingsGroup heading="Hears the wake word">
-        <Setting
-          title={IN_VIEW}
-          description="Whoever says it counts as you. The browser shows that the microphone is on."
-        >
-          <Toggle
-            aria-label={IN_VIEW}
-            checked={hearsInView}
-            onCheckedChange={chooseInView}
-          />
-        </Setting>
-      </SettingsGroup>
+      {/* A switch that could not be read is not shown as off. */}
+      {hearsInView === undefined ? null : (
+        <SettingsGroup heading="Hears the wake word">
+          <Setting
+            title={IN_VIEW}
+            description="Whoever says it counts as you. The browser shows that the microphone is on."
+          >
+            <Toggle
+              aria-label={IN_VIEW}
+              {...listeningSwitch}
+              checked={hearsInView}
+              onCheckedChange={api.choose}
+            />
+          </Setting>
+        </SettingsGroup>
+      )}
       <SettingsGroup heading="After an answer">
         <Setting
           title={LISTENS_ON}

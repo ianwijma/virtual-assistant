@@ -7,12 +7,17 @@ import type { BrowserSound } from "../sound/browserSound";
 import { browserSoundDevices } from "../sound/soundDevices";
 import { capabilities } from "./capabilities";
 import { createClosedCards } from "./closedCards";
+import { createFullScreen } from "./fullScreen";
+import { keptChoice } from "./keptChoice";
 import { playNotificationSound } from "./notificationSound";
 import { openPage } from "./openPage";
 import { createPageAddresses, forgetAddress } from "./pageAddresses";
 import { createSystemNotifications } from "./systemNotifications";
 import { createTappedNotifications } from "./tappedNotifications";
-import { createWebAppListening } from "./webAppListening";
+import {
+  type BrowserListening,
+  createWebAppListening,
+} from "./webAppListening";
 
 const loadAnew = () => window.location.reload();
 
@@ -21,10 +26,18 @@ const TAKE_DOWN_WAIT_MS = 1500;
 
 const systemNotifications = createSystemNotifications();
 const tapped = createTappedNotifications();
+export const browserFullScreen = createFullScreen(document);
+/** "OK" was said to the bar about a screen that may turn off. */
+export const screenNoticeAnswer = keptChoice<"ok">(
+  "heem.web-app.screen-notice",
+  ["ok"],
+);
 
 async function forgetPerson() {
   forgetAddress();
   tapped.forget();
+  browserFullScreen.forget();
+  screenNoticeAnswer.keep(undefined);
   let timer: ReturnType<typeof setTimeout> | undefined;
   await Promise.race([
     systemNotifications.takeDownAll(),
@@ -62,6 +75,7 @@ export const browserPlatform: BrowserPlatform = {
   pageAddresses: createPageAddresses(),
   systemNotifications,
   playHouseholdNotificationSound: () => void playNotificationSound(),
+  fullScreenSwitch: browserFullScreen,
   watchTappedNotification: tapped.watch,
   openPage,
   openCardPage: openPage,
@@ -77,6 +91,8 @@ export const browserPlatform: BrowserPlatform = {
   },
 };
 
+export type FramePlatform = AppPlatform & { webAppListening: BrowserListening };
+
 /**
  * The platform of the frame and the set-up on one core. A reset depends on what
  * home answered there, and the voice is recorded through its sound. It cannot
@@ -86,7 +102,7 @@ export const browserPlatform: BrowserPlatform = {
 export const platformOfFrame = (
   { loadAnew: _, forgetPerson: __, ...platform }: BrowserPlatform,
   core: { reset: ResetApi; bridge: Bridge; sound: BrowserSound },
-): AppPlatform => ({
+): FramePlatform => ({
   ...platform,
   reset: core.reset,
   hearsWakeWord: {

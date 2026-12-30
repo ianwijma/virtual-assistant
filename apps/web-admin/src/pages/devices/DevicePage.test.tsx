@@ -251,6 +251,14 @@ test("a computer has no kiosk mode, and only a phone vibrates", () => {
     expect.arrayContaining(["kiosk_mode", "vibration", "pinned_areas"]),
   );
   expect(keys("household", "web_app")).toEqual(keys("household", "desktop"));
+  // Nor does a browser measure the light in the room.
+  const lights = (form: DeviceForm) =>
+    groupsOf("household", form)
+      .flatMap((group) => group.lines)
+      .find((one) => one.key === "light_and_dark")
+      ?.options?.map((option) => option.value);
+  expect(lights("web_app")).not.toContain("room_light");
+  expect(lights("tablet")).toContain("room_light");
   expect(keys("personal", "admin_panel")).toEqual(keys("personal", "desktop"));
   expect(keys("household", "tablet")).not.toContain("vibration");
   expect(keys("personal", "phone")).toEqual([

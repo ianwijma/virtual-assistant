@@ -1,14 +1,14 @@
 /// <reference types="node" />
 import type { HouseholdLists, WaitingDevices } from "@heem/bridge";
 import { type BrowserContext, expect, type Page, test } from "@playwright/test";
-import { ask, next, setUp } from "./panelSteps";
+import { ask, setUp } from "./panelSteps";
 import { startTestServer } from "./testServer";
 import {
   area,
+  askToJoin,
   heading,
   isSetUpAsPersonal,
   setUpAsPersonal,
-  tryAgain,
   webAppAddress,
 } from "./webAppSteps";
 
@@ -21,19 +21,6 @@ test.use({
     ],
   },
 });
-
-/** Go through the set-up as a household device, up to the waiting. */
-async function askToJoin(page: Page, name: string) {
-  await page.getByRole("button", { name: "Get started" }).click();
-  await page.getByText("Household", { exact: true }).click();
-  await next(page);
-  await expect(heading(page, "How do you want to join?")).toBeVisible();
-  await next(page);
-  await page.getByLabel("Device name").fill(name);
-  await page.getByLabel("Room").fill("Kitchen");
-  await next(page);
-  await expect(heading(page, "Waiting for approval")).toBeVisible();
-}
 
 async function startOver(page: Page) {
   await page.getByText("Start over", { exact: true }).click();
@@ -176,7 +163,11 @@ test("a browser is set up as a personal and as a household device", async ({
         ).toBeVisible();
         await expect(page.getByText("Reset this app")).toHaveCount(0);
         await expect(page.getByText("Brightness")).toHaveCount(0);
-        await expect(tryAgain(page)).toHaveCount(0);
+        // This browser has no microphone, which has a bar with "Try again" too.
+        await expect(page.getByText(/^Home cannot be reached/)).toHaveCount(0);
+        await expect(
+          page.getByRole("switch", { name: "Hear the wake word" }),
+        ).toHaveAttribute("aria-checked", "true");
         await expect(page).toHaveURL(address);
         await page.close();
       }

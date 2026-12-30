@@ -81,7 +81,21 @@ test("the screen is asked for again after the page was hidden, and after the bro
   await vi.advanceTimersByTimeAsync(ASK_AGAIN_MS);
   expect(browser.request).toHaveBeenCalledTimes(3);
   await browser.refuse();
+  // It may be over at once.
+  expect(lock.state()).toBeUndefined();
+  await vi.advanceTimersByTimeAsync(ASK_AGAIN_MS);
+  await browser.refuse();
   expect(lock.state()).toBe("refused");
+
+  // A page that is always in view: the next touch asks again.
+  await vi.advanceTimersByTimeAsync(ASK_AGAIN_MS);
+  expect(browser.request).toHaveBeenCalledTimes(4);
+  document.dispatchEvent(new Event("click"));
+  expect(lock.state()).toBe("refused");
+  await browser.allow();
+  expect(lock.state()).toBe("held");
+  document.dispatchEvent(new Event("click"));
+  expect(browser.request).toHaveBeenCalledTimes(5);
   lock.close();
 });
 

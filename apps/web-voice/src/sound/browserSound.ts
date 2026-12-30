@@ -4,6 +4,7 @@
 // work.
 import type { Bridge, Capabilities, MessageId, Messages } from "@heem/bridge";
 import type { CoreSound, Recorded, TakeKind } from "@heem/bridge/core-sound";
+import { TOUCHES } from "../touches";
 import {
   MicrophoneError,
   type MicrophoneFailure,
@@ -34,9 +35,6 @@ export const ALLOWING_WAIT_MS = 5000;
 /** Why the microphone is wanted. It goes to one of them at a time, the first. */
 type Purpose = "recording" | "call" | "wake_word";
 
-/** A touch anywhere: a browser takes these as leave to play. */
-const TOUCHES = ["click", "touchend", "keydown"] as const;
-
 export interface RecordingEvents {
   onRecorded(recorded: Recorded): void;
   /** The page went out of view: the recording waits for the next take. */
@@ -66,6 +64,11 @@ export interface BrowserSound {
    * `isTouched`: called in the touch itself, so the browser may ask the person.
    */
   setWakeWord(isOn: boolean, isTouched: boolean): void;
+  /**
+   * Call it at a touch, for what begins only a moment later: the browser counts
+   * the touch as leave to play. It opens no microphone.
+   */
+  takeTouch(): void;
   /** Call it at a touch. Talking goes on in the same call once it works. */
   tryAgain(): void;
   /**
@@ -85,6 +88,7 @@ export function createBrowserSound({
   core,
   devices,
   page,
+  place,
   capabilities,
   keepsMicrophone,
 }: {
@@ -92,6 +96,14 @@ export function createBrowserSound({
   core: CoreSound;
   devices: SoundDevices;
   page: Document;
+  /**
+   * Whether this tab surely has the web app. A page that is seen again first asks
+   * the browser, and counts as out of view until it knows.
+   */
+  place: {
+    isSure(): boolean;
+    subscribe(listener: () => void): () => void;
+  };
   /** What this browser says it can do while it has no sound. */
   capabilities: Capabilities;
   /**
@@ -162,7 +174,8 @@ export function createBrowserSound({
   let toldCapabilities = "";
   let toldListeners = "";
 
-  const isVisible = () => page.visibilityState === "visible";
+  const isVisible = () => page.visibilityState === "visible" && place.isSure();
+  let wasVisible = isVisible();
   const hasMicrophone = () =>
     microphone !== undefined && !isLost && isVisible();
 
@@ -303,9 +316,15 @@ export function createBrowserSound({
    */
   const followTouches = (isFollowed: boolean) => {
     for (const touch of TOUCHES) {
-      if (isFollowed) page.addEventListener(touch, tryAgain, true);
-      else page.removeEventListener(touch, tryAgain, true);
+      if (isFollowed) page.addEventListener(touch, onAnyTouch, true);
+      else page.removeEventListener(touch, onAnyTouch, true);
     }
+  };
+  const onAnyTouch = ({ target }: Event) => {
+    // Whoever touches the switch itself may be switching it off: it says so.
+    const isSwitch =
+      target instanceof Element && target.closest("[data-listening-switch]");
+    if (!isSwitch) tryAgain();
   };
 
   const leaveCore = () => {
@@ -422,6 +441,8 @@ export function createBrowserSound({
   };
 
   const openMicrophone = async () => {
+    // Once it is seen, `onVisibility` opens it for what still wants it.
+    if (!isVisible()) return;
     // One that waits too long is given up for a new one.
     if (isOpening && !microphoneProblem) return;
     if (microphone && !isLost) return;
@@ -641,8 +662,11 @@ export function createBrowserSound({
     return id;
   };
 
+  /** The page went out of view or came back, or its place became sure or unsure. */
   const onVisibility = () => {
-    if (!isVisible()) {
+    if (isVisible() === wasVisible) return;
+    wasVisible = !wasVisible;
+    if (!wasVisible) {
       // A look that is under way must not open it on a page out of view.
       looks++;
       const paused = isRecording() ? recording : undefined;
@@ -664,6 +688,7 @@ export function createBrowserSound({
   page.addEventListener("visibilitychange", onVisibility);
 
   const stops = [
+    place.subscribe(onVisibility),
     core.onRecorded((recorded) => {
       // One of an earlier recording can still be on its way.
       if (hearing !== "recording" || recorded.recordingNumber !== listening) {
@@ -734,6 +759,9 @@ export function createBrowserSound({
       // Also where one is kept after a call: the person wants nobody to listen.
       if (!isWanted()) closeMicrophone();
       update();
+    },
+    takeTouch() {
+      if (!isClosed) openOutput();
     },
     tryAgain,
     startTake(kind, events) {

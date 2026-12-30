@@ -170,6 +170,9 @@ export function createTabPlace(
         listeners.delete(listener);
       };
     },
+    /** Whether `turn` has the place, and has looked since the page was hidden. */
+    isSure: (turn: number) =>
+      place.at === "here" && place.turn === turn && place.isSure,
     /** The page came up: take the place when no other tab holds it. */
     open() {
       if (place.at === "asking") take("when_free");

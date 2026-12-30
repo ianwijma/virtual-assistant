@@ -11,9 +11,7 @@ import {
   shownOptions,
   tagOf,
 } from "../serviceWorker/shownNotification";
-
-/** What the person chose. A reset clears it with the other `heem.web-app.` keys. */
-const CHOICE_KEY = "heem.web-app.system-notifications";
+import { keptChoice } from "./keptChoice";
 
 /** `on_told`: on, and "OK" was said to the bar about a blocking browser. */
 type Choice = "on" | "off" | "on_told";
@@ -56,44 +54,6 @@ function thisBrowser(): NotifyingBrowser | undefined {
       );
     },
     isInView: () => document.visibilityState === "visible",
-  };
-}
-
-/**
- * The choice as the storage has it: another tab may have had the web app since.
- * A browser that blocks the storage forgets the choice with the page.
- */
-function choiceStore() {
-  let choice: Choice | undefined;
-  let isStored = true;
-  return {
-    read(): Choice | undefined {
-      if (!isStored) return choice;
-      try {
-        const kept = localStorage.getItem(CHOICE_KEY);
-        choice =
-          kept === "on" || kept === "off" || kept === "on_told"
-            ? kept
-            : undefined;
-      } catch {
-        isStored = false;
-      }
-      return choice;
-    },
-    keep(next: Choice | undefined) {
-      choice = next;
-      try {
-        if (next) localStorage.setItem(CHOICE_KEY, next);
-        else localStorage.removeItem(CHOICE_KEY);
-        isStored = true;
-      } catch (error) {
-        isStored = false;
-        console.warn(
-          "web app: the choice about notifications is not kept",
-          error,
-        );
-      }
-    },
   };
 }
 
@@ -165,7 +125,11 @@ export function createSystemNotifications(
   const changed = () => {
     for (const listener of listeners) listener();
   };
-  const chosen = choiceStore();
+  const chosen = keptChoice<Choice>("heem.web-app.system-notifications", [
+    "on",
+    "off",
+    "on_told",
+  ]);
   let worker: Promise<ServiceWorkerRegistration | undefined> | undefined;
   let isUsable = false;
   // Set by `takeDownAll`, until a page of the app that begins after it reads
