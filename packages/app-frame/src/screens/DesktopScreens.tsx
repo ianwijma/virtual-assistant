@@ -225,6 +225,13 @@ export type DesktopScreensProps = {
    * call, and a call that was lost, go before it.
    */
   wakeWordNotice?: ReactNode;
+  /** News about this page itself, once nothing else is to be said. */
+  pageNotice?: ReactNode;
+  /**
+   * Told whether these screens show a bar about a call, so that a frame around
+   * them (the household tablet) adds none of its own.
+   */
+  onCallNoticeChange?: (isShown: boolean) => void;
   /** The one playback of the app, kept above every page. */
   playback: MediaPlayback;
   /** Called for each card that arrives. */
@@ -292,6 +299,8 @@ export function DesktopScreens({
   onReachHome,
   callNotice,
   wakeWordNotice,
+  pageNotice,
+  onCallNoticeChange,
   playback,
   onCard,
   onOpenPlayer,
@@ -819,17 +828,25 @@ export function DesktopScreens({
     else if (start()) setOpenKey("assistant");
   };
   // Only home back again can take the call.
+  const isLostCallTold =
+    tellsLostCall && lostCall !== undefined && session.signedIn;
   const notice =
     callNotice ??
-    (tellsLostCall && lostCall && session.signedIn ? (
+    (isLostCallTold ? (
       <LostCallNotice
         onCallAgain={() => {
           if (callAgain()) setOpenKey("assistant");
         }}
       />
     ) : session.signedIn ? (
-      wakeWordNotice
+      (wakeWordNotice ?? pageNotice)
     ) : undefined);
+  // The page in front of these screens shows the first with the folded call.
+  const isCallNoticeShown = Boolean(callNotice || (isLostCallTold && !covered));
+  useEffect(() => {
+    onCallNoticeChange?.(isCallNoticeShown);
+    return () => onCallNoticeChange?.(false);
+  }, [isCallNoticeShown, onCallNoticeChange]);
   // Outside a call the sentence of an empty chat stays as it is.
   const isCallUnheard = live && listeningNow?.microphoneMissing;
   const callProps = {

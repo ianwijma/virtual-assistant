@@ -68,8 +68,14 @@ export function TabletRoot({
   callNotice,
   wakeWordNotice,
   idleNotice,
+  pageNotice,
+  opensWithoutHome,
   onReachHome,
-}: Pick<DesktopScreensProps, "callNotice" | "onReachHome"> & {
+  onHoldsWordsChange,
+}: Pick<
+  DesktopScreensProps,
+  "callNotice" | "onReachHome" | "onHoldsWordsChange"
+> & {
   bridge: Bridge;
   /**
    * Why the wake word is not heard, across the top of the idle screen, the areas
@@ -78,6 +84,10 @@ export function TabletRoot({
   wakeWordNotice?: ReactNode;
   /** What else there is to say, there on the idle screen only. */
   idleNotice?: ReactNode;
+  /** News about this page itself, on every screen. All else goes before it. */
+  pageNotice?: ReactNode;
+  /** This page opens without home, which the settings then say. */
+  opensWithoutHome?: boolean;
   /** Whether a household computer hears. A tablet does not tell the page. */
   listeningNow?: ListeningStatus;
   /** What of the sound does not work in a call, where the app around it knows. */
@@ -215,7 +225,11 @@ export function TabletRoot({
       window.removeEventListener("keydown", end, true);
     };
   }, []);
-  const notice = wakeWordNotice ?? (screenShown ? undefined : idleNotice);
+  // The areas have a bar of their own then: one at a time.
+  const [isCallNoticeShown, setIsCallNoticeShown] = useState(false);
+  const notice = isCallNoticeShown
+    ? undefined
+    : (wakeWordNotice ?? (screenShown ? undefined : idleNotice) ?? pageNotice);
   // The settings go with the areas, and so does the way back to the player.
   useEffect(() => {
     if (screenShown) return;
@@ -275,6 +289,8 @@ export function TabletRoot({
         householdDevice
         listeningNow={soundOfCall ?? listeningNow}
         callNotice={callNotice}
+        onCallNoticeChange={setIsCallNoticeShown}
+        onHoldsWordsChange={onHoldsWordsChange}
         onReachHome={onReachHome}
         onButtonCallChange={setButtonCall}
         chatTextSize={comfort.chatTextSize}
@@ -351,6 +367,7 @@ export function TabletRoot({
                 bridge={bridge}
                 reset={reset}
                 accent={accent}
+                opensWithoutHome={opensWithoutHome}
                 onAdminSheetOpenChange={onAdminSheetOpenChange}
                 onClose={() => setSettingsOpen(false)}
               />

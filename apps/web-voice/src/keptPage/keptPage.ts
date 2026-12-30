@@ -81,6 +81,9 @@ export function createKeptPage(
   let isForgotten = false;
   // Another worker took over, and the page loads anew for it.
   let isReplaced = false;
+  // The newer page was let in. Until the page loads anew it is still offered: the
+  // browser may ask about words that are not saved, and the person stays.
+  let isLetIn = false;
   let setRunning: (running: ServiceWorkerRegistration) => void = () => {};
   const running = new Promise<ServiceWorkerRegistration>((resolve) => {
     setRunning = resolve;
@@ -126,7 +129,7 @@ export function createKeptPage(
         if (now.waiting !== waiting || isForgotten) return;
         become({ newerVersion: isWhole ? version : undefined });
       });
-    } else become({ newerVersion: undefined });
+    } else if (!isLetIn) become({ newerVersion: undefined });
   };
   const follow = () => {
     const { installing, waiting } = registration ?? {};
@@ -162,6 +165,7 @@ export function createKeptPage(
   const letTakeOver = async (next: ServiceWorker) => {
     await within(STORE_WAIT_MS, reaches(next, ["installed", "redundant"]));
     if (next.state !== "installed") return false;
+    isLetIn = true;
     next.postMessage({ type: TAKE_OVER });
     await within(STORE_WAIT_MS, reaches(next, ["activated", "redundant"]));
     return true;

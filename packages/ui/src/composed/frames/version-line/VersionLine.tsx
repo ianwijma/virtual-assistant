@@ -5,6 +5,8 @@ import { olderVersion } from "./olderVersion";
 export type HeemVersions = {
   appVersion: string;
   serverVersion?: string;
+  /** A web app that is whole in its browser says so in its settings. */
+  opensWithoutHome?: boolean;
 };
 
 export type VersionLineProps = HeemVersions & {
@@ -23,6 +25,7 @@ export type VersionLineProps = HeemVersions & {
 export function VersionLine({
   appVersion,
   serverVersion,
+  opensWithoutHome = false,
   form,
   className,
 }: VersionLineProps) {
@@ -81,6 +84,7 @@ export function VersionLine({
       ) : (
         <span>{words}</span>
       )}
+      {opensWithoutHome ? <span>Opens without home</span> : null}
     </div>
   );
 }

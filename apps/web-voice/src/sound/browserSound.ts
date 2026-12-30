@@ -58,7 +58,12 @@ export interface BrowserSound {
   wakeWordProblem(): WakeWordProblem | undefined;
   /** Whether home hears the wake word from here now. */
   hearsWakeWord(): boolean;
-  /** Called when one of these three changed. Gives a function that stops it. */
+  /**
+   * A call, a spoken conversation or a recording is on, which a new page would
+   * end.
+   */
+  isInUse(): boolean;
+  /** Called when one of these four changed. Gives a function that stops it. */
   subscribe(listener: () => void): () => void;
   /**
    * Listen for the wake word while the page is in view, or not any more.
@@ -230,6 +235,8 @@ export function createBrowserSound({
     return needsTouch || hasNoSound ? "needs_touch" : undefined;
   };
   const hearsWakeWord = () => hearing === "wake_word";
+  const isInUse = () =>
+    call !== undefined || recording !== undefined || isSpokenOpen;
 
   const tellMute = (muted: boolean) => {
     // The silence goes first: it ends the turn of what was said until now.
@@ -315,7 +322,7 @@ export function createBrowserSound({
     }
     tellCapabilities();
     followTouches(wakeWordProblem() === "needs_touch");
-    const now = `${problem()} ${wakeWordProblem()} ${hearsWakeWord()}`;
+    const now = `${problem()} ${wakeWordProblem()} ${hearsWakeWord()} ${isInUse()}`;
     if (now === toldListeners) return;
     toldListeners = now;
     for (const listener of listeners) listener();
@@ -708,7 +715,9 @@ export function createBrowserSound({
       recording?.events.onRecorded(recorded);
     }),
     bridge.on("voice.text", ({ from }) => {
-      if (from === "heard") isSpokenOpen = true;
+      if (from !== "heard" || isSpokenOpen) return;
+      isSpokenOpen = true;
+      update();
     }),
     bridge.on("voice.closed", (_, { re }) => {
       isSpokenOpen = false;
@@ -750,6 +759,7 @@ export function createBrowserSound({
     problem,
     wakeWordProblem,
     hearsWakeWord,
+    isInUse,
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -781,6 +791,7 @@ export function createBrowserSound({
       if (isClosed) return;
       if (!isVisible()) {
         recording = { kind, events, isPaused: true };
+        update();
         return events.onPaused();
       }
       // Known at once, so that nothing else is told as what is wrong.

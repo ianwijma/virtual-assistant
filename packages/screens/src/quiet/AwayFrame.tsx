@@ -37,6 +37,7 @@ function Frame({ notice, noticeDarkness = "day", children }: FrameProps) {
         <div ref={barRef} className={`${bar} bg-bg`}>
           <OutOfReachBanner
             savedAt={quiet.savedAt}
+            isHomeOlder={quiet.isHomeOlder}
             onTryAgain={quiet.tryAgain}
           />
         </div>

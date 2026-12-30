@@ -93,6 +93,8 @@ export function WebApp({
   const [connection, setConnection] = useState<Connection>("connecting");
   const [view, setView] = useState<View>({ at: "starting" });
   const [isUpdateNeeded, setIsUpdateNeeded] = useState(false);
+  // Home answered the last attempt, on an older version than this page.
+  const [isHomeOlder, setIsHomeOlder] = useState(false);
   const [ended, setEnded] = useState<Ended>();
   // `wiring`: what the frame keeps on this core. It holds the one reset runner.
   const [opened, setOpened] = useState<{
@@ -288,8 +290,12 @@ export function WebApp({
         },
         onConnection: (isReached, failure) => {
           setIsSignedIn(false);
+          const isOlder = failure === "older_server";
+          setIsHomeOlder(isOlder);
           if (!isReached) {
             setConnection("away");
+            // It took a step back since: now this page is the newer one.
+            if (isOlder) setIsUpdateNeeded(false);
             resetRules.onNoConnection(failure);
             return;
           }
@@ -300,6 +306,7 @@ export function WebApp({
         },
         onUpdateNeeded: () => {
           setConnection("away");
+          setIsHomeOlder(false);
           setIsUpdateNeeded(true);
           setIsSignedIn(false);
           resetRules.onNoConnection();
@@ -382,8 +389,9 @@ export function WebApp({
         platform={opened.framePlatform}
         sound={opened.sound}
         ringing={opened.ringing}
+        keptPage={keptPage}
         onReachHome={needsNewPage ? loadNewest : undefined}
-        isPageOutdated={isUpdateNeeded}
+        isOtherVersion={isUpdateNeeded || isHomeOlder}
       />
     );
   }
@@ -392,7 +400,11 @@ export function WebApp({
       <WaitingPane
         step={view.steps - 1}
         steps={view.steps}
-        notice={isAway ? <OutOfReachBanner onTryAgain={tryAgain} /> : undefined}
+        notice={
+          isAway ? (
+            <OutOfReachBanner isHomeOlder={isHomeOlder} onTryAgain={tryAgain} />
+          ) : undefined
+        }
         problem={
           view.isWithdrawalLost && !isAway
             ? "Home did not answer. Try again."

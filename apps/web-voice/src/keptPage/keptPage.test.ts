@@ -148,6 +148,26 @@ test("the newest page takes over and is loaded once", async () => {
   expect(reload).toHaveBeenCalledOnce();
 });
 
+test("a newer page is still offered to who stays, and then only loads anew", async () => {
+  const { page, registration, claim, reload } = await openKept();
+  const isOffered = () => expect(page.get().newerVersion).toBe("1.0.1");
+  registration.comesIn(
+    new FakeWorker("1.0.1", () => {
+      registration.runs();
+      claim();
+    }),
+  );
+  registration.isStored();
+  await vi.waitFor(isOffered);
+  // The browser asks about words that are not saved, so the page stays.
+  await page.loadNewest();
+  isOffered();
+  expect(reload).toHaveBeenCalledTimes(1);
+  await page.loadNewest();
+  isOffered();
+  expect(reload).toHaveBeenCalledTimes(2);
+});
+
 test("the page is loaded anew without a newer one, and when home stays silent", async () => {
   const { page, registration, reload } = await openKept();
   registration.onUpdate = async () => {

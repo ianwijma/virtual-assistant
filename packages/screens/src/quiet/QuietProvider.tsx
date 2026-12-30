@@ -6,6 +6,8 @@ import { countsAsWaiting, tryAgain, useQuietState } from "./quietState";
 export type Quiet = {
   /** Home cannot be reached. */
   away: boolean;
+  /** Away, since home runs an older version than this app. */
+  isHomeOlder: boolean;
   /** The screen draws the banner itself. */
   bannerShown: boolean;
   /** The time of the saved copy, such as "14:02". Left out when not known. */
@@ -22,6 +24,7 @@ export type Quiet = {
 
 const allQuiet: Quiet = {
   away: false,
+  isHomeOlder: false,
   bannerShown: false,
   waitLineShown: false,
   isWaiting: () => false,
@@ -95,6 +98,7 @@ export function QuietProvider({
 }) {
   const {
     reach,
+    isHomeOlder,
     copyUpToDateAt,
     waitingChanges,
     markedChangeIds,
@@ -118,6 +122,7 @@ export function QuietProvider({
     ).length;
     return {
       away,
+      isHomeOlder: isHomeOlder && onReachHome === undefined,
       bannerShown: away && !bannerElsewhere,
       savedAt:
         copyUpToDateAt === undefined ? undefined : clockWords(copyUpToDateAt),
@@ -137,6 +142,7 @@ export function QuietProvider({
     onReachHome,
     notice,
     reach,
+    isHomeOlder,
     copyUpToDateAt,
     waitingChanges,
     markedChangeIds,

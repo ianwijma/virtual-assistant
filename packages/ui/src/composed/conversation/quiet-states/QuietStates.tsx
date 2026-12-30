@@ -74,15 +74,21 @@ export type OutOfReachBannerProps = Omit<
 > & {
   /** The time of the saved copy, such as "14:02". Leave it out where no copy is shown (the admin panel). */
   savedAt?: string;
+  /** Home answers, on an older version than this page: nothing is sent to it. */
+  isHomeOlder?: boolean;
   onTryAgain?: () => void;
 };
 
 /** The banner for home out of reach. It goes at once when home is back. */
 export function OutOfReachBanner({
   savedAt,
+  isHomeOlder = false,
   onTryAgain,
   ...rest
 }: OutOfReachBannerProps) {
+  const awayWords = savedAt
+    ? `Home cannot be reached. Showing the copy from ${savedAt}.`
+    : "Home cannot be reached.";
   return (
     <Banner
       kind="warning"
@@ -93,9 +99,9 @@ export function OutOfReachBanner({
       }
       {...rest}
     >
-      {savedAt
-        ? `Home cannot be reached. Showing the copy from ${savedAt}.`
-        : "Home cannot be reached."}
+      {isHomeOlder
+        ? "Home runs an older version. Your changes wait here until home is updated."
+        : awayWords}
     </Banner>
   );
 }
