@@ -99,6 +99,8 @@ interface ServerOptions {
   allowNetwork?: boolean;
   /** Without one it picks a free port. */
   httpsPort?: number;
+  /** More environment variables for the server. */
+  env?: Record<string, string>;
 }
 
 /** The built server on this data folder. It says in its log on which port. */
@@ -125,6 +127,7 @@ async function runServer(dataDir: string, options: ServerOptions) {
               NO_PROXY: "127.0.0.1,localhost",
               no_proxy: "127.0.0.1,localhost",
             }),
+        ...options.env,
       },
     },
   );
@@ -201,9 +204,12 @@ export async function startTestServer(options: ServerOptions = {}) {
     stopForNow,
     /** It answers no more, and its connections stay open, as after a power cut. */
     freeze: () => running?.freeze(),
-    /** Start it after `stopForNow`, on the same port. */
-    async startAgain() {
-      running = await runServer(dataDir, { ...options, httpsPort: port });
+    /**
+     * Start it after `stopForNow`, on the same port and data folder, with `env`
+     * in place of the variables of the first start.
+     */
+    async startAgain(env = options.env) {
+      running = await runServer(dataDir, { ...options, httpsPort: port, env });
     },
   };
 }

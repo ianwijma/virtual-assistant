@@ -233,6 +233,7 @@ impl LiveInformationService {
                         PortErrorKind::NotFound => AdminRefusedReason::NotFound,
                         PortErrorKind::Unavailable
                         | PortErrorKind::TimedOut
+                        | PortErrorKind::Older
                         | PortErrorKind::Other => AdminRefusedReason::ServiceFailed,
                     },
                     detail: Some(error.message),

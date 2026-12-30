@@ -524,6 +524,7 @@ fn connect_failure(error: &PortError) -> ConnectFailure {
         PortErrorKind::Unavailable | PortErrorKind::TimedOut => ConnectFailure::Unreachable,
         PortErrorKind::NotFound => ConnectFailure::NotHeem,
         PortErrorKind::Refused => ConnectFailure::OtherServer,
+        PortErrorKind::Older => ConnectFailure::OlderServer,
         PortErrorKind::Other => ConnectFailure::AddressInvalid,
     }
 }
@@ -1433,8 +1434,8 @@ impl RelayCore {
             return None;
         }
         // A dial that stalls must not block the next `session.connect`: race
-        // it, and drop it when the UI asks for another server. (No timeout:
-        // the crate has no runtime clock for the browser build.)
+        // it, and drop it when the UI asks for another server. The network
+        // itself limits how long a dial takes.
         let dialed = {
             let dial = std::pin::pin!(self.network.connect(url));
             match select(dial, inbox.next()).await {

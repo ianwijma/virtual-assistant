@@ -6,12 +6,12 @@
 use std::path::{Path, PathBuf};
 
 use heem_core::ports::PortError;
+use heem_core::version::Version;
 use heem_protocol::ids::Timestamp;
 use heem_protocol::update::DatabaseCopy;
 use jiff::civil::DateTime;
 use jiff::tz::TimeZone;
 
-use super::version::Version;
 use crate::db::Database;
 
 const COPIES_FOLDER: &str = "database-copies";
