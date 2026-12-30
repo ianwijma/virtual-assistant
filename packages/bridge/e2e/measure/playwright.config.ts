@@ -6,7 +6,7 @@ const ORIGIN = "http://localhost:5196";
 export default defineConfig({
   testMatch: "*.measure.ts",
   outputDir: "../../../../target/measure-figure",
-  reporter: "list",
+  reporter: [["list"], ["./figure-table.ts"]],
   workers: 1,
   // Two half minutes on a slowed-down processor, and the loading.
   timeout: 240_000,

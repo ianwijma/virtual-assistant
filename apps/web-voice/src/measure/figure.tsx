@@ -31,14 +31,18 @@ function Times({ title, times }: { title: string; times: FrameTimes }) {
     <section>
       <h2 className="type-title">{title}</h2>
       <p className="m-[0] text-[2.5rem] leading-tight font-semibold">
-        {times.framesPerSecond.toFixed(1)} frames a second
+        {times.framesDrawnPerSecond.toFixed(1)} frames drawn a second
       </p>
       <p className="m-[0] text-[2.5rem] leading-tight font-semibold">
-        {times.slowFrameMs.toFixed(1)} ms a frame
+        {times.slowWorkMs.toFixed(1)} ms of work a frame
       </p>
       <p className="type-body m-[0] text-text-2">
-        95 of 100 frames took at most that. Mean {times.meanFrameMs.toFixed(1)}{" "}
-        ms, {times.frames} frames.
+        95 of 100 frames took at most that. Mean {times.meanWorkMs.toFixed(1)}{" "}
+        ms, {times.framesDrawn} frames.
+      </p>
+      <p className="type-body m-[0] text-text-2">
+        The browser let the page draw again within {times.slowGapMs.toFixed(1)}{" "}
+        ms, 95 of 100 times. Longest {times.longestGapMs.toFixed(1)} ms.
       </p>
     </section>
   );
@@ -68,7 +72,8 @@ function FigureMeasurement({ shown }: { shown: Shown }) {
           <Times title="Speaking" times={shown.speaking} />
           <p className="type-body m-[0]">
             The budget: at most {MOST_FRAMES_PER_SECOND} frames a second, and{" "}
-            {FRAME_BUDGET_MS} ms a frame.
+            {FRAME_BUDGET_MS} ms a frame. The work of the graphics card is not
+            in these numbers.
           </p>
           <p className="type-body m-[0]">
             Screen {innerWidth} × {innerHeight}, {devicePixelRatio} pixels to a

@@ -69,7 +69,7 @@ export interface Room {
   /** The frame of this number since the start, as the page's core sends it. */
   frame(index: number): Uint8Array<ArrayBuffer>;
   /** In seconds since the start. */
-  phrases: { startS: number; endS: number; talkStartS: number }[];
+  phrases: { startS: number; endS: number }[];
 }
 
 /** A room of `rounds` rounds. The first phrase of page 0 comes first. */
@@ -93,8 +93,7 @@ export function talkingRoom(
     const phrase = phrases[(page + round) % phrases.length] ?? [];
     const startS = round * ROUND_S + phraseAtS;
     put(phrase, startS);
-    const talkStartS = startS + TALK_AFTER_S;
-    let atS = talkStartS;
+    let atS = startS + TALK_AFTER_S;
     for (const sentence of talk) {
       put(sentence, atS);
       atS += sentence.length / MICROPHONE_RATE + PAUSE_IN_TALK_S;
@@ -103,7 +102,6 @@ export function talkingRoom(
     return {
       startS,
       endS: startS + phrase.length / MICROPHONE_RATE,
-      talkStartS,
     };
   });
   return { ...roomOf(sound), phrases: said };

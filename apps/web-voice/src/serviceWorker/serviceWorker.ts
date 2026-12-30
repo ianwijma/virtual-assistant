@@ -1,5 +1,6 @@
 // The service worker of the web app, for `/app/` only. It answers a touch on a
 // notification. `vite.service-worker.config.ts` builds it into one script.
+import { isMeasuringPage } from "../measure/isMeasuringPage";
 import { PLACE_LOCK_NAME } from "../placeLock";
 import {
   notificationIdOf,
@@ -59,13 +60,14 @@ async function idOfTabWithPlace(): Promise<string | undefined> {
 
 async function openTapped(notificationId: string) {
   const { scope } = worker.registration;
-  // The admin panel has the same address, outside the scope.
+  // The admin panel has the same address, outside the scope. The page that measures
+  // the figure is inside it, and opens no notification.
   const tabs = (
     await worker.clients.matchAll({
       type: "window",
       includeUncontrolled: true,
     })
-  ).filter((tab) => tab.url.startsWith(scope));
+  ).filter(({ url }) => url.startsWith(scope) && !isMeasuringPage(url));
   const placeId = await idOfTabWithPlace();
   const tab = tabs.find(({ id }) => id === placeId) ?? tabs[0];
   if (!tab) {

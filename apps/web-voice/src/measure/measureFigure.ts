@@ -12,19 +12,47 @@ const LOUDNESS_MS = 20;
 const LOUDNESS_VALUES = 15;
 
 export interface FrameTimes {
-  frames: number;
-  framesPerSecond: number;
+  framesDrawn: number;
+  /** What the page drew. The browser does not say what the screen showed. */
+  framesDrawnPerSecond: number;
   /** How long the page itself worked on a frame, without the graphics card. */
-  meanFrameMs: number;
+  meanWorkMs: number;
   /** 95 of 100 frames took at most this long. */
-  slowFrameMs: number;
+  slowWorkMs: number;
+  /**
+   * 95 of 100 times the browser let the page draw again within this time. It asks
+   * once for each refresh of the screen, and less often when it cannot keep up.
+   */
+  slowGapMs: number;
+  longestGapMs: number;
 }
 
-const sleep = (ms: number) =>
-  new Promise<void>((resolve) => setTimeout(resolve, ms));
+/** Waits, unless what is measured broke. */
+type Wait = (ms: number) => Promise<void>;
 
-async function watchFrames(player: DrivePlayer): Promise<FrameTimes> {
-  await sleep(SETTLE_MS);
+const slowest5Percent = (sorted: number[]) =>
+  sorted[Math.ceil(sorted.length * 0.95) - 1] ?? 0;
+
+/** Times between two animation frames, until the function it gives is called. */
+function watchGaps() {
+  const gapsMs: number[] = [];
+  let lastMs: number | undefined;
+  let request = requestAnimationFrame(function next(nowMs) {
+    if (lastMs !== undefined) gapsMs.push(nowMs - lastMs);
+    lastMs = nowMs;
+    request = requestAnimationFrame(next);
+  });
+  return () => {
+    cancelAnimationFrame(request);
+    return gapsMs.sort((a, b) => a - b);
+  };
+}
+
+async function watchFrames(
+  player: DrivePlayer,
+  wait: Wait,
+): Promise<FrameTimes> {
+  await wait(SETTLE_MS);
   const workMs: number[] = [];
   let wasHidden = document.hidden;
   const onVisibility = () => {
@@ -33,20 +61,28 @@ async function watchFrames(player: DrivePlayer): Promise<FrameTimes> {
   document.addEventListener("visibilitychange", onVisibility);
   const startedMs = performance.now();
   player.watchFrames((ms) => workMs.push(ms));
-  await sleep(MEASURED_MS);
-  player.watchFrames(null);
+  const stopWatchingGaps = watchGaps();
+  let gapsMs: number[] = [];
+  try {
+    await wait(MEASURED_MS);
+  } finally {
+    player.watchFrames(null);
+    gapsMs = stopWatchingGaps();
+    document.removeEventListener("visibilitychange", onVisibility);
+  }
   const seconds = (performance.now() - startedMs) / 1000;
-  document.removeEventListener("visibilitychange", onVisibility);
   if (wasHidden) {
     throw new Error("the page was not in view all the time. Load it again.");
   }
   if (workMs.length === 0) throw new Error("no frame was drawn");
   const sorted = workMs.sort((a, b) => a - b);
   return {
-    frames: sorted.length,
-    framesPerSecond: sorted.length / seconds,
-    meanFrameMs: sorted.reduce((sum, ms) => sum + ms, 0) / sorted.length,
-    slowFrameMs: sorted[Math.ceil(sorted.length * 0.95) - 1] ?? 0,
+    framesDrawn: sorted.length,
+    framesDrawnPerSecond: sorted.length / seconds,
+    meanWorkMs: sorted.reduce((sum, ms) => sum + ms, 0) / sorted.length,
+    slowWorkMs: slowest5Percent(sorted),
+    slowGapMs: slowest5Percent(gapsMs),
+    longestGapMs: gapsMs.at(-1) ?? 0,
   };
 }
 
@@ -78,27 +114,42 @@ export async function measureFigure(
   packageUrl: string,
   onStep: (step: string) => void,
 ) {
+  // From then on every frame is drawn on nothing, and takes no time.
+  let onContextLost = () => {};
+  const contextLost = new Promise<never>((_, reject) => {
+    onContextLost = () =>
+      reject(new Error("the browser took the graphics away. Load it again."));
+  });
+  // It is thrown by the wait of that moment, or by the next one.
+  contextLost.catch(() => {});
+  canvas.addEventListener("webglcontextlost", onContextLost);
+  const wait: Wait = (ms) =>
+    Promise.race([
+      contextLost,
+      new Promise<void>((resolve) => setTimeout(resolve, ms)),
+    ]);
+
   // The screen must stay on. Where that cannot be asked, a touch does it.
   const screenLock = await navigator.wakeLock
     ?.request("screen")
     .catch(() => undefined);
-  const { createDrivePlayer, VOICE_SAMPLE_RATE_HZ } = await import(
-    "@heem/figure-view"
-  );
-  const player = await createDrivePlayer(canvas, packageUrl, null);
+  let player: DrivePlayer | undefined;
+  let stopSpeaking = () => {};
   try {
+    const { createDrivePlayer, VOICE_SAMPLE_RATE_HZ } = await import(
+      "@heem/figure-view"
+    );
+    player = await createDrivePlayer(canvas, packageUrl, null);
     player.setVoiceState({ state: "idle" });
     onStep("Measuring at rest: about half a minute");
-    const atRest = await watchFrames(player);
+    const atRest = await watchFrames(player, wait);
     onStep("Measuring while it speaks: about half a minute");
-    const stopSpeaking = speak(player, VOICE_SAMPLE_RATE_HZ);
-    try {
-      return { atRest, speaking: await watchFrames(player) };
-    } finally {
-      stopSpeaking();
-    }
+    stopSpeaking = speak(player, VOICE_SAMPLE_RATE_HZ);
+    return { atRest, speaking: await watchFrames(player, wait) };
   } finally {
-    player.dispose();
+    stopSpeaking();
+    canvas.removeEventListener("webglcontextlost", onContextLost);
+    player?.dispose();
     screenLock?.release().catch(() => {});
   }
 }

@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { clearCopy, keepWorkerScript, openBridge } from "./bridge";
 import { browserPlatform } from "./browserPlatform";
+import { isMeasuringPage } from "./measure/isMeasuringPage";
 import { PLACE_LOCK_NAME } from "./placeLock";
 import { createTabPlace } from "./tabPlace";
 
@@ -18,7 +19,7 @@ const core = {
 const root = document.getElementById("root");
 // An old browser has no `navigator.locks`.
 const place = createTabPlace(navigator.locks, PLACE_LOCK_NAME);
-if (window.location.search === "?measure=figure") import("./measure/figure");
+if (isMeasuringPage(window.location.href)) import("./measure/figure");
 else if (root) {
   createRoot(root).render(
     // No `light` or `dark` class: the tokens follow the device's appearance.

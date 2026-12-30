@@ -19,7 +19,14 @@ import {
   type Usage,
 } from "./limited-server";
 import { hear, PageVoice } from "./page-voice";
-import { ROUND_S, roomWith, silentRoom, talkingRoom } from "./room-sound";
+import {
+  FRAME_MS,
+  ROUND_S,
+  type Room,
+  roomWith,
+  silentRoom,
+  talkingRoom,
+} from "./room-sound";
 import {
   keepModels,
   openPage,
@@ -34,8 +41,6 @@ const FEWEST_PHRASES = 6;
 /** and each page this many: every wording once. */
 const FEWEST_ROUNDS = 3;
 const SILENCE_S = 30;
-/** Silence at the end, in which the last answers come. */
-const TAIL_S = 8;
 /** One try to wake the server before it is measured. */
 const WARM_UP_S = 12;
 const WARM_UP_TRIES = 6;
@@ -43,23 +48,35 @@ const WARM_UP_TRIES = 6;
 /** The server is done with the sound when it uses less than this of one core. */
 const DONE_BELOW_CORES = 0.1;
 const DONE_LOOK_MS = 250;
+/** So many times in a row: between two pieces of work it is quiet too. */
+const DONE_QUIET_LOOKS = 4;
 /** The most sound that the server lets wait is ten seconds. */
-const DONE_WAIT_MS = 20_000;
+const DONE_WAIT_MS = 30_000;
 
-/** From here on the table says that the server fell behind. */
-const BEHIND_AFTER_SOUND_S = 1;
-const BEHIND_REACTION_S = 3;
+/** The server kept up when it had at most this much work left after the sound, */
+const MOST_WORK_LEFT_S = 1;
+/** and its first message came at most this long after each phrase. */
+const LATE_AFTER_S = 3;
+/** A row in which the sound itself was sent later than this is of no use. */
+const MOST_SENDER_LATE_MS = 100;
 
 interface Row extends Usage {
   pages: number;
   isTalk: boolean;
   phrases: number;
-  /** From the end of each phrase that was heard to the first message, in seconds. */
+  /**
+   * From the last sound of each phrase that woke the server to the first message,
+   * in seconds, from fast to slow. Also of the late ones.
+   */
   reactions: number[];
-  falseWakes: number;
+  /** Phrases without any wake. */
+  missed: number;
+  /** Wakes that belong to no phrase. */
+  extraWakes: number;
   /** How long the server worked on after the last sound. */
-  worksOnS: number;
-  latestFrameMs: number;
+  workLeftS: number;
+  senderLateMs: number;
+  waitingBytes: number;
 }
 
 interface FailedRow {
@@ -68,18 +85,51 @@ interface FailedRow {
   failure: string;
 }
 
-/** Until the server rests. Gives how long that took, in seconds. */
+/**
+ * Until the server rests. Called right after the last sound. Gives how long it
+ * worked on, in seconds: up to the first of the quiet looks in a row.
+ */
 async function timeUntilDone(server: LimitedServer) {
   const startedAt = performance.now();
   let last = { at: startedAt, used: server.processorSeconds() };
+  let quietSince = startedAt;
+  let quietLooks = 0;
   while (performance.now() - startedAt < DONE_WAIT_MS) {
     await sleep(DONE_LOOK_MS);
     const now = { at: performance.now(), used: server.processorSeconds() };
     const cores = (now.used - last.used) / ((now.at - last.at) / 1000);
-    if (cores < DONE_BELOW_CORES) return (last.at - startedAt) / 1000;
+    if (cores >= DONE_BELOW_CORES) quietLooks = 0;
+    else if (++quietLooks === 1) quietSince = last.at;
+    if (quietLooks >= DONE_QUIET_LOOKS) return (quietSince - startedAt) / 1000;
     last = now;
   }
   return DONE_WAIT_MS / 1000;
+}
+
+/**
+ * Give each wake to the phrase before it, and each phrase one wake at most. A wake
+ * that comes after the talk began still counts for a phrase without one, as a
+ * late one: the talk could have caused it too.
+ */
+function matchWakes(wakes: number[], room: Room, sentAtMs: number[]) {
+  const phrases = room.phrases.map(({ startS, endS }) => {
+    const frameAt = (atS: number) => (atS * 1000) / FRAME_MS;
+    return {
+      startedAt: sentAtMs[Math.floor(frameAt(startS))] ?? 0,
+      endedAt: sentAtMs[Math.ceil(frameAt(endS)) - 1] ?? 0,
+      reactionS: undefined as number | undefined,
+    };
+  });
+  let extraWakes = 0;
+  for (const at of wakes) {
+    // One from before the first sound is of the warm-up.
+    if (at < (sentAtMs[0] ?? 0)) continue;
+    const phrase = phrases.filter(({ startedAt }) => startedAt <= at).at(-1);
+    if (!phrase || phrase.reactionS !== undefined) extraWakes++;
+    else phrase.reactionS = (at - phrase.endedAt) / 1000;
+  }
+  const reactions = phrases.flatMap(({ reactionS }) => reactionS ?? []);
+  return { reactions, missed: phrases.length - reactions.length, extraWakes };
 }
 
 /**
@@ -131,42 +181,29 @@ async function measure(
     }));
     const stopWatching = server.watch();
     const heard = await hear(listeners, isTalk ? rounds * ROUND_S : SILENCE_S);
+    // The last phrase of every room is over for seconds by now. What the server
+    // still has to do for it is work that is left.
     const usage = stopWatching();
-    const tail = await hear(
-      voices.map((voice) => ({ voice, room: silentRoom() })),
-      isTalk ? TAIL_S : 1,
-    );
-    const worksOnS = await timeUntilDone(server);
+    const workLeftS = await timeUntilDone(server);
 
-    const reactions: number[] = [];
-    let falseWakes = 0;
-    for (const { voice, room } of listeners) {
-      const windows = room.phrases.map(({ startS, endS, talkStartS }) => ({
-        from: heard.startedAtMs + startS * 1000,
-        end: heard.startedAtMs + endS * 1000,
-        to: heard.startedAtMs + talkStartS * 1000,
-      }));
-      for (const { from, end, to } of windows) {
-        const first = voice.conversationMessages.find(
-          (at) => at > from && at < to,
-        );
-        if (first !== undefined) reactions.push((first - end) / 1000);
-      }
-      falseWakes += voice.wakes.filter(
-        (at) =>
-          at > heard.startedAtMs &&
-          !windows.some(({ from, to }) => at > from && at < to),
-      ).length;
-    }
+    const matched = listeners.map(({ voice, room }, page) =>
+      matchWakes(voice.wakes, room, heard.sentAtMs[page] ?? []),
+    );
+    const sumOf = (count: "missed" | "extraWakes") =>
+      matched.reduce((sum, one) => sum + one[count], 0);
     return {
       ...usage,
       pages,
       isTalk,
       phrases: rounds * pages,
-      reactions: reactions.sort((a, b) => a - b),
-      falseWakes,
-      worksOnS,
-      latestFrameMs: Math.max(heard.latestMs, tail.latestMs),
+      reactions: matched
+        .flatMap(({ reactions }) => reactions)
+        .sort((a, b) => a - b),
+      missed: sumOf("missed"),
+      extraWakes: sumOf("extraWakes"),
+      workLeftS,
+      senderLateMs: heard.senderLateMs,
+      waitingBytes: heard.waitingBytes,
     };
   } finally {
     for (const voice of voices) voice.close();
@@ -184,27 +221,63 @@ function median(sorted: number[]) {
 const percent = (share: number) => `${Math.round(share * 100)}%`;
 const seconds = (value: number) => `${value.toFixed(2)} s`;
 
+const COLUMNS = [
+  "Pages",
+  "Sound",
+  "Kept up with the sound",
+  "Processor, mean",
+  "Processor, highest second",
+  "Memory, highest",
+  "Phrases heard in time",
+  "Late",
+  "Missed",
+  "Extra wakes",
+  "First message, median",
+  "First message, slowest",
+  "Work left after the last sound",
+  "Sound sent late by at most",
+  "Waiting in a socket, most",
+];
+
+const countLate = (row: Row) =>
+  row.reactions.filter((reaction) => reaction > LATE_AFTER_S).length;
+
+/** What the row says about the server, and no more than that. */
+function keptUp(row: Row) {
+  if (row.senderLateMs > MOST_SENDER_LATE_MS) {
+    return "not usable: the sound was sent late";
+  }
+  if (row.workLeftS > MOST_WORK_LEFT_S || countLate(row) > 0) return "no";
+  if (row.missed > 0) return `not known: ${row.missed} missed`;
+  return "yes";
+}
+
 function tableLine(row: Row | FailedRow) {
   const sound = row.isTalk ? "talk" : "silence";
   if ("failure" in row) {
     const why = row.failure.split("\n")[0]?.replaceAll("|", "/");
-    return `| ${row.pages} | ${sound} | not measured: ${why} | | | | | | | | |`;
+    const empty = COLUMNS.slice(3).map(() => " |");
+    return `| ${row.pages} | ${sound} | not measured: ${why} |${empty.join("")}`;
   }
   const slowest = row.reactions.at(-1);
-  const isBehind =
-    row.worksOnS > BEHIND_AFTER_SOUND_S || (slowest ?? 0) > BEHIND_REACTION_S;
+  const ofTalk = (count: number | string) => (row.isTalk ? count : "-");
+  const late = countLate(row);
   const cells = [
     row.pages,
     sound,
+    keptUp(row),
     percent(row.meanProcessor),
     percent(row.highestProcessor),
     `${Math.round(row.highestMemoryMb)} MB`,
-    row.isTalk ? `${row.reactions.length} of ${row.phrases}` : "-",
+    ofTalk(`${row.reactions.length - late} of ${row.phrases}`),
+    ofTalk(late),
+    ofTalk(row.missed),
+    row.extraWakes,
     slowest === undefined ? "-" : seconds(median(row.reactions)),
     slowest === undefined ? "-" : seconds(slowest),
-    row.falseWakes,
-    seconds(row.worksOnS),
-    isBehind ? "yes" : "no",
+    seconds(row.workLeftS),
+    `${Math.round(row.senderLateMs)} ms`,
+    `${row.waitingBytes} bytes`,
   ];
   return `| ${cells.join(" | ")} |`;
 }
@@ -231,8 +304,7 @@ function report(
   oneCore: string,
   rows: (Row | FailedRow)[],
 ) {
-  const measured = rows.filter((row): row is Row => !("failure" in row));
-  const latest = Math.max(0, ...measured.map((row) => row.latestFrameMs));
+  const { user, system } = process.cpuUsage();
   return `## Listening pages: a server of ${limit.cores} cores and ${limit.memoryGb} GB
 
 - Processor of this machine: ${processorName()}, ${cpus().length} cores, ${process.arch}.
@@ -243,15 +315,16 @@ function report(
 ${oneCore}
 \`\`\`
 
-| Pages | Sound | Processor, mean | Processor, highest second | Memory, highest | Phrases heard | First message, median | First message, slowest | Woke without the phrase | Works on after the sound | Fell behind |
-|---|---|---|---|---|---|---|---|---|---|---|
+| ${COLUMNS.join(" | ")} |
+|${COLUMNS.map(() => "---|").join("")}
 ${rows.map(tableLine).join("\n")}
 
+- **Kept up with the sound:** "yes" when at most ${MOST_WORK_LEFT_S} s of work was left after the last sound and every phrase was heard within ${LATE_AFTER_S} s. "No" when more work was left or a phrase was late. "Not known" when phrases were missed: the server may have dropped the sound, or the small speech model did not understand it. "Not usable" when the sound itself was sent more than ${MOST_SENDER_LATE_MS} ms late.
 - The processor is a part of the whole limit: 100% is all ${limit.cores} cores.
-- The first message is counted from the end of the whole sentence with the wake phrase. The server waits for 0.3 to 0.6 seconds of silence before it takes a sentence as ended.
+- The first message is counted from when the last sound of the sentence with the wake phrase was sent. The server waits for 0.3 to 0.6 seconds of silence before it takes a sentence as ended.
 - The small speech model misses some phrases also when it has all the time. Compare with the row of 1 page.
-- "Fell behind" is yes when the server worked on for more than ${BEHIND_AFTER_SOUND_S} s after the last sound, or a first message took more than ${BEHIND_REACTION_S} s.
-- The program that plays the pages runs on the same machine${limit.cores < cpus().length ? ", on any core, also those of the server" : " and shares its cores"}. Its latest frame was ${Math.round(latest)} ms late, and it used ${seconds(process.cpuUsage().user / 1e6 + process.cpuUsage().system / 1e6)} of processor time in all.
+- Sound that waits in a socket can come from the program that plays the pages, or from a server that does not read it.
+- The program that plays the pages runs on the same machine${limit.cores < cpus().length ? ", on any core, also those of the server" : " and shares its cores"}. It used ${seconds((user + system) / 1e6)} of processor time in all.
 `;
 }
 

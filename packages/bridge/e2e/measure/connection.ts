@@ -57,6 +57,11 @@ export class Connection {
     this.socket.send(frame);
   }
 
+  /** What the socket could not hand to the system yet. */
+  get waitingBytes() {
+    return this.socket.bufferedAmount;
+  }
+
   /** The next message that fits. */
   async next(
     fits: (envelope: Envelope) => boolean,

@@ -32,16 +32,33 @@ while nobody speaks.
   within 0.2 seconds only one answers.
 - The server is started anew for each row, and wakes once before the
   measurement begins.
+- Each wake counts for the phrase before it, and each phrase has one wake
+  at most.
 
 | Column | What it is |
 |---|---|
+| Kept up with the sound | See below |
 | Processor, mean and highest second | The processor time the kernel counted for the server, as a part of the whole limit |
 | Memory, highest | The memory of the server's process, looked at each second |
-| Phrases heard | Phrases after which a conversation began, before the talk in that room started |
-| First message | From the end of the whole sentence with the wake phrase to the first message of the conversation. The server's wait for silence is in it |
-| Woke without the phrase | Conversations that began at another moment |
-| Works on after the sound | How long the server was still busy after the last frame |
-| Fell behind | Yes when it worked on for more than 1 second, or a first message took more than 3 seconds. Both limits were chosen for this table |
+| Phrases heard in time | The first message of the conversation came at most 3 seconds after the phrase |
+| Late | It came later than that. A wake after the talk began counts here too, and the talk may have caused it |
+| Missed | No conversation began |
+| Extra wakes | Conversations that belong to no phrase |
+| First message | From when the last sound of the sentence with the wake phrase was really sent to the first message of the conversation, also of the late ones. The server's wait for silence is in it |
+| Work left after the last sound | How long the server was still busy once the sound stopped. It is done after one second in a row in which it does next to nothing |
+| Sound sent late by at most | How far the program that plays the pages fell behind |
+| Waiting in a socket, most | Sound that the system did not take yet, of one page. That program can cause it, and so can a server that does not read |
+
+What "Kept up with the sound" says:
+
+| Answer | When |
+|---|---|
+| Yes | At most 1 second of work was left, and every phrase was heard in time |
+| No | More work was left, or a phrase was late |
+| Not known, with the number missed | A phrase was missed. The server may have dropped the sound, or the small speech model did not understand it |
+| Not usable | The sound was sent more than 100 ms late, so the row says nothing about the server |
+
+The limits of 1 second, 3 seconds and 100 ms were chosen for this table.
 
 ### What is real and what is not
 
@@ -51,10 +68,10 @@ while nobody speaks.
 | The connection, the messages and the format of the sound | The pages: a program plays them, without a browser |
 | The limit on cores and memory | The voice: the server's own, the same for everybody, in a quiet room |
 | The spoken answer, which the server makes itself | The language model: a stand-in that answers at once |
+| The reports of how much of the answer was heard, at the moments of a real page | The speaker: nothing is played, and its delay is given as zero |
 
 - The program that plays the pages runs on the same machine. With 4 cores
-  it shares them with the server. The output says how much it used, and
-  how late its latest frame was.
+  it shares them with the server. The output says how much it used.
 - The small speech model misses a phrase now and then, also with time to
   spare. Compare a row with the one of 1 page.
 - The output has the runner's processor and its result in
@@ -66,15 +83,15 @@ while nobody speaks.
 
 With 4 cores and 4 GB:
 
-| Pages | Sound | Processor, mean | Processor, highest second | Memory, highest | Phrases heard | First message, median | First message, slowest | Fell behind |
-|---|---|---|---|---|---|---|---|---|
-| 1, 2, 4, 8 | Silence and talk | to be filled in from the run | | | | | | |
+| Pages | Sound | Kept up with the sound | Processor, mean | Processor, highest second | Memory, highest | Phrases heard in time | Late | Missed | First message, median | First message, slowest | Work left after the last sound |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1, 2, 4, 8 | Silence and talk | to be filled in from the run | | | | | | | | | |
 
 With 2 cores and 4 GB:
 
-| Pages | Sound | Processor, mean | Processor, highest second | Memory, highest | Phrases heard | First message, median | First message, slowest | Fell behind |
-|---|---|---|---|---|---|---|---|---|
-| 1, 2, 4, 8 | Silence and talk | to be filled in from the run | | | | | | |
+| Pages | Sound | Kept up with the sound | Processor, mean | Processor, highest second | Memory, highest | Phrases heard in time | Late | Missed | First message, median | First message, slowest | Work left after the last sound |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1, 2, 4, 8 | Silence and talk | to be filled in from the run | | | | | | | | | |
 
 The runner's processor and its one-core result: to be filled in from the
 run.
@@ -92,9 +109,22 @@ tablet of about five years old. See
   seconds at rest and about 30 seconds speaking.
 - It needs no sign-in: the figure's package comes with the web app, and
   is loaded only on this page.
-- The time of a frame is how long the page itself works on it: the pose,
-  the springs and the draw calls. What the graphics card does after that
-  is not in it. A card that is too slow shows as fewer frames a second.
+- Frames drawn a second are the frames that the page drew. A browser does
+  not say what the screen showed.
+- The work on a frame is how long the page itself is busy with it: the
+  pose, the springs and the draw calls. What the graphics card does after
+  that is not in it.
+- The time between two animation frames is how long the browser let the
+  page wait before it could draw again. It asks once for each refresh of
+  the screen, about every 17 ms at 60 a second.
+
+  | It can tell | It cannot tell |
+  |---|---|
+  | That the page or the graphics card did not keep up: the times grow | Which of the two it was |
+  | How long the longest stop was | Whether a frame was shown, and how long the card worked on it |
+
+- When the browser takes the graphics away, or the page goes out of view,
+  it says "not measured".
 - In GitHub Actions the page runs in Chromium at the runner's own speed,
   and with the processor slowed down 4 and 6 times.
 
@@ -112,15 +142,15 @@ So the numbers from GitHub Actions are rough. Those of a tablet count.
 
 In GitHub Actions, rough:
 
-| Slowed down | The figure | Frames a second | Page's work a frame, mean | Page's work a frame, 95th percentile |
-|---|---|---|---|---|
-| 1, 4 and 6 times | At rest and speaking | to be filled in from the run | | |
+| Slowed down | The figure | Frames drawn a second | Page's work a frame, mean | Page's work a frame, 95th percentile | 95th percentile at most 8 ms | Between two animation frames, 95th percentile | Between two animation frames, longest |
+|---|---|---|---|---|---|---|---|
+| 1, 4 and 6 times | At rest and speaking | to be filled in from the run | | | | | |
 
 On a real tablet, in slice 14:
 
-| Tablet and browser | The figure | Frames a second | Page's work a frame, 95th percentile |
-|---|---|---|---|
-| to be filled in from the tablet | At rest and speaking | | |
+| Tablet and browser | The figure | Frames drawn a second | Page's work a frame, 95th percentile | Between two animation frames, 95th percentile |
+|---|---|---|---|---|
+| to be filled in from the tablet | At rest and speaking | | | |
 
 ## Repeating it
 
@@ -140,12 +170,14 @@ itself, and on no other.
 2. Open the household's address with `/app/?measure=figure` behind it.
 3. Leave it in view and do not touch it, for a little over a minute. A
    page that went out of view says so: load it again.
-4. Read off, for "At rest" and "Speaking": the frames a second and the
-   milliseconds a frame. The screen and the browser are below them. A
+4. Read off, for "At rest" and "Speaking": the frames drawn a second, the
+   milliseconds of work a frame, and the time between two animation
+   frames in the small text. The screen and the browser are below them. A
    screenshot holds it all.
 
-Good is close to 30 frames a second while speaking, and at most 8 ms a
-frame.
+Good is close to 30 frames drawn a second while speaking, and at most
+8 ms of work a frame. Look at the figure too: whether it moves smoothly is
+not in the numbers.
 
 ## Not checked
 

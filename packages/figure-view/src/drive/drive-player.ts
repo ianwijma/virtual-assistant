@@ -241,7 +241,7 @@ export async function createDrivePlayer(
     ) {
       return;
     }
-    const workStartedMs = performance.now();
+    const workStartedMs = reportFrameWork ? performance.now() : 0;
     const dt =
       lastFrameMs < 0 || still
         ? 0
