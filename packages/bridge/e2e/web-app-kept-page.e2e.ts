@@ -19,81 +19,51 @@ import {
 } from "../../../apps/web-admin/src/pages/member/e2e/webAppSteps";
 import { inBrowser, openTab, profilePath, test } from "./browser";
 import { setUpHome } from "./home";
+import {
+  CACHE_PREFIX,
+  expectPageKept,
+  inWebAppBrowser,
+  KEEP_WAIT_MS,
+  keptPages,
+} from "./kept-page";
 import { makeOtherPage, marksOf } from "./other-page";
 import { SERVER_PORT } from "./page-address";
 import { HOUSEHOLD_HOST } from "./talking";
 
 const TEST_WAIT_MS = 300_000;
-/** A whole page comes in, from a server that is built for debugging. */
-const KEEP_WAIT_MS = 60_000;
 const NEWER = "999.0.0";
 const OLDER = "0.0.0";
 const NO_MARKS = { page: undefined, file: undefined };
 
-const CACHE_PREFIX = "heem.web-app.page.";
 const CORE_WORKER = "/app/heem-bridge-worker.js";
 
 /** Set in a tab: its next page cannot start its core. */
 const NO_CORE_KEY = "test.no-core";
 
-/**
- * While the server is off, each browser tells it in its own words. The last one is
- * the worker's, which some browsers show in the page.
- */
-const EXPECTED_ERROR = new RegExp(
-  `${HOUSEHOLD_HOST}|net::ERR_|Failed to load resource|NetworkError|is older than the page`,
-);
-
-/** One browser, in which the household's address leads to the test server. */
-const inWebAppBrowser = <T>(
+/** The browser of these tests, whose tabs can be told to start no core. */
+const inThisBrowser = <T>(
   browserType: BrowserType,
   work: (context: BrowserContext) => Promise<T>,
 ) =>
-  inBrowser(
-    browserType,
-    async (context) => {
-      await context.addInitScript((key) => {
-        try {
-          if (sessionStorage.getItem(key) === null) return;
-        } catch {
-          // The browser's own page about an error has no storage.
-          return;
+  inWebAppBrowser(browserType, async (context) => {
+    await context.addInitScript((key) => {
+      try {
+        if (sessionStorage.getItem(key) === null) return;
+      } catch {
+        // The browser's own page about an error has no storage.
+        return;
+      }
+      window.Worker = class {
+        constructor() {
+          throw new Error("the test lets no core start");
         }
-        window.Worker = class {
-          constructor() {
-            throw new Error("the test lets no core start");
-          }
-        } as unknown as typeof Worker;
-      }, NO_CORE_KEY);
-      return work(context);
-    },
-    "web-app",
-    EXPECTED_ERROR,
-    [`--host-resolver-rules=MAP ${HOUSEHOLD_HOST} 127.0.0.1`],
-    { "network.dns.localDomains": HOUSEHOLD_HOST },
-  );
-
-/** Each page that is whole in the browser: its version, and how many files. */
-const keptPages = (tab: Page) =>
-  tab.evaluate(async (prefix) => {
-    const pages: { version: string; files: number }[] = [];
-    for (const name of await caches.keys()) {
-      if (!name.startsWith(prefix)) continue;
-      const cache = await caches.open(name);
-      const record = await cache.match("/app/kept-page-record");
-      if (!record) continue;
-      const { version } = await record.json();
-      pages.push({ version, files: (await cache.keys()).length });
-    }
-    return pages;
-  }, CACHE_PREFIX);
+      } as unknown as typeof Worker;
+    }, NO_CORE_KEY);
+    return work(context);
+  });
 
 const expectKept = (tab: Page, pages: { version: string; files: number }[]) =>
   expect.poll(() => keptPages(tab), { timeout: KEEP_WAIT_MS }).toEqual(pages);
-
-/** The worker that runs answers for this tab. */
-const isControlled = (tab: Page) =>
-  tab.evaluate(() => navigator.serviceWorker.controller !== null);
 
 /** Another worker has its whole page in, and waits. */
 const isNewerWaiting = (tab: Page) =>
@@ -141,14 +111,11 @@ test("the web app opens without its server, and is replaced as a whole", async (
       "set-up",
     );
 
-    const first = await inWebAppBrowser(browserType, async (context) => {
+    const first = await inThisBrowser(browserType, async (context) => {
       const tab = await newTab(context);
       await setUpAsPersonal(tab, server, "Laptop");
-      await expect
-        .poll(() => keptPages(tab), { timeout: KEEP_WAIT_MS })
-        .toHaveLength(1);
+      await expectPageKept(tab);
       const kept = await keptPages(tab);
-      await expect.poll(() => isControlled(tab)).toBe(true);
 
       await test.step("without the server each address opens its page", async () => {
         await server.stopForNow();
@@ -194,7 +161,7 @@ test("the web app opens without its server, and is replaced as a whole", async (
       return kept;
     });
 
-    await inWebAppBrowser(browserType, async (context) => {
+    await inThisBrowser(browserType, async (context) => {
       let tab = await newTab(context);
       await test.step("also without it in a browser that was closed and opened", async () => {
         await isOpen(tab);
@@ -274,7 +241,7 @@ test("the web app opens without its server, and is replaced as a whole", async (
       });
     });
 
-    await inWebAppBrowser(browserType, async (context) => {
+    await inThisBrowser(browserType, async (context) => {
       const tab = await newTab(context);
       await test.step("also after the browser was closed", async () => {
         await isSetUpAsPersonal(tab);
