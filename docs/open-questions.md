@@ -845,6 +845,12 @@ All of these are in [the digest email](design/technical/server/digest-email.md).
      home. For a household page the data of this website is removed in the
      settings of the browser. Changes that waited are lost both times.
      (from slice 13) [web app]
+203. A person touches "Load" while words wait in Chat. What does the page ask?
+     It uses the sheet "Save your changes?" now (decision 599), without Save,
+     since these words cannot be saved.
+     Suggested answer: "Load without sending?" with "What you typed in Chat is
+     not sent yet.", and the buttons Load and Stay.
+     (from slice 13) [web app]
 
 ## 1. Now
 

@@ -490,6 +490,11 @@ Assumed, needing a build to confirm:
   Reading: a personal one is reset, and then loads the older page from home. For
   a household page the data of this website is removed in the settings of the
   browser. Changes that waited are lost both times.
+- A person touches "Load" while words wait in Chat. What does the page ask? It
+  uses the sheet "Save your changes?" now (decision 599), without Save, since
+  these words cannot be saved.
+  Suggested answer: "Load without sending?" with "What you typed in Chat is not
+  sent yet.", and the buttons Load and Stay.
 - A ring covers the whole screen of a personal page, and a card says that one
   was missed. What shows on a personal page while the browser makes no sound
   yet?
