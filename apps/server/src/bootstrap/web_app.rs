@@ -5,17 +5,21 @@ use std::path::PathBuf;
 
 use axum::Router;
 use axum::extract::{Request, State};
-use axum::http::header::{CACHE_CONTROL, HOST, IF_MODIFIED_SINCE, IF_UNMODIFIED_SINCE};
+use axum::http::header::{
+    CACHE_CONTROL, CONTENT_TYPE, HOST, IF_MODIFIED_SINCE, IF_UNMODIFIED_SINCE,
+};
 use axum::http::uri::{Authority, PathAndQuery};
 use axum::http::{HeaderValue, Method, Uri};
 use axum::middleware::{Next, from_fn_with_state};
 use axum::response::{IntoResponse, Redirect, Response};
-use heem_protocol::session::ServerAddressKind;
+use axum::routing::get;
+use heem_protocol::session::{ServerAddressKind, WebAppVersion};
 use tower_http::services::ServeDir;
 
 use super::state::AppState;
 use crate::pairing::household_address;
 use crate::settings::SqliteSettingStore;
+use crate::update::running_version;
 
 /// The folder next to the server program that holds the installed web app build.
 pub(crate) const INSTALLED_WEB_APP_DIR_NAME: &str = "web-app";
@@ -37,6 +41,21 @@ pub(super) fn router(dir: PathBuf, state: AppState) -> Router {
     Router::new()
         .nest_service("/app", files)
         .route_layer(from_fn_with_state(state, open))
+        // After the layer, so it is answered where it was asked and never sent on.
+        .route("/app/version.json", get(version))
+}
+
+/// The version of this server, asked by a web app before it connects.
+async fn version() -> impl IntoResponse {
+    let version = WebAppVersion {
+        server_version: running_version(),
+    };
+    let headers = [
+        (CONTENT_TYPE, "application/json"),
+        (CACHE_CONTROL, "no-store"),
+    ];
+    // Writing one string field as JSON cannot fail.
+    (headers, serde_json::to_string(&version).unwrap_or_default())
 }
 
 /// Answer one request under `/app`: send it to the right address, or serve the

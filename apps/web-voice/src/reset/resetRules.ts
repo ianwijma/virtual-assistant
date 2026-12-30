@@ -1,4 +1,5 @@
 import type { ResetApi } from "@heem/app-frame/platform";
+import type { ConnectFailure } from "@heem/bridge";
 import type { OwnRemovalAnswer } from "@heem/bridge/saved-copy-worker";
 import type { BeginRefusal, ResetKind } from "@heem/screens";
 
@@ -47,7 +48,8 @@ export function createResetRules({
   // An answer stays after its connection, which home ends right behind it.
   let answer: OwnRemovalAnswer = "unanswered";
   let isSignedIn = false;
-  let isOutdated = false;
+  // Home answered, on a version that signs nobody in on this page.
+  let isOtherVersion = false;
   let isStopped = false;
   let isNoted = false;
   // Set while a reset waits for home.
@@ -92,8 +94,8 @@ export function createResetRules({
     }
     if (hasSignedIn || (waitsForHome && isSignedIn)) throw needsAdmin();
     if (answer === "confirmation_needed") throw needsAdmin();
-    if (waitsForHome && isOutdated) {
-      throw refusal("other", "Home is in reach, for a newer page.");
+    if (waitsForHome && isOtherVersion) {
+      throw refusal("other", "Home is in reach, on another version.");
     }
     const needsHome =
       kind === "sign_out" || needsAnswer || (isHousehold() && isSignedIn);
@@ -114,7 +116,7 @@ export function createResetRules({
     },
     onSignedIn() {
       isSignedIn = true;
-      isOutdated = false;
+      isOtherVersion = false;
       endWait?.(true);
     },
     /**
@@ -122,11 +124,16 @@ export function createResetRules({
      * reach, so a household browser is not reset without an admin.
      */
     onUpdateNeeded() {
-      isOutdated = true;
+      isOtherVersion = true;
     },
-    /** An attempt failed, or the connection was lost. */
-    onNoConnection() {
+    /**
+     * An attempt failed, or the connection was lost. `failure` says what kept an
+     * attempt from being made: an older home is in reach too. The last attempt
+     * that says it counts.
+     */
+    onNoConnection(failure?: ConnectFailure) {
       isSignedIn = false;
+      if (failure) isOtherVersion = failure === "older_server";
       // It holds for its connection only, and without home anyone may reset a
       // household device.
       if (answer === "confirmation_needed") answer = "unanswered";

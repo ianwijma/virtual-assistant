@@ -5,8 +5,8 @@
 use std::io::Cursor;
 use std::sync::{Arc, Mutex};
 
+use heem_core::version::Version;
 use heem_server::update::releases::archive_name;
-use heem_server::update::version::Version;
 use minisign::{KeyAlgorithm, KeyPair, sign};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;

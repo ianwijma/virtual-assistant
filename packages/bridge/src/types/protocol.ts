@@ -247,7 +247,7 @@ address: string,
  */
 server_key_fingerprint?: string, };
 
-export type ConnectFailure = "address_invalid" | "unreachable" | "not_heem" | "other_server";
+export type ConnectFailure = "address_invalid" | "unreachable" | "not_heem" | "other_server" | "older_server";
 
 export type ConnectFailed = { 
 /**

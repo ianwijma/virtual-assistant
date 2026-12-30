@@ -1,18 +1,22 @@
-//! The files of home for the saved copy, with the browser's own `fetch`. They
-//! are served at the address of the page, with the credential as bearer.
+//! What the web app's core asks home for with the browser's own `fetch`, at the
+//! address of the page: the files for the saved copy, with the credential as
+//! bearer, and the server's version.
 
 use std::time::Duration;
 
 use futures::future::{Either, select};
 use futures_timer::Delay;
+use heem_bridge::APP_VERSION;
 use heem_core::figures::port::{FetchError, FigurePackageFetch};
 use heem_core::ports::PortError;
 use heem_core::ports::storage::KeptSignIn;
+use heem_core::version::Version;
 use heem_device_copy::{
     HomeFileRoute, HomeFiles, clipboard_content_route, figure_package_route, person_photo_route,
     wallpaper_picture_route,
 };
 use heem_device_store::DeviceStore;
+use heem_protocol::session::WebAppVersion;
 use js_sys::{Reflect, Uint8Array};
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::JsFuture;
@@ -117,22 +121,54 @@ fn unavailable(error: JsValue) -> PortError {
     PortError::unavailable(format!("{error:?}"))
 }
 
-async fn fetch(
-    route: &HomeFileRoute,
-    credential: &str,
-) -> Result<Option<(String, Vec<u8>)>, PortError> {
-    let path = &route.path;
+/// Refuses a server that runs an older version than this app, which a saved
+/// page may meet after a step back: nothing may be sent to it. A server that
+/// does not say its version counts as away.
+pub async fn refuse_older_server() -> Result<(), PortError> {
     let request_end = EndedOnDrop(AbortController::new().map_err(unavailable)?);
-    let headers = Headers::new().map_err(unavailable)?;
-    headers
-        .set("authorization", &format!("Bearer {credential}"))
-        .map_err(unavailable)?;
+    let response = ask_home("/app/version.json", None, &request_end).await?;
+    let status = response.status();
+    if status != 200 {
+        return Err(PortError::unavailable(format!(
+            "the server answered {status} for its version"
+        )));
+    }
+    let answer_text = JsFuture::from(response.text().map_err(unavailable)?)
+        .await
+        .map_err(unavailable)?
+        .as_string()
+        .unwrap_or_default();
+    let server_version = serde_json::from_str::<WebAppVersion>(&answer_text)
+        .ok()
+        .and_then(|answer| Version::parse(&answer.server_version))
+        .ok_or_else(|| PortError::unavailable("the server's version cannot be read"))?;
+    if Version::parse(APP_VERSION).is_some_and(|app_version| server_version < app_version) {
+        return Err(PortError::older(format!(
+            "the server runs {server_version}, older than this app's {APP_VERSION}"
+        )));
+    }
+    Ok(())
+}
+
+/// Ask the server of this page for `path`, without cookies. The request ends
+/// with `request_end`.
+async fn ask_home(
+    path: &str,
+    credential: Option<&str>,
+    request_end: &EndedOnDrop,
+) -> Result<Response, PortError> {
     let options = RequestInit::new();
-    options.set_headers_headers(&headers);
+    if let Some(credential) = credential {
+        let headers = Headers::new().map_err(unavailable)?;
+        headers
+            .set("authorization", &format!("Bearer {credential}"))
+            .map_err(unavailable)?;
+        options.set_headers_headers(&headers);
+    }
     options.set_signal(Some(&request_end.0.signal()));
-    // The answer to a redirect has no status then, and is refused below.
+    // The answer to a redirect has no status then, and the caller refuses it.
     options.set_redirect(RequestRedirect::Manual);
-    // The saved copy is what keeps these files.
+    // Nothing is kept by the browser: the saved copy is what keeps the files.
     options.set_cache(RequestCache::NoStore);
     options.set_credentials(RequestCredentials::Omit);
     let address = format!("https://{}{path}", page_host());
@@ -141,10 +177,19 @@ async fn fetch(
     let scope: WorkerGlobalScope = js_sys::global()
         .dyn_into()
         .map_err(|_| PortError::other("the saved copy does not run in a worker"))?;
-    let response: Response = JsFuture::from(scope.fetch_with_request(&request))
+    Ok(JsFuture::from(scope.fetch_with_request(&request))
         .await
         .map_err(unavailable)?
-        .unchecked_into();
+        .unchecked_into())
+}
+
+async fn fetch(
+    route: &HomeFileRoute,
+    credential: &str,
+) -> Result<Option<(String, Vec<u8>)>, PortError> {
+    let path = &route.path;
+    let request_end = EndedOnDrop(AbortController::new().map_err(unavailable)?);
+    let response = ask_home(path, Some(credential), &request_end).await?;
     match response.status() {
         200 => {}
         404 => return Ok(None),

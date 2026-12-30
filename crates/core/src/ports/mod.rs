@@ -75,6 +75,8 @@ pub enum PortErrorKind {
     Unavailable,
     /// The other side took too long, and is no longer waited for.
     TimedOut,
+    /// The other side runs an older version than this program.
+    Older,
     /// Any other failure.
     Other,
 }
@@ -115,6 +117,11 @@ impl PortError {
     /// The other side took too long, and is no longer waited for.
     pub fn timed_out(message: impl Into<String>) -> Self {
         Self::new(PortErrorKind::TimedOut, message)
+    }
+
+    /// The other side runs an older version than this program.
+    pub fn older(message: impl Into<String>) -> Self {
+        Self::new(PortErrorKind::Older, message)
     }
 
     /// Any other failure.

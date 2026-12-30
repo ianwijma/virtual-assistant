@@ -19,6 +19,8 @@ export const test = playwrightTest.extend<{ browserType: BrowserType }>({
 /** Where the core looks for its server. While none runs there, an error that
  * names it belongs here. Each browser has its own words for it. */
 const SERVER_ADDRESS = `${PAGE_ORIGIN.replace(/^https/, "wss")}/connection`;
+/** Asked before every connection. Its error names it only as its source. */
+const VERSION_ADDRESS = `${PAGE_ORIGIN}/app/version.json`;
 
 export function profilePath(profileName = "profile") {
   return test.info().outputPath(profileName);
@@ -54,7 +56,10 @@ export async function inBrowser<T>(
     page.on("console", (message) => {
       const line = `${message.type()}: ${message.text()}`;
       consoleLines.push(line);
-      const isKnown = line.includes(SERVER_ADDRESS) || isExpected(line);
+      const isKnown =
+        line.includes(SERVER_ADDRESS) ||
+        message.location().url === VERSION_ADDRESS ||
+        isExpected(line);
       if (message.type() === "error" && !isKnown) errors.push(line);
     });
     page.on("pageerror", (error) => {

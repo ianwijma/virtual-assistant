@@ -19,7 +19,6 @@ mod service;
 pub mod signature;
 pub mod store;
 pub mod supervisor;
-pub mod version;
 
 use std::sync::Arc;
 

@@ -1749,6 +1749,31 @@ test("a household browser on an outdated page is not reset, but loaded anew", as
   }
 });
 
+test.each([
+  ["older than the page is not", "unreachable", "older_server", 0],
+  ["out of reach, after an older one, is", "older_server", "unreachable", 1],
+])(
+  "a household browser whose home is %s reset",
+  async (_, before, onPress, clearings) => {
+    vi.useFakeTimers();
+    try {
+      const { say, clearCopy } = await openPage({
+        "device_copy.identity_read": ofHousehold,
+        // What the attempt that the press makes is answered with.
+        "session.connect": ["session.connect_failed", { failure: onPress }],
+      });
+      await say("session.connect_failed", { failure: before });
+      await openHouseholdSettings();
+      await act(() => vi.advanceTimersByTimeAsync(10_000));
+      await confirm("Reset this app", "Reset");
+      await act(() => vi.advanceTimersByTimeAsync(60_000));
+      expect(clearCopy).toHaveBeenCalledTimes(clearings);
+    } finally {
+      vi.useRealTimers();
+    }
+  },
+);
+
 test("a household browser within reach of home asks for an admin first", async () => {
   const { say } = await openPage({
     "device_copy.identity_read": ofHousehold,

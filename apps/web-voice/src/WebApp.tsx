@@ -283,11 +283,11 @@ export function WebApp({
           ringing?.follow(isLeaving ? undefined : next.setUpAs);
           setView(next);
         },
-        onConnection: (isReached) => {
+        onConnection: (isReached, failure) => {
           setIsSignedIn(false);
           if (!isReached) {
             setConnection("away");
-            resetRules.onNoConnection();
+            resetRules.onNoConnection(failure);
             return;
           }
           setConnection("connected");
