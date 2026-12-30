@@ -49,13 +49,13 @@ const press = (name: string) =>
 test("on a personal page the newest ring has the whole screen, and a missed one a card", () => {
   const newest = ring("newest", { label: "Wake up", needsTouch: true });
   const { rerender } = render(show(false, newest, ring("older")));
-  expect(screen.getByRole("dialog", { name: "Wake up" })).toBeTruthy();
+  expect(screen.getByRole("dialog", { name: "Wake up 07:00" })).toBeTruthy();
   expect(screen.getByText("Touch the screen to hear it")).toBeTruthy();
   press("Snooze");
   expect(answers.snooze).toHaveBeenCalledExactlyOnceWith("newest");
 
   rerender(show(false, ring("older")));
-  expect(screen.getByRole("dialog", { name: "Alarm" })).toBeTruthy();
+  expect(screen.getByRole("dialog", { name: /^Alarm / })).toBeTruthy();
   expect(screen.queryByText("Touch the screen to hear it")).toBeNull();
   press("Stop");
   expect(answers.stop).toHaveBeenCalledExactlyOnceWith("older");

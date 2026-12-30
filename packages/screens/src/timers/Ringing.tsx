@@ -84,6 +84,7 @@ const wideButton = "h-[var(--s-16)]! rounded-lg!";
 export function RingScreen({ onStop, onSnooze, ...ring }: RingingProps) {
   const { time, needsTouch } = ring;
   const nameId = useId();
+  const timeId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => {
     const shown = dialog.current;
@@ -99,7 +100,7 @@ export function RingScreen({ onStop, onSnooze, ...ring }: RingingProps) {
       ref={dialog}
       closedby="none"
       tabIndex={-1}
-      aria-labelledby={nameId}
+      aria-labelledby={`${nameId} ${timeId}`}
       // For a browser that does not know `closedby`.
       onCancel={(event) => event.preventDefault()}
       onKeyDown={(event) => {
@@ -111,6 +112,7 @@ export function RingScreen({ onStop, onSnooze, ...ring }: RingingProps) {
     >
       <div className="flex flex-1 items-center justify-center py-10">
         <div
+          id={timeId}
           className={`flex items-center justify-center rounded-full border-[3px] border-solid border-accent font-bold tabular-nums leading-none ${ringSize} ${glow}`}
         >
           {time}

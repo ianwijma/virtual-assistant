@@ -56,7 +56,10 @@ export function TimerRings({
           ))}
         </div>
       ) : null}
-      {onScreen ? <RingScreen {...propsOf(onScreen)} /> : null}
+      {onScreen ? (
+        // Each has a screen of its own: a key held on Stop stops one, not the next.
+        <RingScreen key={onScreen.ringKey} {...propsOf(onScreen)} />
+      ) : null}
     </>
   );
 }
