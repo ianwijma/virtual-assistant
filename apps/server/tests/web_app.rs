@@ -5,7 +5,9 @@ mod common;
 
 use common::client::TestClient;
 use common::{Response, SmtpSink, https_request, start_server};
+use heem_protocol::session::WebAppVersion;
 use heem_protocol::setup::{SetupAiProvider, SetupHousehold, SetupNeeded, SetupSaved};
+use heem_server::update::running_version;
 use heem_server::{RunningServer, ServerConfig, start};
 
 const KEPT: &str = "cache-control: public, max-age=31536000, immutable";
@@ -29,6 +31,7 @@ async fn without_a_build_there_is_no_web_app() {
     let server = start_server(folder.path()).await;
     assert_eq!(get(&server, "/app", &[]).await.status, 404);
     assert_eq!(get(&server, "/app/", &[]).await.status, 404);
+    assert_eq!(get(&server, "/app/version.json", &[]).await.status, 404);
     server.shutdown().await;
 }
 
@@ -41,6 +44,8 @@ async fn the_web_app_is_served_and_then_opens_at_the_households_address() {
         ("index.html", "the page"),
         ("heem-bridge-worker.js", "the worker"),
         ("assets/main-1a2b.js", "the script"),
+        // The server's own answer wins over a file of the build.
+        ("version.json", "a file of the build"),
     ] {
         std::fs::write(build.path().join(name), text).unwrap();
     }
@@ -132,5 +137,11 @@ async fn the_web_app_is_served_and_then_opens_at_the_households_address() {
         let served = get(&server, "/app/", &[("Host", host)]).await;
         assert_eq!(served.status, 200, "{host}");
     }
+    // Answered without a sign-in, at any address: never sent on.
+    let version = get(&server, "/app/version.json", &[]).await;
+    assert_eq!(version.status, 200);
+    let answer: WebAppVersion = serde_json::from_str(&version.body).unwrap();
+    assert_eq!(answer.server_version, running_version());
+    assert!(version.headers.contains(NOT_KEPT), "{}", version.headers);
     server.shutdown().await;
 }

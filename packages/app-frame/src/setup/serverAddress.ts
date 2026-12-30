@@ -13,6 +13,7 @@ export const CONNECT_PROBLEMS: Record<ConnectFailure | "lost", string> = {
     "Nothing answers at this address. Is the server on, and is this device on the same network?",
   not_heem: "Something answers at this address, but it is not a Heem server.",
   other_server: "Another server answers at this address than the one expected.",
+  older_server: "This server is older than this app. Update the server first.",
   lost: "The connection to the server was lost. Try again.",
 };
 

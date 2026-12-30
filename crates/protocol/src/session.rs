@@ -267,6 +267,8 @@ pub enum ConnectFailure {
     NotHeem,
     /// A server answers there with another key than the expected one.
     OtherServer,
+    /// The server runs an older version than this app.
+    OlderServer,
 }
 
 /// Core to its own UI: the connection a `session.connect` asked for could not
@@ -284,6 +286,14 @@ pub struct ConnectFailed {
 
 impl Message for ConnectFailed {
     const TYPE: &'static str = "session.connect_failed";
+}
+
+/// What the server answers at `/app/version.json`, a plain request without a
+/// sign-in that the web app makes before it connects.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct WebAppVersion {
+    /// The version the server runs.
+    pub server_version: String,
 }
 
 /// Between the UI and its own core, never sent to the server: where the page

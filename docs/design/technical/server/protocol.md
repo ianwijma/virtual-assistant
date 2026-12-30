@@ -429,6 +429,9 @@ compatible, and a page or an app of another major version is asked to update.
   version change.
 - **The hello message carries the version,** so each side knows what the
   other speaks.
+- **The web app asks before it connects.** `GET /app/version.json`, without
+  a sign-in, answers `{"server_version": "…"}`. Its core asks before each
+  connection, and sends nothing to a server older than itself.
 - **On a mismatch that cannot be bridged, the older side is asked to
   update:** the app says "update this app", or "the server needs an
   update", whichever is behind.
