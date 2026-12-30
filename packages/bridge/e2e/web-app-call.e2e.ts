@@ -16,6 +16,7 @@ import {
   startTalkingHome,
   TURN_WAIT_MS,
 } from "./talking";
+import { inWebApp, openMicrophones } from "./waking";
 
 const PHONE = { width: 390, height: 844 };
 const COMPUTER = { width: 1280, height: 800 };
@@ -132,11 +133,17 @@ test("a person holds a call in the web app, also after the microphone was refuse
       browserArguments,
     );
 
-    await inBrowser(
+    // Said again and again: the model misses a question now and then, and a person
+    // says it again too. When it fails it tells what was heard (issue 1025).
+    await inWebApp(
       browserType,
-      async (context) => {
-        const page = await openWebApp(context, server.origin);
-        await setUpAsPersonal(page, server, "Phone");
+      home,
+      {
+        browserName: "refused",
+        microphoneFile: await home.questionsWithSilence("again.wav", 8),
+        prepare: (page) => setUpAsPersonal(page, server, "Phone"),
+      },
+      async (page) => {
         await page.setViewportSize(PHONE);
         await button(page, "Assistant").click();
         await refuseMicrophone(page);
@@ -164,6 +171,9 @@ test("a person holds a call in the web app, also after the microphone was refuse
           const questionsBefore = await questions.count();
           await allowMicrophone(page);
           await button(page, "Try again").click();
+          // The notice goes away before the browser is asked, and comes back when
+          // that fails. So the microphone comes first.
+          await expect.poll(() => openMicrophones(page)).toContain(true);
           await expect(notice).toBeHidden();
           await expect
             .poll(() => questions.count(), { timeout: TURN_WAIT_MS })
@@ -171,9 +181,6 @@ test("a person holds a call in the web app, also after the microphone was refuse
           await button(page, "End").click();
         });
       },
-      "refused",
-      undefined,
-      browserArguments,
     );
   } finally {
     await home.stop();
