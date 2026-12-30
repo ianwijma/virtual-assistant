@@ -35,7 +35,8 @@ export const referenceConversation: Step[] = [
           "always_on": false,
           "idle_screen": false,
           "admin_panel": false,
-          "web_app": false
+          "web_app": false,
+          "can_ring_now": false
         }
       }
     }
@@ -112,7 +113,8 @@ export const referenceConversation: Step[] = [
           "always_on": false,
           "idle_screen": false,
           "admin_panel": false,
-          "web_app": false
+          "web_app": false,
+          "can_ring_now": false
         }
       }
     }
@@ -220,7 +222,8 @@ export const referenceConversation: Step[] = [
           "always_on": false,
           "idle_screen": false,
           "admin_panel": false,
-          "web_app": false
+          "web_app": false,
+          "can_ring_now": false
         }
       }
     }

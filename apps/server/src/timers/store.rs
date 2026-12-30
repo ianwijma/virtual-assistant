@@ -185,17 +185,9 @@ impl SqliteTimerStore {
                     },
                 )?
                 .collect::<rusqlite::Result<Vec<_>>>()?;
-            // The occurrences the device told of itself: that it rang or snoozed them.
             let rang: Vec<Option<i64>> = since
                 .iter()
-                .filter(|(kind, _, ring_device, ..)| {
-                    matches!(
-                        kind.as_str(),
-                        "timer.rang_on_device"
-                            | "timer.snoozed_on_device"
-                            | "timer.rang_after_snooze"
-                    ) && ring_device.as_deref() == Some(&device.0)
-                })
+                .filter(|(kind, ..)| kind == "timer.rang_on_device")
                 .map(|(_, due_at, ..)| *due_at)
                 .collect();
             let own = |pushed_by: &Option<String>| pushed_by.as_deref() == Some(&device.0);
@@ -310,24 +302,37 @@ impl SqliteTimerStore {
     }
 
     /// Whether the record has a change after `based_on` other than its own
-    /// `timer.set` and the rings and snoozes of the occurrence due at `due_at`.
+    /// `timer.set`, the rings of the occurrence due at `due_at`, and the snoozes
+    /// of it that were made by `stopped_at`: those the stop ends. A later snooze
+    /// is a change that the person who stopped it did not know of.
     pub fn changed_beyond_rings(
         &self,
         log: &LogId,
         record_key: &str,
         based_on: Version,
         due_at: Timestamp,
+        stopped_at: Timestamp,
     ) -> Result<bool, PortError> {
         self.db.with(|connection| {
             let found: Option<i64> = connection
                 .query_row(
                     "SELECT seq FROM events WHERE log = ?1 AND record_key = ?2 AND seq > ?3 \
                      AND kind <> 'timer.set' \
-                     AND NOT (kind IN ('timer.rang', 'timer.rang_on_device', \
-                                       'timer.snoozed_on_device', 'timer.rang_after_snooze') \
-                              AND json_extract(event_json, '$.due_at') = ?4) \
+                     AND NOT (json_extract(event_json, '$.due_at') = ?4 \
+                              AND (kind IN ('timer.rang', 'timer.rang_on_device', \
+                                            'timer.rang_after_snooze') \
+                                   OR (kind = 'timer.snoozed_on_device' \
+                                       AND json_extract(event_json, '$.snoozed_until') - ?5 \
+                                           <= ?6))) \
                      LIMIT 1",
-                    params![log_key(log), record_key, based_on.0 as i64, due_at.0],
+                    params![
+                        log_key(log),
+                        record_key,
+                        based_on.0 as i64,
+                        due_at.0,
+                        SNOOZE_MS,
+                        stopped_at.0
+                    ],
                     |row| row.get(0),
                 )
                 .optional()?;
@@ -482,12 +487,14 @@ impl SqliteTimerStore {
             for snooze in &records.device_snoozes {
                 transaction.execute(
                     "INSERT INTO timer_device_snoozes \
-                     (timer_id, due_at, device_id, snoozed_until) VALUES (?1, ?2, ?3, ?4)",
+                     (timer_id, due_at, device_id, snoozed_until, heard_at) \
+                     VALUES (?1, ?2, ?3, ?4, ?5)",
                     params![
                         snooze.timer_id.0,
                         snooze.due_at.0,
                         snooze.device.0,
-                        snooze.snoozed_until.0
+                        snooze.snoozed_until.0,
+                        snooze.heard_at.0
                     ],
                 )?;
             }
@@ -585,7 +592,7 @@ fn load_rings(connection: &Connection) -> rusqlite::Result<Vec<RingRecord>> {
 
 fn load_device_snoozes(connection: &Connection) -> rusqlite::Result<Vec<DeviceSnoozeRecord>> {
     let mut statement = connection.prepare(
-        "SELECT timer_id, due_at, device_id, snoozed_until FROM timer_device_snoozes \
+        "SELECT timer_id, due_at, device_id, snoozed_until, heard_at FROM timer_device_snoozes \
          ORDER BY snoozed_until, timer_id, device_id",
     )?;
     statement
@@ -595,6 +602,7 @@ fn load_device_snoozes(connection: &Connection) -> rusqlite::Result<Vec<DeviceSn
                 due_at: Timestamp(row.get(1)?),
                 device: DeviceId(row.get(2)?),
                 snoozed_until: Timestamp(row.get(3)?),
+                heard_at: Timestamp(row.get(4)?),
             })
         })?
         .collect()

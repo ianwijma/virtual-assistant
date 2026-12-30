@@ -155,9 +155,10 @@ pub struct TimerRang {
     #[ts(optional)]
     pub next_due_at: Option<Timestamp>,
     /// The web app that should have rung it from its own copy, but was not
-    /// connected or stayed silent. A snooze it keeps of this occurrence, which
-    /// has ended by `rang_at`, does not ring there any more. Absent for a ring
-    /// that ends no snooze.
+    /// connected or stayed silent, at the first ring or after a snooze. A snooze
+    /// it keeps of this occurrence, which has ended by `rang_at`, does not ring
+    /// there any more. Absent when the timer does not ring on a web app that
+    /// holds its own copy.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub in_place_of: Option<DeviceId>,

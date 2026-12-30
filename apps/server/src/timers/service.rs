@@ -105,14 +105,12 @@ struct DueRing {
     due_at: Timestamp,
     /// When the snooze ended. None for a first ring.
     snoozed_until: Option<Timestamp>,
+    /// The moment from which its device has time to report that it rings: when it
+    /// had to ring, or when the server heard of a snooze that was over by then.
+    reports_from: Timestamp,
 }
 
 impl DueRing {
-    /// The moment it has to ring at.
-    fn ring_at(&self) -> Timestamp {
-        self.snoozed_until.unwrap_or(self.due_at)
-    }
-
     /// The timer, while it still waits for this ring.
     fn waiting_timer<'a>(&self, book: &'a TimerBook) -> Option<&'a Timer> {
         book.get(&self.timer_id)
@@ -132,7 +130,8 @@ impl DueRing {
 enum Claim {
     /// Nothing now: it is over, or the device rings it and reports it.
     Leave,
-    /// These notifications of the occurrence are open on other devices already.
+    /// These notifications of the occurrence are open already, on other devices
+    /// that can ring them.
     RingsElsewhere(Vec<NotificationId>),
     /// Send it. The occurrence is in `in_flight` until its rings are recorded.
     Send(Box<Timer>, RingPlan),
@@ -749,9 +748,10 @@ impl TimerService {
                     return Ok(Appended::Duplicate(seq));
                 }
                 // The stop must be based on the version the device held. Newer
-                // events are fine when they are only the timer's own set and
-                // rings of this occurrence: the server rang first, or the
-                // device's report landed first. Any other newer change refuses it.
+                // events are fine when they are only the timer's own set, and
+                // rings of this occurrence and snoozes that the stop ends: the
+                // server rang first, or the device's report landed first. Any
+                // other newer change refuses it.
                 // A version beyond the timer's own is stale: a guess ahead of
                 // the history cannot be checked against it.
                 // The device's own earlier changes (its set, edits and snoozes) are
@@ -764,6 +764,7 @@ impl TimerService {
                             &record_key,
                             based_on,
                             pushed.due_at,
+                            pushed.stopped_at.unwrap_or(now),
                         )?
                         && self
                             .store
@@ -936,6 +937,7 @@ impl TimerService {
                         due_at: snoozed.due_at,
                         device: snoozed.device,
                         snoozed_until: snoozed.snoozed_until,
+                        heard_at: now,
                     });
                 }
                 events.push((log.clone(), event));
@@ -1114,7 +1116,7 @@ impl TimerService {
         };
         // After a snooze the same rule holds, counted from the end of the snooze.
         let rings_at = Timer {
-            next_due_at: Some(due.ring_at()),
+            next_due_at: Some(due.reports_from),
             ..timer.clone()
         };
         let plan = plan_ring(
@@ -1130,7 +1132,12 @@ impl TimerService {
             return Claim::Leave;
         }
         if due.snoozed_until.is_some() {
-            let open = book.open_occurrence_rings(&due.timer_id, due.due_at);
+            // One on a device that is away or silent is heard by nobody, unless it
+            // is where the ring would go anyway.
+            let open = book.open_occurrence_rings_on(&due.timer_id, due.due_at, |device| {
+                matches!(&plan, RingPlan::Devices(devices) if devices.contains(device))
+                    || (book.connected().contains(device) && !cannot_ring.contains(device))
+            });
             if !open.is_empty() {
                 return Claim::RingsElsewhere(open);
             }
@@ -1244,10 +1251,12 @@ impl TimerService {
                     || book.device_snoozed_until(id, *due).is_some()
             });
             let first_rings = book.due(now).into_iter().filter_map(|timer| {
+                let due_at = timer.next_due_at?;
                 Some(DueRing {
-                    due_at: timer.next_due_at?,
+                    due_at,
                     timer_id: timer.id,
                     snoozed_until: None,
+                    reports_from: due_at,
                 })
             });
             let after_snoozes = book
@@ -1257,10 +1266,11 @@ impl TimerService {
                     timer_id: snooze.timer_id,
                     due_at: snooze.due_at,
                     snoozed_until: Some(snooze.snoozed_until),
+                    reports_from: snooze.snoozed_until.max(snooze.heard_at),
                 });
             first_rings
                 .chain(after_snoozes)
-                .filter(|due| !(waiting && due.ring_at() < self.started_at))
+                .filter(|due| !(waiting && due.reports_from < self.started_at))
                 .collect()
         };
         for due in due_rings {

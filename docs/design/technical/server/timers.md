@@ -318,10 +318,12 @@ Status: draft. Only the outline is decided.
   that moment that it rings again, or is not connected then, the ring goes to
   the other devices, as at the first ring.
 - **The table `timer_device_snoozes`** holds each snooze that a web app
-  keeps (`timer_id`, `due_at`, `device_id`, `snoozed_until`), so a restart
-  does not lose it. A row goes when the page says that it rings again
-  (`timer.rang_after_snooze`), when a person stops the ring or changes when
-  it rings, when a later occurrence rings, or when the other devices ring.
+  keeps (`timer_id`, `due_at`, `device_id`, `snoozed_until`, `heard_at`), so
+  a restart does not lose it. When the server hears of a snooze after its
+  end, the 10 seconds count from `heard_at`. A row goes when the page says
+  that it rings again (`timer.rang_after_snooze`), when a person stops the
+  ring or changes when it rings, when a later occurrence rings, or when the
+  other devices ring.
 - **A ring falls back only to a web app that can make a sound now.** A page
   tells the server whether it can. Another household web app that cannot is
   passed over, so that the ring does not end on a second silent page.

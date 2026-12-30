@@ -493,6 +493,28 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_device_can_ring_when_its_newest_live_connection_says_so() {
+        let registry = Registry::new();
+        let device = DeviceId("browser".into());
+        let connect = |can_ring_now| {
+            let connection = registry.register(unbounded_channel().0);
+            registry.set_device(connection, device.clone());
+            registry.set_can_ring_now(connection, can_ring_now);
+            connection
+        };
+        assert!(!registry.can_ring_now(&device));
+        let older = connect(true);
+        assert!(registry.can_ring_now(&device));
+        let newer = connect(false);
+        assert!(!registry.can_ring_now(&device));
+        registry.set_can_ring_now(newer, true);
+        assert!(registry.can_ring_now(&device));
+        registry.remove(newer, |_| {});
+        registry.remove(older, |_| {});
+        assert!(!registry.can_ring_now(&device));
+    }
+
+    #[test]
     fn a_connection_is_found_until_it_has_ended_not_only_while_it_is_routed_to() {
         let registry = Registry::new();
         let device = DeviceId("browser".into());

@@ -208,6 +208,19 @@ impl TimerBook {
             .collect()
     }
 
+    /// Those of them that rang on a device that `counts`.
+    pub fn open_occurrence_rings_on(
+        &self,
+        id: &TimerId,
+        due_at: Timestamp,
+        counts: impl Fn(&DeviceId) -> bool,
+    ) -> Vec<NotificationId> {
+        self.rings_of(id, due_at)
+            .filter(|ring| ring.settled_at.is_none() && ring.device.as_ref().is_some_and(&counts))
+            .map(|ring| ring.notification_id.clone())
+            .collect()
+    }
+
     /// The ring records of one occurrence, settled or not.
     fn rings_of<'a>(
         &'a self,

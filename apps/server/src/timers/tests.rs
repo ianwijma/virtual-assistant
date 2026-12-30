@@ -162,6 +162,8 @@ fn directory() -> MemoryDirectory {
         .add_device(device("ann-phone"), "Ann's phone", Some(ann()), true)
         .add_device(device("kitchen"), "Kitchen", None, false)
         .add_device(device("hall"), "Hall", None, false)
+        // Connected only in the tests that say so.
+        .add_device(device("porch"), "Porch", None, false)
 }
 
 /// Both services, with every device connected.
@@ -1180,6 +1182,78 @@ fn a_late_report_after_a_snooze_settles_the_phones_ring() {
 }
 
 #[test]
+fn a_snooze_heard_of_after_its_end_gives_the_web_app_ten_seconds_to_ring() {
+    let (s, _) = setup_with_a_snoozed_web_app();
+    // Snoozed once more, and the page slept through the end of that.
+    let until = SNOOZED_DUE + 1_200_000;
+    let heard = until + 60_000;
+    let rang_at = json!({ "rang_at": SNOOZED_DUE + 600_000 });
+    web_app_says(&s, ID1, SNOOZED_DUE, "timer.rang_after_snooze", rang_at);
+    s.clock.set(Timestamp(heard));
+    let snoozed = json!({ "snoozed_until": until });
+    web_app_says(&s, ID1, SNOOZED_DUE, "timer.snoozed_on_device", snoozed);
+    assert!(rings_at(&s, &s.timers, heard + 9_999, "ann-phone").is_empty());
+    let waited = heard + 10_000;
+    assert_eq!(rings_at(&s, &s.timers, waited, "ann-phone").len(), 1);
+}
+
+#[test]
+fn a_ring_open_on_a_device_that_is_away_does_not_count_as_rung_after_a_snooze() {
+    let s = setup_with_a_web_app();
+    block_on(event_log(&s).append(&LogId::Household, pushed_set(ID1))).unwrap();
+    // The page is away: the hall rings, and is snoozed.
+    s.timers.device_disconnected(&device("kitchen"));
+    let rang = rings_at(&s, &s.timers, SNOOZED_DUE, "hall");
+    let until = Some(Timestamp(SNOOZED_DUE + 600_000));
+    let snooze = NotificationActed {
+        notification_id: rang[0].clone(),
+        action: NotificationAction::Snooze { until },
+        acted_at: None,
+    };
+    let snooze = Envelope::new(MessageId(1), &snooze).unwrap();
+    assert!(s.notifications.handle(&actor("hall", false), &snooze));
+    // The page is back, and was snoozed too. Then the hall goes away.
+    s.timers.device_connected(&device("kitchen"));
+    let until = ring_and_snooze_on_the_web_app(&s, ID1, SNOOZED_DUE);
+    s.disconnect("hall");
+    s.timers.device_connected(&device("porch"));
+    s.notifications.device_connected(&device("porch"));
+    s.clock.set(Timestamp(until));
+    s.notifications.tick();
+    assert_eq!(rings_at(&s, &s.timers, until + 10_000, "porch").len(), 1);
+}
+
+#[test]
+fn a_stop_from_before_a_tablets_snooze_is_refused_and_a_later_one_is_taken() {
+    let s = setup_with_a_tablet();
+    let log = event_log(&s);
+    block_on(log.append(&LogId::Household, pushed_set(ID1))).unwrap();
+    s.clock.set(Timestamp(SNOOZED_DUE));
+    block_on(log.append(&LogId::Household, pushed_rang(ID1, SNOOZED_DUE))).unwrap();
+    // The hall saw the ring (version 3), not the snooze that came at 10 seconds.
+    let until = json!({ "snoozed_until": SNOOZED_DUE + 10_000 + 600_000 });
+    s.clock.advance(30_000);
+    web_app_says(&s, ID1, SNOOZED_DUE, "timer.snoozed_on_device", until);
+    let stop = |after: i64| {
+        let event = NewEvent {
+            change: Some(ChangeId(format!("stop-{after}"))),
+            kind: "timer.stopped".to_owned(),
+            record_key: Some(format!("timer:{ID1}")),
+            based_on: Some(Version(3)),
+            creates_record: false,
+            by: None,
+            data: json!({
+                "timer_id": ID1, "due_at": SNOOZED_DUE, "stopped_by_person": true,
+                "stopped_at": SNOOZED_DUE + after,
+            }),
+        };
+        block_on(log.append_as("hall", &LogId::Household, event)).unwrap()
+    };
+    assert!(is_refused(&stop(5_000)));
+    assert!(matches!(stop(20_000), Appended::Stored(_)));
+}
+
+#[test]
 fn a_late_report_of_a_tablet_keeps_the_snooze_made_on_a_phone() {
     let s = setup_with_a_tablet();
     let log = event_log(&s);
@@ -1477,7 +1551,7 @@ fn gated_with(calendar: FixedOffsetCalendar) -> Gated {
     let timers = TimerService::new(
         db.clone(),
         clock.clone(),
-        Arc::new(directory().add_device(device("porch"), "Porch", None, false)),
+        Arc::new(directory()),
         Arc::new(calendar),
         sender.clone(),
     )

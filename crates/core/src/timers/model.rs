@@ -217,4 +217,6 @@ pub struct DeviceSnoozeRecord {
     pub device: DeviceId,
     /// When it rings again.
     pub snoozed_until: Timestamp,
+    /// When the server heard of the snooze, which may be after its end.
+    pub heard_at: Timestamp,
 }
