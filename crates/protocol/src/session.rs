@@ -100,6 +100,10 @@ pub struct Capabilities {
     /// until the first set-up of the server is finished it is only told that.
     #[ts(as = "Option<bool>", optional)]
     pub web_app: bool,
+    /// Its page can sound a ring at this moment: the browser has neither paused it
+    /// nor blocked its sound. Only a web app says it.
+    #[ts(as = "Option<bool>", optional)]
+    pub can_ring_now: bool,
 }
 
 /// Device to server: the first message on every connection.

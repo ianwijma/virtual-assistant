@@ -144,7 +144,12 @@ admin_panel?: boolean,
  * It is the web app in a browser. It works on one connection at a time, and
  * until the first set-up of the server is finished it is only told that.
  */
-web_app?: boolean, };
+web_app?: boolean, 
+/**
+ * Its page can sound a ring at this moment: the browser has neither paused it
+ * nor blocked its sound. Only a web app says it.
+ */
+can_ring_now?: boolean, };
 
 export type Hello = { 
 /**

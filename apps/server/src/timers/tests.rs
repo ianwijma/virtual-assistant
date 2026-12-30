@@ -12,7 +12,7 @@ use heem_core::ports::PortError;
 use heem_core::ports::event_log::{Appended, EventLog, NewEvent};
 use heem_core::ports::permission::{Actor, Role};
 use heem_core::ports::tool::ToolContext;
-use heem_core::timers::{TimerCopyHolders, TimerState, Timers};
+use heem_core::timers::{OnSilence, TimerCopyHolders, TimerState, Timers};
 use heem_protocol::ids::{
     AssistantId, ChangeId, DeviceId, LogId, PersonId, TimerId, Timestamp, Version,
 };
@@ -83,17 +83,28 @@ fn actor(device_name: &str, recognised: bool) -> Actor {
 }
 
 /// The devices that hold their own copy, set by the test.
-/// The second set are the phones and tablets among them, which must report.
+/// The second set are the phones and tablets among them, which are sent a late
+/// ring, the third the web apps, which count as off when they stay silent.
 #[derive(Default)]
-struct OwnCopies(Mutex<HashSet<DeviceId>>, Mutex<HashSet<DeviceId>>);
+struct OwnCopies(
+    Mutex<HashSet<DeviceId>>,
+    Mutex<HashSet<DeviceId>>,
+    Mutex<HashSet<DeviceId>>,
+);
 
 impl TimerCopyHolders for OwnCopies {
     fn holds_own_copy(&self, device: &DeviceId) -> bool {
         self.0.lock().unwrap().contains(device)
     }
 
-    fn must_report(&self, device: &DeviceId) -> bool {
-        self.1.lock().unwrap().contains(device)
+    fn on_silence(&self, device: &DeviceId) -> OnSilence {
+        if self.1.lock().unwrap().contains(device) {
+            OnSilence::DeliverToIt
+        } else if self.2.lock().unwrap().contains(device) {
+            OnSilence::TreatAsOff
+        } else {
+            OnSilence::Nothing
+        }
     }
 }
 
@@ -925,6 +936,96 @@ fn a_connected_tablet_that_does_not_report_its_ring_is_sent_it() {
         s.notifications.notification(id).unwrap().section,
         Section::Settled
     );
+}
+
+/// The kitchen is a web app with its own copy.
+fn setup_with_a_web_app() -> Setup {
+    let s = setup();
+    s.copies.0.lock().unwrap().insert(device("kitchen"));
+    s.copies.2.lock().unwrap().insert(device("kitchen"));
+    s
+}
+
+/// An alarm at 08:00 every day, set on the kitchen. Returns when it is first due.
+fn push_daily_alarm(s: &Setup) -> Timestamp {
+    let mut alarm = pushed_set(ID2);
+    let mut set: TimerSet = serde_json::from_value(alarm.data.clone()).unwrap();
+    set.kind = TimerKind::Alarm;
+    set.duration_ms = None;
+    set.started_at = None;
+    set.minute_of_day = Some(8 * 60);
+    set.repeat_days = vec![
+        Weekday::Monday,
+        Weekday::Tuesday,
+        Weekday::Wednesday,
+        Weekday::Thursday,
+        Weekday::Friday,
+        Weekday::Saturday,
+        Weekday::Sunday,
+    ];
+    alarm.data = serde_json::to_value(set).unwrap();
+    let stored = block_on(event_log(s).append(&LogId::Household, alarm)).unwrap();
+    assert!(matches!(stored, Appended::Stored(_)));
+    s.timers.household_timers()[0].next_due_at.unwrap()
+}
+
+#[test]
+fn a_silent_web_app_has_the_phone_rung_after_ten_seconds() {
+    let s = setup_with_a_web_app();
+    set_timer(&s.timers, actor("kitchen", true));
+    s.clock.advance(60_000 + 9_999);
+    block_on(s.timers.tick());
+    assert!(
+        s.inboxes
+            .take_of::<NotificationDelivered>("ann-phone")
+            .is_empty()
+    );
+    s.clock.advance(1);
+    block_on(s.timers.tick());
+    block_on(s.timers.tick());
+    assert_eq!(
+        s.inboxes
+            .take_of::<NotificationDelivered>("ann-phone")
+            .len(),
+        1
+    );
+    assert!(
+        s.inboxes
+            .take_of::<NotificationDelivered>("kitchen")
+            .is_empty()
+    );
+}
+
+#[test]
+fn a_daily_alarm_that_fell_back_is_due_again_the_next_day() {
+    let s = setup_with_a_web_app();
+    let first = push_daily_alarm(&s);
+    s.clock.set(Timestamp(first.0 + 10_000));
+    block_on(s.timers.tick());
+    assert_eq!(s.inboxes.take_of::<NotificationDelivered>("hall").len(), 1);
+    let next = s.timers.household_timers()[0].next_due_at.unwrap();
+    assert_eq!(next.0, first.0 + 86_400_000);
+}
+
+#[test]
+fn a_silent_web_app_with_nobody_to_fall_back_to_may_report_late() {
+    let s = setup_with_a_web_app();
+    s.disconnect("hall");
+    let first = push_daily_alarm(&s);
+    s.clock.set(Timestamp(first.0 + 600_000));
+    block_on(s.timers.tick());
+    for name in DEVICES {
+        assert!(
+            s.inboxes.take_of::<NotificationDelivered>(name).is_empty(),
+            "{name} was sent a ring"
+        );
+    }
+    assert_eq!(s.timers.household_timers()[0].next_due_at, Some(first));
+    let report =
+        block_on(event_log(&s).append(&LogId::Household, pushed_rang(ID2, first.0))).unwrap();
+    assert!(matches!(report, Appended::Stored(_)));
+    let next = s.timers.household_timers()[0].next_due_at.unwrap();
+    assert_eq!(next.0, first.0 + 86_400_000);
 }
 
 #[test]

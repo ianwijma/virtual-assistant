@@ -344,6 +344,29 @@ in every browser that can (decision 2630).
 - **What went to the phone while the page was closed is in the list when it
   opens,** marked new and without an alert (decision 2710).
 
+## A ringing alarm or timer
+
+An open page rings from its own copy, with or without home. The rules are in
+[timers](../server/timers.md).
+
+- **On a personal page it covers the whole screen** (decision 2766), as over
+  the lock screen of a phone: the time in a ring, the name below it, and
+  Snooze and Stop at the bottom.
+- **On a household page it is a card at the top** with Snooze and Stop, over
+  every screen, next to the bar with Stop on the idle screen (decision 2767).
+- **While the browser makes no sound it says "Touch the screen to hear it"**
+  (decision 2768). Any touch but one on Stop or Snooze lets it ring.
+- **When no other device could ring either, a card says "Missed at 07:00"**
+  with Stop (decision 2768). It stays until somebody stops it, or until the
+  page can make a sound: then it rings once.
+- **A bar tells beforehand that a touch is needed** (decision 2769): "Heem can
+  ring here after one touch.", with the button "Turn on sound". It shows only
+  while an alarm or a timer is set to ring on this page. Any touch on the page
+  takes it away.
+- **A page that is open but not in view shows the browser's own notification
+  too** (decision 2771), on a personal page where notifications are on.
+- **Only the tab that has the web app rings.**
+
 ## iPhone and iPad
 
 The web app is what an iPhone and an iPad use, from iOS 26 (decisions 2629
@@ -410,6 +433,11 @@ Assumed, needing a build to confirm:
 
 ## Open questions
 
+- A ring covers the whole screen of a personal page, and a card says that one
+  was missed. What shows on a personal page while the browser makes no sound
+  yet?
+  Reading: the whole screen, with "Touch the screen to hear it". Once it is
+  missed the card takes its place, so the page can be used again.
 - A person set up the web app at the household's address and at the Tailscale
   address on one phone. Which one notifies?
   Reading: each one where it was switched on. The page advises to switch it

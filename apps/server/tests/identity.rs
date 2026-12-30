@@ -1041,8 +1041,14 @@ async fn a_web_app_that_signs_in_again_ends_its_older_connection() {
     let waiting: WaitingForApproval = first.ask(&register(None)).await;
     let mut second = TestClient::connect(&server).await;
     web_app_hello(&mut second, None).await;
+    // It says another form now. The one it asked with holds, or the server would rely on
+    // timers that a desktop app keeps.
     let _: WaitingForApproval = second
-        .ask(&register(Some(waiting.waiting_token.clone())))
+        .ask(&Register {
+            form: DeviceForm::Desktop,
+            capabilities: Capabilities::default(),
+            ..register(Some(waiting.waiting_token.clone()))
+        })
         .await;
     first.expect_closed().await;
 
@@ -1054,6 +1060,10 @@ async fn a_web_app_that_signs_in_again_ends_its_older_connection() {
         })
         .await;
     let (granted, _) = second.expect::<Granted>().await;
+    assert_eq!(
+        server.state.identity.device_form(&device).unwrap(),
+        Some(DeviceForm::WebApp)
+    );
 
     // So does the signed-in device, which stays connected. What is stored says that it
     // is a web app, not the hello.

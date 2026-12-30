@@ -313,6 +313,16 @@ Status: draft. Only the outline is decided.
   that person has no phone or was not recognised. Without any of these it
   shows on the page as missed, and rings there once as soon as the page can
   make a sound again.
+- **A snooze on a web app falls back too** (decision 2770). The server keeps
+  until when it was snoozed. When the page does not say within 10 seconds of
+  that moment that it rings again, or is not connected then, the ring goes to
+  the other devices, as at the first ring.
+- **A ring falls back only to a web app that can make a sound now.** A page
+  tells the server whether it can. Another household web app that cannot is
+  passed over, so that the ring does not end on a second silent page.
+- **A web app keeps the form it asked to join with** (decision 2772). When it
+  comes back while it waits for an admin and says another form, the first one
+  holds, so the server never relies on a timer copy that is not there.
 - **A closed web app gets one notification** when a timer or an alarm that
   was set for a personal web app is due and that web app is closed (decision
   2631). It goes to every closed personal web app of that person where

@@ -1905,6 +1905,27 @@ Done when: A browser in a room works like the household tablet, and both measure
 
 Design: [web app](design/technical/clients/web-voice.md), [its look](design/visual/voice-page.md), [household tablet](design/technical/clients/household-tablet.md), [its look](design/visual/tablet.md), [the web app on iPhone and iPad](web-app-iphone-plan.md).
 
+### Web app 12: timers that ring
+
+A building thread. Slice 12 of [the web app plan](https://artifact.wijma.cloud/page/uqvy0o27), which keeps the state of these slices in place of the Heem Build Plan.
+
+- An open page of either form rings from its saved copy, also when it lost home.
+- It tells the server that it rang only once the sound plays.
+- When the server hears nothing within 10 seconds, the setter's phone rings. The other household devices ring when the setter has no phone or was not recognised.
+- When no device can ring, the page shows it as missed, and rings once when it can make a sound again.
+- A web app that comes back as another form does not count as holding its own timers ([issue 950](https://github.com/ianwijma/virtual-assistant/issues/950)).
+- The installed apps ring as before.
+- Several pull requests: the server's rule, the core, then the page.
+- Not in it: ringing on a closed page, its notification (decision 2631, in [the iPhone plan](web-app-iphone-plan.md)), and opening without home (slice 13).
+
+Owns: `apps/server/src/timers`, `crates/core/src/timers` and the ringing in `apps/web-voice`. It also changes `crates/device-copy`, `crates/bridge-wasm` and `packages/app-frame`.
+
+Needs: Web app 11.
+
+Done when: With sound blocked on an open page, another device rings after 10 seconds. With no other device, the page shows it as missed. A daily alarm still rings the next day.
+
+Design: [timers](design/technical/server/timers.md), [web app](design/technical/clients/web-voice.md).
+
 ### Clipboard
 
 A building thread.
