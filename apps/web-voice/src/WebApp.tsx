@@ -16,6 +16,7 @@ import {
   platformOfFrame,
 } from "./browserPlatform";
 import { capabilities } from "./browserPlatform/capabilities";
+import { pendingOff } from "./browserPlatform/webAppListening";
 import { FirstScreen } from "./FirstScreen";
 import {
   CouldNotStart,
@@ -192,6 +193,8 @@ export function WebApp({
         // Another person took over this browser.
         onStartAgain: () => {
           if (!end()) return;
+          // The copy is cleared, with the choice that this one goes before.
+          pendingOff.keep(undefined);
           void forgetPerson().then(loadAnew);
         },
         onStartAgainFailed: () => {

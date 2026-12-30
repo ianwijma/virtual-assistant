@@ -14,7 +14,9 @@ export const SLOW_SAVE_MS = 500;
 
 /**
  * Somebody switched it off, and the saved copy does not have that yet. Written in
- * the touch itself, so that a page or a tab that begins meanwhile knows it too.
+ * the touch itself, so that a page or a tab that begins meanwhile knows it too. It
+ * goes only with the copy, not when home removed the browser: the same person may
+ * come back to that copy.
  */
 export const pendingOff = keptChoice<"off">("heem.web-app.listening", ["off"]);
 
