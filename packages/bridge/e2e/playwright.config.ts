@@ -6,7 +6,8 @@ import { PAGE_ORIGIN } from "./page-address";
 export default defineConfig({
   testMatch: "*.e2e.ts",
   outputDir: "../../../target/e2e-saved-copy",
-  reporter: "list",
+  // With the time of each step: one browser may be much slower than the other.
+  reporter: [["list", { printSteps: true }]],
   // One page address leads to one server: a test that wants none would meet the
   // one of another test.
   workers: 1,
