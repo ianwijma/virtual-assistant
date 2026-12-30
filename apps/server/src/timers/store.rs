@@ -187,7 +187,12 @@ impl SqliteTimerStore {
                 .collect::<rusqlite::Result<Vec<_>>>()?;
             let rang: Vec<Option<i64>> = since
                 .iter()
-                .filter(|(kind, ..)| kind == "timer.rang_on_device")
+                // Only a web app says that it rang after a snooze.
+                .filter(|(kind, _, ring_device, ..)| {
+                    kind == "timer.rang_on_device"
+                        || (kind == "timer.rang_after_snooze"
+                            && ring_device.as_deref() == Some(&device.0))
+                })
                 .map(|(_, due_at, ..)| *due_at)
                 .collect();
             let own = |pushed_by: &Option<String>| pushed_by.as_deref() == Some(&device.0);
@@ -303,8 +308,9 @@ impl SqliteTimerStore {
 
     /// Whether the record has a change after `based_on` other than its own
     /// `timer.set`, the rings of the occurrence due at `due_at`, and the snoozes
-    /// of it that were made by `stopped_at`: those the stop ends. A later snooze
-    /// is a change that the person who stopped it did not know of.
+    /// of it on a web app (`is_web_app`) that were made by `stopped_at`: those the
+    /// stop ends. A later snooze is a change that the person who stopped it did
+    /// not know of.
     pub fn changed_beyond_rings(
         &self,
         log: &LogId,
@@ -312,32 +318,35 @@ impl SqliteTimerStore {
         based_on: Version,
         due_at: Timestamp,
         stopped_at: Timestamp,
+        is_web_app: impl Fn(&DeviceId) -> bool,
     ) -> Result<bool, PortError> {
-        self.db.with(|connection| {
-            let found: Option<i64> = connection
-                .query_row(
-                    "SELECT seq FROM events WHERE log = ?1 AND record_key = ?2 AND seq > ?3 \
-                     AND kind <> 'timer.set' \
-                     AND NOT (json_extract(event_json, '$.due_at') = ?4 \
-                              AND (kind IN ('timer.rang', 'timer.rang_on_device', \
-                                            'timer.rang_after_snooze') \
-                                   OR (kind = 'timer.snoozed_on_device' \
-                                       AND json_extract(event_json, '$.snoozed_until') - ?5 \
-                                           <= ?6))) \
-                     LIMIT 1",
-                    params![
-                        log_key(log),
-                        record_key,
-                        based_on.0 as i64,
-                        due_at.0,
-                        SNOOZE_MS,
-                        stopped_at.0
-                    ],
-                    |row| row.get(0),
-                )
-                .optional()?;
-            Ok(found.is_some())
-        })
+        // The device and the end of each snooze. Of any other change, neither.
+        let changes: Vec<(Option<String>, Option<i64>)> = self.db.with(|connection| {
+            let mut statement = connection.prepare(
+                "SELECT CASE WHEN is_snooze THEN json_extract(event_json, '$.device') END, \
+                        CASE WHEN is_snooze THEN json_extract(event_json, '$.snoozed_until') END \
+                 FROM (SELECT event_json, kind = 'timer.snoozed_on_device' \
+                              AND json_extract(event_json, '$.due_at') = ?4 AS is_snooze \
+                       FROM events WHERE log = ?1 AND record_key = ?2 AND seq > ?3 \
+                       AND kind <> 'timer.set' \
+                       AND NOT (kind IN ('timer.rang', 'timer.rang_on_device', \
+                                         'timer.rang_after_snooze') \
+                                AND json_extract(event_json, '$.due_at') = ?4))",
+            )?;
+            statement
+                .query_map(
+                    params![log_key(log), record_key, based_on.0 as i64, due_at.0],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )?
+                .collect()
+        })?;
+        // Outside the database's lock: `is_web_app` may ask the database too.
+        Ok(changes.into_iter().any(|change| match change {
+            (Some(device), Some(until)) => {
+                until - SNOOZE_MS > stopped_at.0 || !is_web_app(&DeviceId(device))
+            }
+            _ => true,
+        }))
     }
 
     /// Replace what is saved with `records`, and add `events` to their logs, in
