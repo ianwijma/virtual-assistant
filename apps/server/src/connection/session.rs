@@ -629,6 +629,26 @@ impl Session {
         Ok(self.state.identity.device_form(device)? == Some(DeviceForm::WebApp))
     }
 
+    /// Store what this device can do, as it said on this connection. A household web
+    /// app is on the wall, and its page does not know that when it says so: what
+    /// follows from that is added here, from what is stored of the device.
+    fn keep_capabilities(&mut self, device: &DeviceId) -> Result<(), PortError> {
+        let household = self
+            .state
+            .identity
+            .device_by_id(device)?
+            .is_some_and(|device| device.kind == DeviceKind::Household);
+        if household && self.is_web_app(device)? {
+            self.capabilities.always_on = true;
+            self.capabilities.idle_screen = true;
+            self.capabilities.window_control = false;
+            self.capabilities.open_settings = false;
+        }
+        self.state
+            .identity
+            .set_capabilities(device, &self.capabilities)
+    }
+
     /// The stored request that an announcement takes over with its waiting token.
     fn resumed_request(&self, register: &Register) -> Result<Option<WaitingRequest>, PortError> {
         match (register.kind, &register.waiting_token) {
@@ -933,11 +953,12 @@ impl Session {
             CapabilitiesChanged::TYPE => {
                 if let Some(Ok(changed)) = envelope.decode::<CapabilitiesChanged>() {
                     self.capabilities = changed.capabilities;
+                    let device = self.principal.as_ref().map(|p| p.device.clone());
+                    let kept = device.map_or(Ok(()), |device| self.keep_capabilities(&device));
+                    // Also when they could not be stored: they hold on this connection.
                     self.announce_capabilities();
+                    kept?;
                     if let Some(principal) = &self.principal {
-                        self.state
-                            .identity
-                            .set_capabilities(&principal.device, &self.capabilities)?;
                         self.state.voice.set_capabilities(
                             &principal.device,
                             self.connection,
@@ -2110,9 +2131,6 @@ impl Session {
             None => self.capabilities.web_app,
         };
         if let Some(device) = &device {
-            self.state
-                .identity
-                .set_capabilities(&device.id, &self.capabilities)?;
             // Registered in the registry first, then checked again: a revoke in
             // between is caught here or closes the connection.
             self.become_device(device.id.clone(), device.person.clone());
@@ -2314,6 +2332,10 @@ impl Session {
             SyncSession::new(log, positions, device.clone(), person.clone())
                 .with_shared_history(self.state.shared_history.clone()),
         );
+        // Every way to become a device comes here. A failure does not stop the sign-in.
+        if let Err(error) = self.keep_capabilities(&device) {
+            tracing::warn!("a device's capabilities could not be kept: {error}");
+        }
         // Before the device is known by its connection: from then on others send to it.
         self.announce_capabilities();
         self.state

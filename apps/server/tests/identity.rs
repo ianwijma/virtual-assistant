@@ -2,9 +2,12 @@
 
 mod common;
 
+use std::time::Duration;
+
 use common::client::{TestClient, code_sent_to};
 use common::{SmtpSink, start_server};
 use heem_core::settings::{INTERFACE_LANGUAGE, SettingOwner};
+use heem_core::timers::{NewTimer, TimerKind, Timers};
 use heem_protocol::admin::{DeviceInvitesListed, DevicesListed, ListDeviceInvites, ListDevices};
 use heem_protocol::assistants::AssistantsAssigned;
 use heem_protocol::devices::{
@@ -13,12 +16,13 @@ use heem_protocol::devices::{
 };
 use heem_protocol::enrolment::EnrolmentState;
 use heem_protocol::figure_files::AssistantFigures;
+use heem_protocol::glance::GlanceBarsChanged;
 use heem_protocol::health::{Ping, Pong};
 use heem_protocol::ids::{ChangeId, Credential, LogId, Seq, Version};
 use heem_protocol::models::{ModelsList, ModelsStates};
 use heem_protocol::people::{ListPeople, PeopleListed, Role};
 use heem_protocol::permission::PermissionDenied;
-use heem_protocol::session::{Capabilities, Hello, PROTOCOL_VERSION, Welcome};
+use heem_protocol::session::{Capabilities, CapabilitiesChanged, Hello, PROTOCOL_VERSION, Welcome};
 use heem_protocol::setup::{SetupAiProvider, SetupHousehold, SetupNeeded, SetupSaved};
 use heem_protocol::signin::{
     CodeSent, DeviceForm, DeviceKind, Granted, Refused, RefusedReason, Register, SignInAccepted,
@@ -795,6 +799,11 @@ async fn an_approved_web_app_is_listed_as_one_also_while_it_is_away() {
         .await;
     let back: DevicesListed = admin.ask(&ListDevices {}).await;
     assert_eq!(form_in(back), Some(DeviceForm::WebApp));
+    // It gets the glance bars on this connection, not only after a reload.
+    let stored = server.state.identity.device_record(&device);
+    assert!(stored.unwrap().unwrap().capabilities.idle_screen);
+    let (_, bars_go_to) = server.state.connections.idle_screen_connections().remove(0);
+    assert_eq!(bars_go_to, device);
 
     server.shutdown().await;
 }
@@ -836,6 +845,106 @@ async fn finish_set_up(admin: &mut TestClient) {
             household_address: "casa.invalid".to_string(),
         })
         .await;
+}
+
+#[tokio::test]
+async fn only_a_household_web_app_is_given_an_idle_screen_it_did_not_state() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let (mut admin, first) = first_admin(&server, &sink).await;
+    finish_set_up(&mut admin).await;
+    let actor = server
+        .state
+        .identity
+        .actor(&first.device, first.person.as_ref())
+        .unwrap();
+    let set_alarm = async |minute_of_day| {
+        let alarm = NewTimer {
+            kind: TimerKind::Alarm,
+            label: format!("wake {minute_of_day}"),
+            duration_ms: None,
+            minute_of_day: Some(minute_of_day),
+            due_date: None,
+            repeat_days: Vec::new(),
+            ring_on: None,
+        };
+        server.state.timers.set(&actor, alarm).await.unwrap();
+    };
+    set_alarm(420).await;
+    // What a browser page says: nothing about being on the wall.
+    let page = CapabilitiesChanged {
+        capabilities: Capabilities {
+            screen: true,
+            web_app: true,
+            ..Capabilities::default()
+        },
+    };
+
+    let mut screen = TestClient::connect(&server).await;
+    web_app_hello(&mut screen, None).await;
+    let _: WaitingForApproval = screen
+        .ask(&Register {
+            kind: DeviceKind::Household,
+            form: DeviceForm::WebApp,
+            name: "Hall screen".to_string(),
+            room: None,
+            capabilities: page.capabilities.clone(),
+            waiting_token: None,
+        })
+        .await;
+    screen.send(&page).await;
+    settle(&mut screen).await;
+    let waiting: WaitingDevices = admin.ask(&ListWaitingDevices {}).await;
+    let _: DeviceDone = admin
+        .ask(&ApproveDevice {
+            device: waiting.devices[0].device.clone(),
+        })
+        .await;
+    let (granted, _) = screen.expect::<Granted>().await;
+    let stored = server.state.identity.device_record(&granted.device);
+    assert!(stored.unwrap().unwrap().capabilities.idle_screen);
+    screen.expect::<GlanceBarsChanged>().await;
+    drop(screen);
+
+    // After a reload, and after the page says its capabilities again.
+    let mut screen = TestClient::connect(&server).await;
+    web_app_hello(&mut screen, Some(&granted.credential)).await;
+    screen.expect::<GlanceBarsChanged>().await;
+    screen.send(&page).await;
+    settle(&mut screen).await;
+    set_alarm(430).await;
+    screen.expect::<GlanceBarsChanged>().await;
+    let stored = server.state.identity.device_record(&granted.device);
+    let stored = stored.unwrap().unwrap().capabilities;
+    assert!(stored.always_on && stored.idle_screen);
+
+    // A personal web app is taken at its word.
+    let mut personal = TestClient::connect(&server).await;
+    web_app_hello(&mut personal, None).await;
+    let own = personal
+        .sign_in_personal_as(
+            &sink,
+            "admin@example.org",
+            DeviceForm::WebApp,
+            page.capabilities.clone(),
+        )
+        .await;
+    drop(personal);
+    let mut personal = TestClient::connect(&server).await;
+    let welcome = web_app_hello(&mut personal, Some(&own.credential)).await;
+    assert_eq!(welcome.device.as_ref(), Some(&own.device));
+    let stored = server.state.identity.device_record(&own.device);
+    assert!(!stored.unwrap().unwrap().capabilities.idle_screen);
+    personal.send(&page).await;
+    let _ = tokio::time::timeout(Duration::from_millis(1500), personal.next_envelope()).await;
+    settle(&mut personal).await;
+    assert!(!personal.has_seen::<GlanceBarsChanged>());
+    let stored = server.state.identity.device_record(&own.device);
+    let stored = stored.unwrap().unwrap().capabilities;
+    assert!(!stored.always_on && !stored.idle_screen);
+
+    server.shutdown().await;
 }
 
 #[tokio::test]

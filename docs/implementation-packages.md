@@ -1874,7 +1874,7 @@ A building thread. Slice 10 of [the web app plan](https://artifact.wijma.cloud/p
 - Recording a voice, in the set-up and in the settings.
 - A personal page hears the wake word while it is visible, when the person switched that on. Listening on after an answer is off at first.
 - Several pull requests: the call, the figure, recording a voice, then the wake word.
-- Not in it: the household screen, and the speed on an old tablet (slice 11). Nothing of this was tried on an iPhone yet.
+- Not in it: the household screen (slice 11), and the speed on an old tablet (slice 14). Nothing of this was tried on an iPhone yet.
 
 Owns: `apps/web-voice`, without its notifications and service worker (slice 8), and `packages/figure-view`. It also changes `packages/app-frame`, `packages/screens`, `packages/bridge`, `crates/bridge-wasm`, `crates/bridge`, `crates/device-store` and `figures`.
 
@@ -1883,6 +1883,27 @@ Needs: Web app 7, Web app 9.
 Done when: A person holds a call in the browser, as on the phone.
 
 Design: [web app](design/technical/clients/web-voice.md#voice-and-chat), [its look](design/visual/voice-page.md), [talking screens](design/visual/talking-screens.md), [rendering](design/technical/figure/rendering.md), [voice enrolment screens](design/visual/voice-enrolment.md), [wake word](design/technical/voice/wake-word.md).
+
+### Web app 11: the household screen
+
+A building thread. Slice 11 of [the web app plan](https://artifact.wijma.cloud/page/uqvy0o27), which keeps the state of these slices in place of the Heem Build Plan.
+
+- The idle screen of the household tablet in a browser: clock, wallpaper, glance bars and figure.
+- Talking, the household's lists and timers, and shared notifications. They say no more than on the household tablet.
+- It hears the wake word while the page is visible, and checks who speaks.
+- It asks the browser to keep the screen on.
+- Its settings are reached as on the household tablet. What a browser cannot do, such as brightness, is left out.
+- Two measurements, written down: several listening pages on a small server, and the figure. The figure on a real tablet of about four years old is measured in slice 14 (decision 2750), so here it is a rough number from a slowed-down browser.
+- Several pull requests: the server part, the screen, listening and the screen that stays on, then the measurements.
+- Not in it: ringing (slice 12), opening without home (slice 13), and kiosk mode, since a browser cannot lock itself. It is also to be tried on an iPad, on the Home Screen, which waits for the part "Heem on the Home Screen".
+
+Owns: the household page in `apps/web-voice`. It also changes `packages/app-frame`, `packages/screens`, `packages/bridge` and `apps/server/src/connection`.
+
+Needs: Web app 8, Web app 10.
+
+Done when: A browser in a room works like the household tablet, and both measurements are written down.
+
+Design: [web app](design/technical/clients/web-voice.md), [its look](design/visual/voice-page.md), [household tablet](design/technical/clients/household-tablet.md), [its look](design/visual/tablet.md), [the web app on iPhone and iPad](web-app-iphone-plan.md).
 
 ### Clipboard
 
