@@ -1,7 +1,12 @@
 // What a browser offers the shared screens. What it lacks is left out, and the
 // screens leave out what needs it.
 import type { AppPlatform, ResetApi } from "@heem/app-frame/platform";
+import type { Bridge } from "@heem/bridge";
+import { createBrowserRecorder } from "../sound/browserRecorder";
+import type { BrowserSound } from "../sound/browserSound";
+import { browserSoundDevices } from "../sound/soundDevices";
 import { capabilities } from "./capabilities";
+import { createClosedCards } from "./closedCards";
 import { openPage } from "./openPage";
 import { createPageAddresses, forgetAddress } from "./pageAddresses";
 import { createSystemNotifications } from "./systemNotifications";
@@ -59,6 +64,9 @@ export const browserPlatform: BrowserPlatform = {
   watchTappedNotification: tapped.watch,
   openPage,
   openCardPage: openPage,
+  // Home serves it without a certificate, on the plain address.
+  openCertificatePage: () =>
+    void openPage(`http://${window.location.hostname}/`),
   // Only the frame resets, and that has the one of its core.
   reset: {
     begin: async () => {
@@ -69,11 +77,20 @@ export const browserPlatform: BrowserPlatform = {
 };
 
 /**
- * The platform of the frame on one core. A reset depends on what home answered
- * there. It cannot load the page anew: `followSignIn` does that, once the browser
- * has stored that home removed it.
+ * The platform of the frame and the set-up on one core. A reset depends on what
+ * home answered there, and the voice is recorded through its sound. It cannot
+ * load the page anew: `followSignIn` does that, once the browser has stored that
+ * home removed it.
  */
 export const platformOfFrame = (
   { loadAnew: _, forgetPerson: __, ...platform }: BrowserPlatform,
-  reset: ResetApi,
-): AppPlatform => ({ ...platform, reset });
+  core: { reset: ResetApi; bridge: Bridge; sound: BrowserSound },
+): AppPlatform => ({
+  ...platform,
+  reset: core.reset,
+  enrolment: {
+    recorder: createBrowserRecorder(core.sound),
+    closedCards: createClosedCards(core.bridge),
+    needsCertificate: () => !browserSoundDevices.mayOpenMicrophone(),
+  },
+});

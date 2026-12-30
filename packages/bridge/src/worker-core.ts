@@ -1,4 +1,5 @@
 // What the workers share: they load the core as WebAssembly and pass text through.
+import type { Recorded } from "./core-sound";
 
 /** What a worker posts to its page: a message of the core, or a notice of its own. */
 export type WorkerPost =
@@ -21,7 +22,8 @@ export interface WorkerFailure {
 export type CoreNotice =
   | { startAgain: true }
   | { startAgainFailed: { reason: string } }
-  | { ownRemoval: string };
+  | { ownRemoval: string }
+  | { recorded: Recorded };
 
 /** The core, as far as a worker uses it. */
 interface RunningCore {

@@ -6,8 +6,14 @@ import type { RecordedTake } from "./plan";
 
 export type { RecordedTake } from "./plan";
 
-/** Why the microphone could not record. */
-export type RecorderFailure = "microphone_not_allowed" | "microphone_not_found";
+/** Why the microphone could not record. The last two only in a browser. */
+export type RecorderFailure =
+  | "microphone_not_allowed"
+  | "microphone_not_found"
+  /** Another app has it, or the browser cannot open it now. */
+  | "microphone_in_use"
+  /** The browser does not trust the certificate of home. */
+  | "no_certificate";
 
 /** Records one take at a time, on the desktop and the phone alike. */
 export interface EnrolmentRecorder {
@@ -23,6 +29,8 @@ export interface EnrolmentRecorder {
   onLevel(listener: (levelDbfs: number) => void): () => void;
   onTake(listener: (take: RecordedTake) => void): () => void;
   onFailed(listener: (reason: RecorderFailure) => void): () => void;
+  /** The device itself dropped the running take, such as a page out of view. */
+  onPaused?(listener: () => void): () => void;
 }
 
 /** The cards a person put away on this device. */

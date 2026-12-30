@@ -5,6 +5,7 @@ import {
   type EnrolmentRecorder,
   type EnrolmentScreen,
   enrolmentSentence,
+  useDrawnAsPhone,
 } from "@heem/screens";
 import { PageHead } from "@heem/ui";
 import type { ReactNode } from "react";
@@ -19,6 +20,8 @@ export type YourVoiceSetup = {
   connected?: boolean;
   /** Opens the phone's app settings, for "Open settings". */
   onOpenSystemSettings?: () => void;
+  /** Opens the page that explains the certificate, for "Show how" in a browser. */
+  onShowCertificate?: () => void;
 };
 
 type ScreenKind = EnrolmentScreen["kind"];
@@ -74,7 +77,7 @@ export function YourVoicePage({
   onScreenKind: (kind: ScreenKind | undefined) => void;
   microphonePicker?: ReactNode;
 }) {
-  const phone = setup.app === "phone";
+  const phone = useDrawnAsPhone(setup.app);
   return (
     <div className="flex min-h-[0] min-w-[0] flex-1 flex-col gap-4 overflow-y-auto p-4">
       {/* The phone's top bar holds the title, and its view holds the sentence. */}
@@ -93,6 +96,7 @@ export function YourVoicePage({
         connected={setup.connected}
         microphonePicker={phone ? undefined : microphonePicker}
         onOpenSystemSettings={setup.onOpenSystemSettings}
+        onShowCertificate={setup.onShowCertificate}
         onScreenKind={onScreenKind}
         active={active}
         leaveRequest={leaveRequest}

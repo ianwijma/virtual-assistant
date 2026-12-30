@@ -15,6 +15,8 @@ export type EnrolmentAreaProps = {
   microphonePicker?: ReactNode;
   /** Opens the phone's app settings, for "Open settings". */
   onOpenSystemSettings?: () => void;
+  /** Opens the page that explains the certificate, for "Show how" in a browser. */
+  onShowCertificate?: () => void;
   /** The assistant's whole figure at a size; without it the placeholder stands in. */
   figure?: EnrolmentViewProps["figure"];
   /** The first set-up: record as soon as the state has arrived. */
@@ -23,6 +25,8 @@ export type EnrolmentAreaProps = {
   onDone?: () => void;
   /** The run was stopped or left: nothing is kept. */
   onStopped?: () => void;
+  /** The set-up in a browser: "Not now" on the pages without a microphone. */
+  onNotNow?: () => void;
   /** Told which screen shows, for the settings list's value. Undefined until the first state. */
   onScreenKind?: (kind: EnrolmentScreen["kind"] | undefined) => void;
   /** False while the page is hidden: a running recording is stopped then. */
@@ -51,10 +55,12 @@ export function EnrolmentArea({
   connected,
   microphonePicker,
   onOpenSystemSettings,
+  onShowCertificate,
   figure,
   startAtOnce,
   onDone,
   onStopped,
+  onNotNow,
   onScreenKind,
   active,
   leaveRequest = 0,
@@ -66,6 +72,7 @@ export function EnrolmentArea({
     recorder,
     connected,
     onOpenSystemSettings,
+    onShowCertificate,
     startAtOnce,
     onDone,
     onStopped,
@@ -122,6 +129,7 @@ export function EnrolmentArea({
       level={levelDbfs}
       microphonePicker={microphonePicker}
       figure={figure}
+      onNotNow={onNotNow}
     />
   );
 }

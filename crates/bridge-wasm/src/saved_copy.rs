@@ -3,6 +3,7 @@
 
 use std::sync::Arc;
 
+use heem_bridge::enrolment_take::TakeKind;
 use heem_bridge::relay::{ConnectCheck, GrantGate, OwnRemoval, RelayCore};
 use heem_core::sync::SyncClient;
 use heem_device_copy::{DeviceCopy, tell_page_of_changes};
@@ -31,10 +32,10 @@ fn failed(StoreError { reason, message }: StoreError) -> JsValue {
 /// The way to the page for what is no message of the bridge: the page hears it
 /// also once the bridge hands over nothing more.
 #[derive(Clone)]
-struct Notices(js_sys::Function);
+pub(crate) struct Notices(js_sys::Function);
 
 impl Notices {
-    fn tell(&self, notice: serde_json::Value) {
+    pub(crate) fn tell(&self, notice: serde_json::Value) {
         if let Ok(notice) = js_sys::JSON::parse(&notice.to_string()) {
             // A listener that throws must not break the core.
             let _ = self.0.call1(&JsValue::NULL, &notice);
@@ -158,6 +159,8 @@ impl WasmBridge {
     /// - `ownRemoval`: what the server answered to this device's own
     ///   `devices.revoke`: `unanswered`, `removed`, `refused` or
     ///   `confirmation_needed`.
+    /// - `recorded`: the sound level of the recording that is on, or a take of
+    ///   it that ended, with its `recordingNumber`. See `startTake`.
     ///
     /// When the database cannot be opened it rejects with an `Error` that has
     /// the field `reason`, a `DeviceCopySaveFailure`.
@@ -182,9 +185,10 @@ impl WasmBridge {
         // The browser has no threads, so `Send` and `Sync` do not matter.
         #[allow(clippy::arc_with_non_send_sync)]
         let store = Arc::new(store);
+        let notices = Notices(on_notice);
         #[allow(clippy::arc_with_non_send_sync)]
-        let voice = Arc::new(BrowserVoice::new());
-        let (relay, copy) = relay_with_copy(&store, capabilities, Notices(on_notice), &voice);
+        let voice = Arc::new(BrowserVoice::new(notices.clone()));
+        let (relay, copy) = relay_with_copy(&store, capabilities, notices, &voice);
         let mut bridge = WasmBridge::with_core(relay.clone(), on_message);
         let ui = bridge.ui();
         voice.connect(&relay, ui.clone());
@@ -235,7 +239,31 @@ impl WasmBridge {
         }
     }
 
-    /// 20 ms of the microphone, for the server.
+    /// Record one take of the person's voice: a sentence, or a wake word. From
+    /// now until `endRecording` each frame of the microphone goes to the
+    /// recording and none to the server. `on_notice` hears `recorded`, with
+    /// this `recording_number`.
+    #[wasm_bindgen(js_name = startTake)]
+    pub fn start_take(&self, recording_number: u32, is_wake_word: bool) {
+        if let Some(voice) = &self.voice {
+            let kind = if is_wake_word {
+                TakeKind::WakeWord
+            } else {
+                TakeKind::Sentence
+            };
+            voice.start_take(recording_number, kind);
+        }
+    }
+
+    /// The recording is over. A take that runs is dropped.
+    #[wasm_bindgen(js_name = endRecording)]
+    pub fn end_recording(&self) {
+        if let Some(voice) = &self.voice {
+            voice.end_recording();
+        }
+    }
+
+    /// 20 ms of the microphone, for the server or for the recording.
     #[wasm_bindgen(js_name = microphoneFrame)]
     pub fn microphone_frame(&self, bytes: Vec<u8>) {
         if let Some(voice) = &self.voice {

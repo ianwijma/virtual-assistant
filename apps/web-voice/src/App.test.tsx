@@ -7,6 +7,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { App } from "./App";
@@ -18,11 +19,15 @@ import { createTabPlace } from "./tabPlace";
 import { START_WAIT_MS } from "./WebApp";
 
 /** The microphone and speaker of the browser, which jsdom has none of. */
-const devices = vi.hoisted(() => ({ openMicrophones: 0, isRefused: false }));
+const devices = vi.hoisted(() => ({
+  openMicrophones: 0,
+  isRefused: false,
+  hasCertificate: true,
+}));
 vi.mock("./sound/soundDevices", async (original) => {
   const real = await original<typeof import("./sound/soundDevices")>();
   const browserSoundDevices: typeof real.browserSoundDevices = {
-    mayOpenMicrophone: () => true,
+    mayOpenMicrophone: () => devices.hasCertificate,
     async openMicrophone() {
       if (devices.isRefused) throw new real.MicrophoneError("refused");
       devices.openMicrophones++;
@@ -45,9 +50,11 @@ vi.mock("./sound/soundDevices", async (original) => {
 });
 
 afterEach(() => {
+  // First: it closes a microphone that a test left open.
+  cleanup();
   devices.openMicrophones = 0;
   devices.isRefused = false;
-  cleanup();
+  devices.hasCertificate = true;
   localStorage.clear();
   sessionStorage.clear();
   history.replaceState(null, "", "/app/");
@@ -79,6 +86,34 @@ const registration = {
 const ofAda = { device_id: "d1", person_id: "ada" };
 const signedInAs: Message = ["device_copy.identity", ofAda];
 const waits: Message = ["device_copy.waiting_registration", { registration }];
+
+/** What home knows of Ada's voice, with one sentence and one wake word. */
+const voice = (recorded_since?: number): Message => {
+  const kept = { recordings_kept: 0, to_record: true };
+  const wakeWord = {
+    kind: "wake_word",
+    phrase: "Hey Juno",
+    assistant: "juno",
+    assistant_name: "Juno",
+  };
+  const parts = [
+    {
+      part: { kind: "sentence", index: 1, text: "Glue the sheet." },
+      recordings_needed: 1,
+      ...kept,
+    },
+    { part: wakeWord, recordings_needed: 5, ...kept },
+  ];
+  return ["device_copy.enrolment", { state: { recorded_since, parts } }];
+};
+const granted: Message = [
+  "signin.granted",
+  { credential: "c", device: "d1", person: "ada" },
+];
+const noCards: Message = [
+  "device_copy.closed_cards",
+  { card_names: [], wake_word_phrases: [] },
+];
 
 /** What the core answers in a browser that is not set up. */
 const notSetUp: Record<string, Message> = {
@@ -138,6 +173,9 @@ async function openPage(
       leave() {},
       listen() {},
       microphoneQuiet() {},
+      startTake() {},
+      endRecording() {},
+      onRecorded: () => () => {},
     };
     return { ...bridge, sound };
   });
@@ -178,6 +216,13 @@ const welcome = (device?: string, person?: string): Message => [
   },
 ];
 const title = () => screen.queryByRole("heading")?.textContent;
+/** The step for the voice, whose title is no heading. */
+const isAtVoiceStep = () =>
+  screen.queryByText("Teach Juno your voice") !== null;
+const skipVoiceStep = () =>
+  act(async () => {
+    fireEvent.click(screen.getByText("Not now"));
+  });
 const button = (name: string | RegExp) =>
   screen.queryByRole("button", { name });
 /** The frame of the app shows, with its areas. */
@@ -254,10 +299,7 @@ test("a browser that is set up opens without home, until home removed it", async
     "device_copy.identity_read": signedInAs,
   });
   expect(isInApp()).toBe(true);
-  expect(bodiesOf("session.page_location")).toEqual([
-    { location: "setup_voice_done" },
-    { location: "main" },
-  ]);
+  expect(bodiesOf("session.page_location")).toEqual([{ location: "main" }]);
   await say("session.connect_failed", {});
   await press("Try again");
   expect(bodiesOf("session.retry")).toHaveLength(1);
@@ -319,6 +361,7 @@ test("a personal browser is the app, with calls and without what it cannot do", 
   expect(names.filter(Boolean)).toEqual([
     "Back",
     "Look",
+    "Voice",
     "About you",
     "Feedback",
     "About",
@@ -331,6 +374,131 @@ test("a personal browser is the app, with calls and without what it cannot do", 
     fireEvent.click(screen.getByRole("button", { name: /^Accent/ }));
   });
   expect(screen.getByText("This web app")).toBeTruthy();
+});
+
+test("the card in the assistant's area opens the page Your voice, and stays closed", async () => {
+  const page = await openPage({
+    "device_copy.identity_read": signedInAs,
+    "device_copy.enrolment_read": voice(),
+    "device_copy.closed_cards_read": noCards,
+    "device_copy.card_close": noCards,
+  });
+  await page.say(...welcome("d1", "ada"));
+  await press("Assistant");
+  await press("Record");
+  expect(window.location.pathname).toBe("/app/settings/voice");
+  expect(button("Start")).toBeTruthy();
+  // Nothing else of the group: a page Listening comes later.
+  expect(screen.queryByText("Listening")).toBeNull();
+  await press("Start");
+  expect(screen.getByText("Glue the sheet.")).toBeTruthy();
+  expect(devices.openMicrophones).toBe(1);
+
+  await press("Put away");
+  expect(page.bodiesOf("device_copy.card_close")).toEqual([
+    { card_name: "voice_enrolment" },
+  ]);
+});
+
+test("the set-up of a person ends with their voice, and then the app opens", async () => {
+  const { say, bodiesOf } = await openPage({
+    "signin.methods_read": ["signin.methods", { has_google: false }],
+    "device_copy.enrolment_read": voice(),
+  });
+  await say(...welcome());
+  expect(title()).toBe("Hello");
+  await say(...granted);
+  expect(isAtVoiceStep()).toBe(true);
+  // A new page comes back to it until it is over.
+  const locations = () => bodiesOf("session.page_location");
+  expect(locations()).toEqual([{ location: "setup_voice" }]);
+
+  await press("Start");
+  // It first reads what there is to record.
+  expect(await screen.findByText("Glue the sheet.")).toBeTruthy();
+  await waitFor(() => expect(devices.openMicrophones).toBe(1));
+  const see = (state: DocumentVisibilityState) =>
+    act(async () => {
+      vi.spyOn(document, "visibilityState", "get").mockReturnValue(state);
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+  try {
+    await see("hidden");
+    await see("visible");
+  } finally {
+    vi.restoreAllMocks();
+  }
+  expect(screen.getByText("Paused")).toBeTruthy();
+  expect(devices.openMicrophones).toBe(0);
+  await press("Continue");
+  expect(devices.openMicrophones).toBe(1);
+
+  await press("Pause");
+  await press("Stop");
+  // The one on the sheet, which is over the other.
+  const stops = screen.getAllByRole("button", { name: "Stop" });
+  await act(async () => {
+    fireEvent.click(stops[stops.length - 1]);
+  });
+  expect(isAtVoiceStep()).toBe(true);
+  expect(devices.openMicrophones).toBe(0);
+  await skipVoiceStep();
+  expect(isInApp()).toBe(true);
+  expect(locations()).toEqual([
+    { location: "setup_voice" },
+    { location: "setup_voice_done" },
+    { location: "main" },
+  ]);
+});
+
+test("a refused microphone does not hold the set-up up", async () => {
+  devices.isRefused = true;
+  const { say, bodiesOf } = await openPage({
+    "signin.methods_read": ["signin.methods", { has_google: false }],
+    "device_copy.enrolment_read": voice(),
+  });
+  await say(...welcome());
+  await say(...granted);
+  await press("Start");
+  expect(await screen.findByText("Allow the microphone")).toBeTruthy();
+  expect(button("Try again")).toBeTruthy();
+  await skipVoiceStep();
+  expect(isInApp()).toBe(true);
+  expect(bodiesOf("session.page_location")).toContainEqual({
+    location: "setup_voice_done",
+  });
+});
+
+test("the set-up has no step for a voice that home has already", async () => {
+  const { say } = await openPage({
+    "signin.methods_read": ["signin.methods", { has_google: false }],
+    "device_copy.enrolment_read": voice(1),
+  });
+  await say(...welcome());
+  await say(...granted);
+  expect(isInApp()).toBe(true);
+});
+
+test("a new page comes back to the step, which says that the certificate is missing", async () => {
+  devices.hasCertificate = false;
+  const { say, bodiesOf, loadAnew } = await openPage(
+    {
+      "device_copy.identity_read": signedInAs,
+      "device_copy.enrolment_read": voice(),
+    },
+    undefined,
+    ["session.page_location", { location: "setup_voice" }],
+  );
+  expect(isInApp()).toBe(false);
+  await say(...welcome("d1", "ada"));
+  expect(screen.getByText("This device needs a certificate")).toBeTruthy();
+  expect(screen.getByText("Not now")).toBeTruthy();
+  expect(button("Show how")).toBeTruthy();
+  expect(button("Start")).toBeNull();
+  // Home removed the device meanwhile: that goes before the step.
+  await say(...welcome());
+  expect(bodiesOf("device_copy.waiting_registration_forget")).toHaveLength(1);
+  expect(loadAnew).toHaveBeenCalledOnce();
 });
 
 /** A personal browser with its assistant, a call to it started by a touch. */
@@ -655,8 +823,10 @@ test("a household device joins without email, and waits once that is stored", as
   ]);
 });
 
-test("a sign-in that is not stored is stored again, and then the set-up is over", async () => {
-  const { say, answers, bodiesOf } = await openPage();
+test("a sign-in that is not stored is stored again, and then the set-up goes on", async () => {
+  const { say, answers, bodiesOf } = await openPage({
+    "device_copy.enrolment_read": voice(),
+  });
   await say(...welcome());
   await say("signin.not_saved", {});
   expect(title()).toBe("Heem could not save this");
@@ -665,12 +835,11 @@ test("a sign-in that is not stored is stored again, and then the set-up is over"
   expect(title()).toBe("Heem could not save this");
   expect(bodiesOf("session.page_location")).toEqual([]);
 
-  answers["session.keep_sign_in_again"] = [
-    "signin.granted",
-    { credential: "c", device: "d1", person: "ada" },
-  ];
+  answers["session.keep_sign_in_again"] = granted;
   answers["device_copy.identity_read"] = signedInAs;
   await press("Try again");
+  expect(isAtVoiceStep()).toBe(true);
+  await skipVoiceStep();
   expect(isInApp()).toBe(true);
 });
 

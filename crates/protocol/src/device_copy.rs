@@ -836,6 +836,53 @@ impl Message for DeviceEnrolmentChanged {
     const TYPE: &'static str = "device_copy.enrolment_changed";
 }
 
+/// Page to core: read the cards about the voice that the person closed on this
+/// device. Answered with [`DeviceClosedCards`], or with `device_copy.read_failed`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct DeviceClosedCardsRead {}
+
+impl Message for DeviceClosedCardsRead {
+    const TYPE: &'static str = "device_copy.closed_cards_read";
+}
+
+/// Page to core: the person closed a card for good. Answered as
+/// [`DeviceClosedCardsRead`] is, once it is really stored.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct DeviceCardClose {
+    /// The name of the card, such as `voice_enrolment`.
+    pub card_name: String,
+}
+
+impl Message for DeviceCardClose {
+    const TYPE: &'static str = "device_copy.card_close";
+}
+
+/// Page to core: the person closed the card that offers a new wake word.
+/// Answered as [`DeviceCardClose`] is.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct DeviceWakeWordCardClose {
+    /// The wake word as spoken, such as `Okay Juno`.
+    pub wake_word_phrase: String,
+}
+
+impl Message for DeviceWakeWordCardClose {
+    const TYPE: &'static str = "device_copy.wake_word_card_close";
+}
+
+/// Core to page: the cards that are closed on this device now.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct DeviceClosedCards {
+    /// The cards that are closed for good.
+    pub card_names: Vec<String>,
+    /// The wake words whose "new wake word" card is closed.
+    pub wake_word_phrases: Vec<String>,
+}
+
+impl Message for DeviceClosedCards {
+    const TYPE: &'static str = "device_copy.closed_cards";
+}
+
 /// Page to core: make a list in the device's copy. The core saves it to the outbox.
 /// Answered by `device_copy.list_saved`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]

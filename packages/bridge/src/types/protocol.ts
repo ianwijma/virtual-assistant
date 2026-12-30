@@ -5885,6 +5885,30 @@ state?: EnrolmentState, };
 
 export type DeviceEnrolmentChanged = Record<string, never>;
 
+export type DeviceClosedCardsRead = Record<string, never>;
+
+export type DeviceCardClose = { 
+/**
+ * The name of the card, such as `voice_enrolment`.
+ */
+card_name: string, };
+
+export type DeviceWakeWordCardClose = { 
+/**
+ * The wake word as spoken, such as `Okay Juno`.
+ */
+wake_word_phrase: string, };
+
+export type DeviceClosedCards = { 
+/**
+ * The cards that are closed for good.
+ */
+card_names: Array<string>, 
+/**
+ * The wake words whose "new wake word" card is closed.
+ */
+wake_word_phrases: Array<string>, };
+
 export type DeviceListCreate = { 
 /**
  * The name of the new list.
@@ -7629,6 +7653,10 @@ export type Messages = {
   "device_copy.enrolment_read": DeviceEnrolmentRead,
   "device_copy.enrolment": DeviceEnrolment,
   "device_copy.enrolment_changed": DeviceEnrolmentChanged,
+  "device_copy.closed_cards_read": DeviceClosedCardsRead,
+  "device_copy.card_close": DeviceCardClose,
+  "device_copy.wake_word_card_close": DeviceWakeWordCardClose,
+  "device_copy.closed_cards": DeviceClosedCards,
   "device_copy.list_create": DeviceListCreate,
   "device_copy.list_rename": DeviceListRename,
   "device_copy.list_kind_change": DeviceListKindChange,

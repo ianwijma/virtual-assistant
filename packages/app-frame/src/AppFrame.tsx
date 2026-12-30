@@ -17,6 +17,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useShownAccent } from "./accent/useShownAccent";
 import { watchAssignedAssistant } from "./chat/conversation";
+import { enrolmentAppOf } from "./enrolment/enrolmentApp";
 import { useVoiceRecorded } from "./enrolment/useVoiceRecorded";
 import { createNotificationHub } from "./notificationHub";
 import {
@@ -890,7 +891,7 @@ export function AppFrame({
               bridge={notificationHub.bridge}
               startArea={addresses ? openKey : areaAtStart}
               onOpenSettings={openSettings}
-              enrolmentApp={phone ? "phone" : "desktop"}
+              enrolmentApp={enrolmentAppOf(platform)}
               microphoneMute={microphoneMute}
               assistantWindow={assistantWindow}
               onReachHome={onReachHome}
@@ -1011,9 +1012,10 @@ export function AppFrame({
               platform.enrolment && {
                 bridge: notificationHub.bridge,
                 recorder: platform.enrolment.recorder,
-                app: phone ? "phone" : "desktop",
+                app: enrolmentAppOf(platform),
                 connected: signedIn,
                 onOpenSystemSettings: platform.openAppSettings,
+                onShowCertificate: platform.openCertificatePage,
               }
             }
             dangerous={{

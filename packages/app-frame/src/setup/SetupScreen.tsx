@@ -27,6 +27,7 @@ import {
 } from "@heem/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { connectServer } from "../chat/conversation";
+import { enrolmentAppOf } from "../enrolment/enrolmentApp";
 import { usePlatform } from "../platform/PlatformProvider";
 import { workingKeys } from "../settings/commandKeys";
 import { MicrophoneSetting } from "../settings/MicrophoneSetting";
@@ -189,11 +190,15 @@ export function SetupScreen(props: {
     if ((await ownServer?.connection()) !== inviteConnection.current)
       await giveInvite();
   };
+  // The device was granted, or only the voice step was left.
+  const handled = useRef(false);
   const [signInProblem, setSignInProblem] = useState("");
   // Nor of a code, which works once: the person signs in again.
   useEffect(() => {
     if (!ownServer || pane !== "device" || kind !== "personal") return;
     return ownServer.bridge.on("session.connect_failed", () => {
+      // Signed in already: only the state of the voice is still waited for.
+      if (handled.current) return;
       setSignInProblem(
         "The connection to the server was lost. Sign in once more.",
       );
@@ -211,7 +216,6 @@ export function SetupScreen(props: {
     setConnectProblem(problem);
   }, []);
   const [wakeWords, setWakeWords] = useState<WakeWordName[]>([]);
-  const handled = useRef(false);
   // The app opens; the voice pane (and its enrolment) is unmounted.
   const finish = useCallback(() => {
     setPane("finished");
@@ -443,6 +447,11 @@ export function SetupScreen(props: {
         stepIndex={steps - 1}
         onStart={() => setPane("recording")}
         onNotNow={finish}
+        onShowCertificate={
+          enrolment?.needsCertificate?.()
+            ? platform.openCertificatePage
+            : undefined
+        }
       />
     );
   }
@@ -454,9 +463,10 @@ export function SetupScreen(props: {
           <EnrolmentArea
             bridge={bridge}
             recorder={enrolment.recorder}
-            app={isPhoneApp ? "phone" : "desktop"}
+            app={enrolmentAppOf({ isPhoneApp, ...platform })}
             startAtOnce
             onOpenSystemSettings={platform.openAppSettings}
+            onShowCertificate={platform.openCertificatePage}
             microphonePicker={
               isPhoneApp || !microphone ? undefined : (
                 <MicrophoneSetting api={microphone} />
@@ -464,6 +474,7 @@ export function SetupScreen(props: {
             }
             onDone={finish}
             onStopped={() => setPane("voice")}
+            onNotNow={isWebApp ? finish : undefined}
           />
         </div>
       </Backdrop>

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import type { Bridge } from "@heem/bridge";
+import type { Recorded, TakeKind } from "@heem/bridge/core-sound";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import {
   ALLOWING_WAIT_MS,
@@ -110,6 +111,7 @@ function setUp({ keepsMicrophone = false } = {}) {
     return settle();
   };
   Object.assign(page, { visibilityState: "visible" });
+  let tellRecorded: (recorded: Recorded) => void = () => {};
   const sound = createBrowserSound({
     bridge,
     core: {
@@ -117,6 +119,12 @@ function setUp({ keepsMicrophone = false } = {}) {
       leave: () => sent.push("leave"),
       listen: (listening) => sent.push(`listen ${listening ?? "no more"}`),
       microphoneQuiet: () => sent.push("quiet"),
+      startTake: (listening, kind) => sent.push(`take ${listening} ${kind}`),
+      endRecording: () => sent.push("recording over"),
+      onRecorded: (listener) => {
+        tellRecorded = listener;
+        return () => {};
+      },
     },
     devices,
     page,
@@ -125,8 +133,21 @@ function setUp({ keepsMicrophone = false } = {}) {
   });
   const allNews = () =>
     sent.splice(0).filter((what) => what !== "session.capabilities");
+  /** What the recorder heard. */
+  const recorded: unknown[] = [];
   return {
     sound,
+    sent,
+    recorded,
+    recordedByCore: (what: Recorded) => tellRecorded(what),
+    async startTake(kind: TakeKind = "sentence") {
+      sound.startTake(kind, {
+        onRecorded: (what) => recorded.push(what),
+        onPaused: () => recorded.push("paused"),
+        onFailed: (problem) => recorded.push(problem),
+      });
+      await settle();
+    },
     browser,
     show,
     /** What went out since the last look, without the capabilities. */
@@ -329,6 +350,105 @@ test("a page without a trusted certificate says so, also when it cannot play", a
     await startCall();
     expect(sound.problem()).toBe("no_certificate");
   }
+});
+
+test("a recording opens the microphone and lets go of it, and home hears nothing of it", async () => {
+  const { sound, browser, sent, recorded, recordedByCore, startTake } = setUp();
+  await startTake();
+  expect(browser.openMicrophones).toBe(1);
+  // Not even that there is a microphone now.
+  expect(sent.splice(0)).toEqual(["join", "take 1 sentence"]);
+  recordedByCore({ recordingNumber: 1, levelDbfs: -20 });
+  await startTake("wake_word");
+  expect(sent.splice(0)).toEqual(["take 1 wake_word"]);
+  sound.endRecording();
+  expect(sent.splice(0)).toEqual(["recording over", "leave"]);
+  expect(browser.openMicrophones).toBe(0);
+
+  // What is late from before belongs to no take of the next one.
+  await startTake();
+  expect(sent.splice(0)).toEqual(["join", "take 2 sentence"]);
+  recordedByCore({ recordingNumber: 1, levelDbfs: -30 });
+  expect(recorded).toEqual([{ recordingNumber: 1, levelDbfs: -20 }]);
+});
+
+test("in a call home is told that the person is muted before a take begins", async () => {
+  const { sound, browser, allNews, startCall, startTake } = setUp();
+  await startCall();
+  allNews();
+  await startTake();
+  expect(allNews()).toEqual([
+    "listen no more",
+    "quiet",
+    "call.mute true",
+    "take 2 sentence",
+  ]);
+  // The call stays muted, whatever is touched there.
+  sound.bridge.send("call.mute", { muted: false });
+  expect(allNews()).toEqual(["call.mute true"]);
+  sound.endRecording();
+  expect(allNews()).toEqual(["recording over", "listen 3", "call.mute false"]);
+  expect(browser.openCount).toBe(1);
+
+  // The call ends during a recording, which goes on.
+  await startTake();
+  allNews();
+  sound.bridge.send("call.end", {});
+  expect(allNews()).toEqual(["call.end"]);
+  expect(browser.isHeard).toBe(true);
+});
+
+test("a page out of view pauses the recording, which does not go on by itself", async () => {
+  const { browser, allNews, recorded, startTake, show } = setUp();
+  await startTake();
+  allNews();
+  await show("hidden");
+  expect(recorded).toEqual(["paused"]);
+  expect(browser.openMicrophones).toBe(0);
+  await show("visible");
+  expect(browser.openMicrophones).toBe(0);
+  expect(allNews()).toEqual(["recording over", "leave"]);
+  await startTake();
+  expect(allNews()).toEqual(["join", "take 2 sentence"]);
+});
+
+test("a recording that cannot be heard says why, and can be tried again", async () => {
+  for (const failure of [
+    "refused",
+    "no_microphone",
+    "taken",
+    "no_certificate",
+  ] as const) {
+    const { browser, recorded, startTake } = setUp();
+    browser.failure = failure;
+    await startTake();
+    expect(recorded).toEqual([failure]);
+    browser.failure = undefined;
+    await startTake();
+    expect(browser.isHeard).toBe(true);
+    browser.lose();
+    expect(recorded).toEqual([failure, "taken"]);
+    expect(browser.openMicrophones).toBe(0);
+  }
+});
+
+test("a recording waits for the browser to play, also while it asks the person", async () => {
+  const { browser, recorded, startTake } = setUp();
+  browser.isPlaying = false;
+  browser.isAsking = true;
+  await startTake();
+  await vi.advanceTimersByTimeAsync(2 * PLAYING_WAIT_MS);
+  expect(recorded).toEqual([]);
+  browser.play(true);
+  await vi.advanceTimersByTimeAsync(ALLOWING_WAIT_MS);
+  expect(recorded).toEqual(["refused"]);
+
+  browser.isAsking = false;
+  browser.isPlaying = false;
+  await startTake();
+  await vi.advanceTimersByTimeAsync(PLAYING_WAIT_MS);
+  expect(recorded).toEqual(["refused", "no_sound"]);
+  expect(browser.openMicrophones).toBe(0);
 });
 
 test("nothing opens any more once it is closed", async () => {

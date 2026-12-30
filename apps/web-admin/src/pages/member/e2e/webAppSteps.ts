@@ -48,5 +48,8 @@ export async function setUpAsPersonal(
   await next(webApp);
   await webApp.getByLabel("Device name").fill(deviceName);
   await next(webApp);
+  // The last step: home has no voice of the admin.
+  await expect(webApp.getByText(/^Teach .* your voice$/)).toBeVisible();
+  await webApp.getByText("Not now", { exact: true }).click();
   await isSetUpAsPersonal(webApp);
 }

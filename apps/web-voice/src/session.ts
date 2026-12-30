@@ -2,6 +2,7 @@ import {
   registrationOf,
   rejectsDevice,
   voiceStepDoneLocation,
+  voiceStepLocation,
 } from "@heem/app-frame/setup-screens";
 import type {
   Bridge,
@@ -54,6 +55,8 @@ export type View =
     }
   | { at: "refused"; why: RefusedWhy }
   | { at: "not_saved"; isTrying: boolean }
+  /** Signed in as a person: the last step of the set-up, recording their voice. */
+  | { at: "voice_step" }
   | { at: "first"; setUpAs?: SetUpAs };
 
 export type Session = {
@@ -68,6 +71,11 @@ export type Session = {
   lookAgain(): void;
   /** "Try again" on the page that says that something was not saved. */
   saveAgain(): void;
+  /**
+   * The step for the voice is over: open the app. `isSettled`: it was offered, or
+   * home has the voice. Otherwise it comes back at the next start.
+   */
+  finishVoiceStep(isSettled: boolean): void;
 };
 
 /**
@@ -118,6 +126,9 @@ export function followSignIn(
     if (!isLeaving) handlers.show(next);
   };
 
+  /** This browser has a sign-in: only its removal goes back to the set-up. */
+  const isSignedIn = () => view.at === "first" || view.at === "voice_step";
+
   const loadAnew = () => {
     if (isLeaving) return;
     isLeaving = true;
@@ -128,7 +139,7 @@ export function followSignIn(
   const store = (what: () => Promise<boolean>) => {
     save = async () => {
       const isStored = await what().catch(() => false);
-      if (!isStored && view.at !== "first") {
+      if (!isStored && !isSignedIn()) {
         show({ at: "not_saved", isTrying: false });
       }
     };
@@ -242,15 +253,18 @@ export function followSignIn(
   };
 
   const openFirstScreen = () => {
+    // The step stays until the person is done with it.
+    if (view.at === "voice_step") return;
     waiting = undefined;
-    if (view.at !== "first") {
-      show({ at: "first" });
-      // The page location for the next start. After another person took over this
-      // browser it is the step for recording a voice, which the web app has not
-      // yet: this says that it is done.
-      bridge.send("session.page_location", { location: voiceStepDoneLocation });
-    }
+    if (view.at !== "first") show({ at: "first" });
     void readSetUpAs().catch(() => {});
+  };
+
+  /** The core keeps that the step is left, also when the page loads anew. */
+  const openVoiceStep = () => {
+    waiting = undefined;
+    bridge.send("session.page_location", { location: voiceStepLocation });
+    show({ at: "voice_step" });
   };
 
   const onWelcome = (welcome: Messages["session.welcome"]) => {
@@ -259,7 +273,7 @@ export function followSignIn(
       handlers.onSignedIn(welcome.device);
       openFirstScreen();
     } else if (!rejectsDevice(welcome)) return;
-    else if (view.at === "first") {
+    else if (isSignedIn()) {
       // The reset clears the browser and loads anew, or says that it cannot.
       if (!handlers.isResetUnderWay()) leaveAfterRemoval();
     } else if (waiting && view.at !== "finish_set_up") void announce(waiting);
@@ -304,11 +318,14 @@ export function followSignIn(
     } else if (type === "session.update_needed") handlers.onUpdateNeeded();
     else if (type === "setup.needed") {
       isSetUpNeeded = true;
-      if (view.at !== "first") show({ at: "finish_set_up" });
+      if (!isSignedIn()) show({ at: "finish_set_up" });
     } else if (type === "signin.withdrawn") onWithdrawn();
     else if (type === "signin.granted") {
-      handlers.onSignedIn((body as Messages["signin.granted"]).device);
-      openFirstScreen();
+      const { device, person } = body as Messages["signin.granted"];
+      handlers.onSignedIn(device);
+      // A device of the household has no person whose voice it could record.
+      if (person && !isSignedIn()) openVoiceStep();
+      else openFirstScreen();
     } else if (type === "signin.not_saved") {
       save = async () => {
         // It is answered with `signin.granted`, or with this again. Rejected: no
@@ -350,12 +367,22 @@ export function followSignIn(
       handlers.onUnreadable();
       return;
     }
-    if ((identity.body as DeviceIdentity).device_id) openFirstScreen();
+    const kept = early ?? [];
+    const { device_id, person_id } = identity.body as DeviceIdentity;
+    // The core says where the page was before it answers anything. The step is
+    // left after another person took over this browser, or a new page during it.
+    const isStepLeft = kept.some(
+      ({ type, body }) =>
+        type === "session.page_location" &&
+        (body as Messages["session.page_location"]).location ===
+          voiceStepLocation,
+    );
+    if (device_id && person_id && isStepLeft) show({ at: "voice_step" });
+    else if (device_id) openFirstScreen();
     else {
       waiting = (registration.body as DeviceWaitingRegistration).registration;
       if (waiting) show({ at: "waiting", steps: waitingSteps, isAnnounced });
     }
-    const kept = early ?? [];
     early = undefined;
     for (const envelope of kept) hear(envelope);
   };
@@ -384,6 +411,15 @@ export function followSignIn(
     saveAgain() {
       show({ at: "not_saved", isTrying: true });
       void save();
+    },
+    finishVoiceStep(isSettled) {
+      if (view.at !== "voice_step") return;
+      if (isSettled) {
+        bridge.send("session.page_location", {
+          location: voiceStepDoneLocation,
+        });
+      }
+      show({ at: "first", setUpAs: "personal" });
     },
   };
 }

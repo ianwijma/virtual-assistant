@@ -19,6 +19,8 @@ test("the worklet's port joins the speaker and the microphone with the core", as
     setListening: vi.fn(),
     microphoneFrame: vi.fn(),
     microphoneQuiet: vi.fn(),
+    startTake: vi.fn(),
+    endRecording: vi.fn(),
   } satisfies SoundingCore;
   const onRequest = soundRequests(core);
   // What the page posts reaches the worker as it is.
@@ -50,6 +52,25 @@ test("the worklet's port joins the speaker and the microphone with the core", as
   worklet.postMessage({ listening: 2 });
   worklet.postMessage(new Uint8Array([6]).buffer);
   await settle();
+  expect(core.microphoneFrame).toHaveBeenCalledOnce();
+
+  // A frame of before a recording belongs to no take, and one of a recording
+  // to nothing after it.
+  core.microphoneFrame.mockClear();
+  worklet.postMessage(new Uint8Array([7]).buffer);
+  page.startTake(3, "wake_word");
+  await settle();
+  expect(core.startTake).toHaveBeenCalledWith(3, true);
+  expect(core.microphoneFrame).not.toHaveBeenCalled();
+  worklet.postMessage({ listening: 3 });
+  worklet.postMessage(new Uint8Array([8]).buffer);
+  await settle();
+  expect(core.microphoneFrame).toHaveBeenCalledOnce();
+  worklet.postMessage(new Uint8Array([9]).buffer);
+  page.endRecording();
+  page.listen(4);
+  await settle();
+  expect(core.endRecording).toHaveBeenCalledOnce();
   expect(core.microphoneFrame).toHaveBeenCalledOnce();
 
   // A message for somebody else changes nothing.

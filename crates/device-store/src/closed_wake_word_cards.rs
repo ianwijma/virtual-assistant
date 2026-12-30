@@ -7,8 +7,6 @@ use rusqlite::params;
 
 use super::{DeviceStore, port_error};
 
-// No command uses these yet: the screens that close a card come later.
-#[allow(dead_code)]
 impl DeviceStore {
     /// Mark the card of a wake word closed. Closing it again keeps the first
     /// time.

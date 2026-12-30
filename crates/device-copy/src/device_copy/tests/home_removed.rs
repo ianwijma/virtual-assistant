@@ -155,6 +155,24 @@ async fn a_device_that_is_not_signed_in_keeps_the_registration_that_waits() {
     let _not_saved: DeviceCopyReadFailed = ask(&full, save, asked).await;
 }
 
+#[tokio::test]
+async fn a_card_about_the_voice_stays_closed() {
+    use heem_protocol::device_copy::{DeviceClosedCards, DeviceCopyReadFailed};
+
+    let (copy, _store, _dir) = offline_copy();
+    let close = json!({ "card_name": "voice_enrolment" });
+    let _closed: DeviceClosedCards = ask(&copy, "device_copy.card_close", close.clone()).await;
+    let phrase = json!({ "wake_word_phrase": "Okay Juno" });
+    let _closed: DeviceClosedCards = ask(&copy, "device_copy.wake_word_card_close", phrase).await;
+    let read = "device_copy.closed_cards_read";
+    let closed: DeviceClosedCards = ask(&copy, read, json!({})).await;
+    assert_eq!(closed.card_names, ["voice_enrolment"]);
+    assert_eq!(closed.wake_word_phrases, ["Okay Juno"]);
+
+    let (full, _store, _dir) = full_copy();
+    let _not_saved: DeviceCopyReadFailed = ask(&full, "device_copy.card_close", close).await;
+}
+
 /// The step stays while the page is elsewhere, such as without home.
 #[tokio::test]
 async fn the_voice_step_is_left_until_the_page_says_that_it_is_done() {

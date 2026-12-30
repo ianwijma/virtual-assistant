@@ -24,13 +24,14 @@ export type {
   RecordedTake,
   RecorderFailure,
 } from "./recorder";
-export type {
-  EnrolmentActions,
-  EnrolmentApp,
-  EnrolmentScreen,
-  FigureOnScreen,
-  StripStep,
-  TakeDot,
-  TakePrompt,
-  WakeWordName,
+export {
+  type EnrolmentActions,
+  type EnrolmentApp,
+  type EnrolmentScreen,
+  type FigureOnScreen,
+  type StripStep,
+  type TakeDot,
+  type TakePrompt,
+  useDrawnAsPhone,
+  type WakeWordName,
 } from "./screen";
