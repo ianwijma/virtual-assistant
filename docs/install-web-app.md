@@ -7,6 +7,9 @@ install guide, for a server that is installed and set up.
 Status: a part for the install guide, which takes it from here. The steps for
 an iPhone and an iPad are not tried on a real one yet.
 
+The addresses below are for a server on its usual ports. Whoever changed those
+types the port behind the address, such as `http://192.168.1.20:8080`.
+
 ## 1. Trust your server, once on each device
 
 Heem runs in your own home, so your browser does not know it yet. Without this
@@ -16,19 +19,20 @@ home.
 1. Connect the device to your home network.
 2. In the browser, open `http://` with the address of your server, such as
    `http://192.168.1.20`. Type `http`, without an `s`. The address is the one
-   you chose when you set up the server.
-3. Touch **Download the certificate**.
-4. Follow the pictures under **Trust it on this device**. Firefox on a computer
+   that was chosen when the server was set up.
+3. Touch **Download the certificate**. Do not install it yet.
+4. Check that it is really yours. Open **Check the certificate first** on that
+   page and compare the fingerprint with the one in the server's log. If you
+   cannot read that log, ask who set up the server. Stop when they differ. You
+   can skip this check on a home network where you trust everybody.
+5. Follow the pictures under **Trust it on this device**. Firefox on a computer
    has steps of its own, also when Chrome on that computer trusts Heem already.
-5. Close the browser and open it again.
-
-To be sure that the certificate is really yours, open **Check the certificate
-first** on that page. It tells how to compare it with the server's log.
+6. Close the browser and open it again.
 
 ## 2. Open it and set it up
 
-Touch **Open web app** on the same page, or in the menu of the admin panel.
-Keep a bookmark: it is the address of your server with `/app`.
+Touch **Open web app** on the same page, or in the menu of the admin panel. Make
+a bookmark of the page that opens.
 
 | | Personal | Household |
 |---|---|---|
@@ -36,19 +40,29 @@ Keep a bookmark: it is the address of your server with `/app`.
 | You need | Your email address, and the code that you get | An admin who approves it in the admin panel |
 | It shows | The whole app | The idle screen, with talking, lists and timers |
 
-- **On a computer that others use too:** what Heem saved stays in the browser
-  when you close it. Sign out when you are done.
 - **Heem works in one tab at a time.** Another tab offers **Use here**.
+- **On a computer that others use too,** give each person a browser profile or
+  an account of their own. What Heem saved stays in the browser when you close
+  it, and anyone who uses that browser can open it.
+- **When you are done there,** sign out in the settings, at each address where
+  you set Heem up. Signing out needs home. Without home, use **Reset this app**:
+  it clears this browser too, with changes that were not sent.
 
 ## 3. Talk to it
 
-Touch **Talk to Heem**, or your assistant's own name, and allow the microphone.
+1. On a household screen, touch the idle screen first.
+2. In the Overview, touch **Talk to Heem**, or your assistant's own name.
+3. Allow the microphone.
+
 Heem only listens while its page is in view.
 
 - **When the browser refuses the microphone,** a bar says what to do. Typing
   always works.
 - **To call it by its wake word** on a personal page, open Settings, Voice,
-  Listening. A household screen does it from the start.
+  Listening, and turn on **While Heem is open and in view**. A household screen
+  does it from the start.
+- **When a bar says that Heem does not hear the wake word yet,** touch **Start
+  listening**. Some browsers want one touch each time the page was loaded.
 
 ## 4. Without home
 
@@ -58,11 +72,13 @@ After that it opens when your server is off or out of reach.
 - You can read, and change lists and timers. The changes are sent when home is
   back.
 - The assistant and voice need home.
-- **A timer rings only while Heem is open.** For an alarm that has to wake you,
-  use the Android app or a household device.
-- **A browser may clear what it saved.** Safari can do so after 7 days in which
-  you did not use Heem. Changes that were not sent are then lost, and you set it
-  up again.
+- **Do not count on a browser to wake you.** A closed page cannot ring, and a
+  browser may pause an open one or keep it silent. That also holds for a
+  household screen in a browser. Set such an alarm on a device with the
+  installed app.
+- **A browser may clear what it saved.** Safari can do so after 7 days on which
+  you used Safari but did not touch Heem. Changes that were not sent are then
+  lost, and you set it up again.
 
 ## 5. Away from home
 
@@ -84,8 +100,11 @@ there.
 ## Updates
 
 **Update the server first, then the apps on your devices.** A newer app may not
-keep its connection to an older server. The web app comes with the server, so
-it needs no update of its own: it says "Heem … is ready", with **Load**.
+keep its connection to an older server.
+
+The web app comes with the server, so you never update it yourself. While it is
+open it says "Heem … is ready", with **Load**. When it was closed everywhere, the
+new version opens by itself.
 
 If the server went back to an older version, the web app says so and keeps your
 changes until the server is updated.
