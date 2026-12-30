@@ -99,6 +99,11 @@ export function followSignIn(
      * than this page.
      */
     onConnection: (isReached: boolean, failure?: ConnectFailure) => void;
+    /**
+     * Comes after `onConnection` when home is older than this page, and this
+     * browser is not set up and waits for no admin: it holds nothing to keep.
+     */
+    onOlderHomeForNobody: () => void;
     /** Home signed this browser in on the open connection. */
     onSignedIn: () => void;
     /** A reset or a sign-out is noted, and goes on until the page loads anew. */
@@ -321,6 +326,15 @@ export function followSignIn(
       if (withdrawal) withdrawalFailed();
       if (view.at === "waiting") show({ ...view, isAnnounced });
       if (view.at === "starting") show({ at: "out_of_reach" });
+      // Not on `not_saved`: home may have signed this browser in already.
+      const holdsNothing =
+        !waiting &&
+        (view.at === "out_of_reach" ||
+          view.at === "finish_set_up" ||
+          view.at === "set_up");
+      if (failure === "older_server" && holdsNothing) {
+        handlers.onOlderHomeForNobody();
+      }
     } else if (type === "session.update_needed") handlers.onUpdateNeeded();
     else if (type === "setup.needed") {
       isSetUpNeeded = true;

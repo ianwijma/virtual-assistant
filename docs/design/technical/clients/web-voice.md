@@ -409,8 +409,24 @@ in [the research](../../../reference/ios.md#the-web-app-on-an-iphone).
 - **It comes with the server.** The server's package holds the page in the
   folder `web-app`, next to the program and the admin panel. An update
   brings the page of the new version, and a step back the page of the old
-  one. A browser asks for the page each time and keeps only files whose name
-  changes with their content.
+  one. The server lets a browser store only files whose name changes with
+  their content.
+- **The service worker keeps one build as a whole.** It holds the list of the
+  build's files, each with a hash, and stores all of them or none, about
+  12 MB. Only files on that list are kept, so nothing of a person is.
+- **A newer build is stored next to the one in use.** It takes over when the
+  page asks for it, or once no tab has the web app open. Each open tab then
+  loads anew. A build of an older version never takes over from a newer one
+  that is in use. One that only waited gives way to it.
+- **A kept page that is damaged comes from home again.** When home has another
+  build by then, the kept page is dropped. It is also dropped when it cannot
+  start, or when a newer one cannot be stored, but only once home answered.
+- **At an older home a browser that is not set up goes back by itself,** once
+  for each tab: it drops the kept page and its empty copy, and loads home's
+  page. After that "Try again" does it. One that is set up, or waits for an
+  admin, keeps everything.
+- **Nothing is kept before the server's first set-up is finished,** since the
+  server then sends the page on to the household's address.
 - **Each page has an address of its own under `/app`,** such as
   `/app/timeline`. The server answers each of them with the one page of the
   web app, which finds its own way. A file that is not there is not found.

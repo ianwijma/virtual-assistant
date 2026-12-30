@@ -322,12 +322,6 @@ test("a household browser works like the household tablet", async ({
     });
 
     await test.step("it uses none of the browser's own notifications", async () => {
-      // Not even the service worker that would show them.
-      const hasServiceWorker = await page.evaluate(
-        async () =>
-          (await navigator.serviceWorker.getRegistration()) !== undefined,
-      );
-      expect(hasServiceWorker).toBe(false);
       expect(askedOfBrowser).toEqual([]);
       await page.close();
     });

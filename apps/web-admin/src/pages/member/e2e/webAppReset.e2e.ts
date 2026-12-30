@@ -69,7 +69,8 @@ test("a personal browser is signed out, and reset without home", async ({
       await server.stopForNow();
       await expect(tryAgain(webApp)).toBeVisible();
       await confirm(webApp, "Reset this app", "Reset");
-      // It loads anew once it is cleared, which without home shows nothing.
+      // It loads anew once it is cleared. That the page then opens without home is
+      // in web-app-kept-page.e2e.ts of the bridge.
       await expect(heading(webApp, "Settings")).toHaveCount(0);
 
       await server.startAgain();

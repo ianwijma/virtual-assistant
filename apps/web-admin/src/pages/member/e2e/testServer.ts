@@ -21,9 +21,15 @@ export async function startMailSink() {
     sockets.add(socket);
     socket.on("close", () => sockets.delete(socket));
     socket.on("error", () => {});
-    const say = (line: string) => socket.write(`${line}\r\n`);
+    // The server may go away while it is answered.
+    const say = (line: string) => {
+      if (socket.writable) socket.write(`${line}\r\n`);
+    };
     let mail: string[] | undefined;
-    createInterface({ input: socket }).on("line", (line) => {
+    const lines = createInterface({ input: socket });
+    // It passes on the errors of the socket, also those that are heard there.
+    lines.on("error", () => {});
+    lines.on("line", (line) => {
       if (mail) {
         if (line !== ".") {
           mail.push(line);
@@ -99,6 +105,8 @@ interface ServerOptions {
   allowNetwork?: boolean;
   /** Without one it picks a free port. */
   httpsPort?: number;
+  /** A build of the web app in another folder than its own `dist`. */
+  webAppDir?: string;
   /** More environment variables for the server. */
   env?: Record<string, string>;
 }
@@ -110,7 +118,8 @@ async function runServer(dataDir: string, options: ServerOptions) {
     [
       ...["--data-dir", dataDir],
       ...["--admin-dir", join(REPO, "apps/web-admin/dist")],
-      ...["--web-app-dir", join(REPO, "apps/web-voice/dist")],
+      "--web-app-dir",
+      options.webAppDir ?? join(REPO, "apps/web-voice/dist"),
       ...["--https-port", String(options.httpsPort ?? 0), "--http-port", "0"],
     ],
     {
@@ -205,11 +214,15 @@ export async function startTestServer(options: ServerOptions = {}) {
     /** It answers no more, and its connections stay open, as after a power cut. */
     freeze: () => running?.freeze(),
     /**
-     * Start it after `stopForNow`, on the same port and data folder, with `env`
-     * in place of the variables of the first start.
+     * Start it after `stopForNow`, on the same port and data folder. What `changed`
+     * has comes in place of that of the first start.
      */
-    async startAgain(env = options.env) {
-      running = await runServer(dataDir, { ...options, httpsPort: port, env });
+    async startAgain(changed: Pick<ServerOptions, "env" | "webAppDir"> = {}) {
+      running = await runServer(dataDir, {
+        ...options,
+        httpsPort: port,
+        ...changed,
+      });
     },
   };
 }

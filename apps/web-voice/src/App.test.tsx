@@ -15,6 +15,7 @@ import type { CoreEvents } from "./bridge";
 import { browserPlatform } from "./browserPlatform";
 import { fakeLocks } from "./fakeLocks";
 import { LOOK_AGAIN_MS } from "./messages";
+import { noteReset } from "./reset/clearBrowser";
 import { REMOVAL_WAIT_MS, WITHDRAW_WAIT_MS } from "./session";
 import { createTabPlace } from "./tabPlace";
 import { START_WAIT_MS } from "./WebApp";
@@ -198,6 +199,13 @@ async function openPage(
   let events: CoreEvents | undefined;
   const sent: Envelope[] = [];
   const loadAnew = vi.fn();
+  const keptPage = {
+    ...browserPlatform.keptPage,
+    keep: vi.fn(),
+    lookForNewer: vi.fn(async () => {}),
+    loadNewest: vi.fn(async () => {}),
+    forget: vi.fn(async () => {}),
+  };
   const give = ([type, body]: Message, re?: number) =>
     receive(JSON.stringify({ type, id: 1, body, re }));
   const open = vi.fn(async (given: CoreEvents) => {
@@ -231,13 +239,14 @@ async function openPage(
       <App
         place={place}
         core={{ open, clearCopy, prepareClearing: () => {} }}
-        platform={{ ...browserPlatform, loadAnew }}
+        platform={{ ...browserPlatform, loadAnew, keptPage }}
       />,
     );
   });
   return {
     open,
     loadAnew,
+    keptPage,
     clearCopy,
     answers,
     say: (...message: Message) => act(async () => give(message)),
@@ -285,7 +294,7 @@ const openHouseholdSettings = async () => {
 };
 
 test("the set-up shows once home has nothing left to set up itself", async () => {
-  const { say, answers } = await openPage();
+  const { say, answers, keptPage } = await openPage();
   expect(title()).toBe("Heem");
   await say("session.connect_failed", {});
   expect(title()).toBe("Home cannot be reached");
@@ -293,18 +302,24 @@ test("the set-up shows once home has nothing left to set up itself", async () =>
   // The answer that says so was lost with its connection.
   await say(...welcome());
   expect(title()).toBe("Home cannot be reached");
+  expect(keptPage.keep).not.toHaveBeenCalled();
   answers["signin.methods_read"] = ["signin.methods", { has_google: false }];
   await say(...welcome());
   expect(title()).toBe("Hello");
+  expect(keptPage.keep).toHaveBeenCalled();
   await press("Get started");
   expect(title()).toBe("Whose device is this?");
 });
 
 test("before the first set-up of home is finished there is only a message", async () => {
-  const { say, loadAnew } = await openPage();
+  const { say, loadAnew, keptPage } = await openPage();
   await say(...welcome());
+  expect(keptPage.forget).not.toHaveBeenCalled();
   await say("setup.needed", { mail_account_set: false });
   expect(title()).toBe("Finish setting up Heem");
+  // The next page has to come from home, which sends it on.
+  expect(keptPage.forget).toHaveBeenCalled();
+  expect(keptPage.keep).not.toHaveBeenCalled();
   await say("signin.methods", { has_google: false });
   expect(title()).toBe("Finish setting up Heem");
   expect(loadAnew).not.toHaveBeenCalled();
@@ -1383,18 +1398,95 @@ test("a new connection forgets an invite that was accepted before asking an admi
   expect(bodiesOf("signin.invite")).toHaveLength(1);
 });
 
-test("a page that does not fit the server any more is loaded anew", async () => {
-  const { say, loadAnew, bodiesOf } = await openPage({
+test("a page that does not fit the server any more loads the newest", async () => {
+  const { say, loadAnew, keptPage, bodiesOf } = await openPage({
     "device_copy.identity_read": signedInAs,
   });
   await say(...welcome("d1", "ada"));
+  expect(keptPage.lookForNewer).toHaveBeenCalledOnce();
   await say("session.update_needed", { behind: "app" });
   expect(button("Try again")).not.toBeNull();
   await say("session.connect_failed", {});
   await press("Try again");
-  expect(loadAnew).toHaveBeenCalledOnce();
+  expect(keptPage.loadNewest).toHaveBeenCalledOnce();
+  expect(loadAnew).not.toHaveBeenCalled();
   expect(bodiesOf("session.connect")).toEqual([]);
   expect(bodiesOf("session.retry")).toEqual([]);
+});
+
+const olderHome: Message = [
+  "session.connect_failed",
+  { failure: "older_server" },
+];
+
+test("a browser that is not set up goes back to an older home, once by itself", async () => {
+  // Somebody types in the set-up.
+  const first = await openPage({
+    "signin.methods_read": ["signin.methods", { has_google: false }],
+  });
+  await first.say(...welcome());
+  await press("Get started");
+  await first.say("session.connect_failed", { failure: "unreachable" });
+  expect(first.clearCopy).not.toHaveBeenCalled();
+  await first.say(...olderHome);
+  await waitFor(() => expect(first.loadAnew).toHaveBeenCalledOnce());
+  expect(first.clearCopy).toHaveBeenCalledOnce();
+  expect(first.keptPage.forget).toHaveBeenCalledOnce();
+  cleanup();
+
+  // It did not help: the next page of this tab waits for a press.
+  const second = await openPage();
+  await second.say(...olderHome);
+  await second.say(...olderHome);
+  expect(title()).toBe("Home cannot be reached");
+  expect(second.clearCopy).not.toHaveBeenCalled();
+  second.clearCopy.mockRejectedValueOnce(new Error());
+  await press("Try again");
+  expect(second.bodiesOf("session.connect")).toEqual([]);
+  expect(title()).toBe("This device could not be cleared");
+  expect(second.keptPage.forget).not.toHaveBeenCalled();
+  cleanup();
+
+  const third = await openPage();
+  await third.say(...olderHome);
+  await press("Try again");
+  await waitFor(() => expect(third.loadAnew).toHaveBeenCalledOnce());
+  expect(third.keptPage.forget).toHaveBeenCalledOnce();
+});
+
+test.each([
+  ["of a person", { "device_copy.identity_read": signedInAs }],
+  ["of the household", { "device_copy.identity_read": ofHousehold }],
+  ["that waits", { "device_copy.waiting_registration_read": waits }],
+])("a browser %s keeps everything at an older home", async (_, kept) => {
+  const { say, clearCopy, keptPage, loadAnew } = await openPage(kept);
+  await say(...olderHome);
+  await press("Try again");
+  await say(...olderHome);
+  expect(clearCopy).not.toHaveBeenCalled();
+  expect(keptPage.forget).not.toHaveBeenCalled();
+  expect(loadAnew).not.toHaveBeenCalled();
+  // Home may have a newer page again.
+  expect(keptPage.lookForNewer).toHaveBeenCalledOnce();
+});
+
+test("nothing is cleared for an older home in a tab without the place, or before a reset", async () => {
+  const place = createTabPlace(undefined, "place");
+  const lost = await openPage({}, undefined, undefined, {
+    ...place,
+    has: async () => false,
+  });
+  await lost.say(...olderHome);
+  expect(lost.clearCopy).not.toHaveBeenCalled();
+  cleanup();
+
+  const { say, clearCopy, keptPage } = await openPage();
+  // By another tab.
+  noteReset("reset");
+  await say(...olderHome);
+  await press("Try again");
+  expect(clearCopy).not.toHaveBeenCalled();
+  expect(keptPage.forget).not.toHaveBeenCalled();
 });
 
 test("after a removal nothing shows, and the page waits until that is stored", async () => {
@@ -1508,12 +1600,15 @@ test.each([
   ["place_taken", "Heem is open in another tab"],
   ["other", "Heem could not start"],
 ] as const)("a copy that does not open (%s) is told", async (reason, words) => {
-  const { end, open, loadAnew } = await openPage();
+  const { end, open, loadAnew, keptPage } = await openPage();
   await end((events) => events.onOpenFailed({ reason, message: "" }));
   expect(title()).toBe(words);
   if (reason === "place_taken") {
     await press("Use here");
     expect(open).toHaveBeenCalledTimes(2);
+  } else if (reason === "other") {
+    await press("Try again");
+    expect(keptPage.loadNewest).toHaveBeenCalledWith({ isBroken: true });
   } else {
     await press("Try again");
     expect(loadAnew).toHaveBeenCalledOnce();
@@ -1727,7 +1822,7 @@ test("a reset of a household browser replaces an attempt that hangs", async () =
 test("a household browser on an outdated page is not reset, but loaded anew", async () => {
   vi.useFakeTimers();
   try {
-    const { say, clearCopy, loadAnew } = await openPage({
+    const { say, clearCopy, keptPage } = await openPage({
       "device_copy.identity_read": ofHousehold,
       "session.connect": ["session.connect_failed", {}],
     });
@@ -1742,7 +1837,7 @@ test("a household browser on an outdated page is not reset, but loaded anew", as
     await act(() => vi.advanceTimersByTimeAsync(10_000));
     expect(screen.queryByText("Reset this app")).toBeNull();
     await press("Try again");
-    expect(loadAnew).toHaveBeenCalledOnce();
+    expect(keptPage.loadNewest).toHaveBeenCalledOnce();
     expect(clearCopy).not.toHaveBeenCalled();
   } finally {
     vi.useRealTimers();
@@ -1797,12 +1892,12 @@ test("after another person took over, the page begins again", async () => {
 test("a server that stays silent is told after a while, and may still answer", async () => {
   vi.useFakeTimers();
   try {
-    const { say, loadAnew } = await openPage({
+    const { say, keptPage } = await openPage({
       "device_copy.identity_read": signedInAs,
     });
     act(() => vi.advanceTimersByTime(START_WAIT_MS));
     await press("Try again");
-    expect(loadAnew).toHaveBeenCalledOnce();
+    expect(keptPage.loadNewest).toHaveBeenCalledOnce();
     await say(...welcome("d1", "ada"));
     expect(button("Try again")).toBeNull();
   } finally {

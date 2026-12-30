@@ -3,6 +3,7 @@
   "compilerOptions": { "jsx": "react-jsx", "types": ["vite/client"] },
   "include": [
     "src",
+    "pageBuild.ts",
     "vite.config.ts",
     "vite.worker.config.ts",
     "vite.service-worker.config.ts",
