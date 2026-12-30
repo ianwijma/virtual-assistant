@@ -19,12 +19,20 @@ fn lock(events: &EnrolmentEventQueue) -> MutexGuard<'_, VecDeque<EnrolmentEvent>
     events.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+/// What the page listens for, other than a recording.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ListensFor {
+    Call,
+    /// Outside a call too: its person switched that on.
+    WakeWord,
+}
+
 pub struct MicrophoneWay {
     /// The signed-in connection. No sound goes out without one.
     session: Cell<Option<SessionId>>,
-    /// The connection the page listens for. A call ends with its connection, and
-    /// the page may hear of that only after the next one is there.
-    listening_for: Cell<Option<SessionId>>,
+    /// The connection the page listens on, and what for. A call ends with its
+    /// connection, and the page may hear of that only after the next one is there.
+    listening: Cell<Option<(SessionId, ListensFor)>>,
     /// The connection a call of this page is on. The relay says so itself, so a
     /// page that is late cannot send the sound of a call that is over.
     call_on: Cell<Option<SessionId>>,
@@ -42,7 +50,7 @@ impl MicrophoneWay {
         let told = events.clone();
         Self {
             session: Cell::new(None),
-            listening_for: Cell::new(None),
+            listening: Cell::new(None),
             call_on: Cell::new(None),
             recording: RefCell::new(EnrolmentRun::new(Arc::new(move |event| {
                 lock(&told).push_back(event);
@@ -66,16 +74,15 @@ impl MicrophoneWay {
     }
 
     /// The page starts to listen, on the connection of now, or stops.
-    pub fn set_listening(&self, is_listening: bool) {
-        self.listening_for
-            .set(self.session.get().filter(|_| is_listening));
+    pub fn set_listening(&self, listens_for: Option<ListensFor>) {
+        self.listening.set(self.session.get().zip(listens_for));
     }
 
     /// Record one take. The recording begins with its first take, and goes on
     /// until [`end_recording`](Self::end_recording).
     pub fn start_take(&self, recording_number: u32, kind: TakeKind) {
-        // The page has to listen anew for a call that goes on after it.
-        self.listening_for.set(None);
+        // The page has to listen anew for what goes on after it.
+        self.listening.set(None);
         self.recording_number.set(recording_number);
         self.recording.borrow_mut().start(kind);
     }
@@ -109,10 +116,9 @@ impl MicrophoneWay {
             recording.route(generation, &AudioFrame { samples });
             return None;
         }
-        let session = self.session.get();
-        let is_heard = session.is_some()
-            && self.listening_for.get() == session
-            && self.call_on.get() == session;
+        let (listens_on, listens_for) = self.listening.get()?;
+        let is_heard = self.session.get() == Some(listens_on)
+            && (listens_for == ListensFor::WakeWord || self.call_on.get() == Some(listens_on));
         is_heard.then_some(bytes)
     }
 }
@@ -130,9 +136,33 @@ mod tests {
         let way = MicrophoneWay::new();
         way.set_session(Some(SessionId(1)));
         way.set_call(true);
-        way.set_listening(true);
+        way.set_listening(Some(ListensFor::Call));
         assert!(way.on_frame(frame(8000)).is_some());
         way
+    }
+
+    #[test]
+    fn for_the_wake_word_a_frame_goes_to_home_without_a_call() {
+        let way = MicrophoneWay::new();
+        let is_heard = || way.on_frame(frame(8000)).is_some();
+        // Not signed in: nobody hears it, also not later.
+        way.set_listening(Some(ListensFor::WakeWord));
+        way.set_session(Some(SessionId(1)));
+        assert!(!is_heard());
+        way.set_listening(Some(ListensFor::WakeWord));
+        assert!(is_heard());
+        way.start_take(1, TakeKind::Sentence);
+        assert!(!is_heard());
+        way.end_recording();
+        assert!(!is_heard());
+        way.set_listening(Some(ListensFor::WakeWord));
+        assert!(is_heard());
+        // Switched off, or out of view.
+        way.set_listening(None);
+        assert!(!is_heard());
+        way.set_listening(Some(ListensFor::WakeWord));
+        way.set_session(Some(SessionId(2)));
+        assert!(!is_heard());
     }
 
     #[test]
@@ -140,7 +170,7 @@ mod tests {
         let way = in_a_call();
         way.start_take(7, TakeKind::WakeWord);
         // Also when the page says by mistake that it listens for the call.
-        way.set_listening(true);
+        way.set_listening(Some(ListensFor::Call));
         let said = [0; 10].into_iter().chain([8000; 25]).chain([0; 40]);
         for amplitude in said {
             assert_eq!(way.on_frame(frame(amplitude)), None);
@@ -170,7 +200,7 @@ mod tests {
         way.end_recording();
         assert!(way.take_events().1.is_empty());
         assert_eq!(way.on_frame(frame(8000)), None);
-        way.set_listening(true);
+        way.set_listening(Some(ListensFor::Call));
         assert!(way.on_frame(frame(8000)).is_some());
     }
 
@@ -181,7 +211,7 @@ mod tests {
         assert_eq!(way.session(), Some(SessionId(2)));
         assert_eq!(way.on_frame(frame(8000)), None);
         way.set_call(true);
-        way.set_listening(true);
+        way.set_listening(Some(ListensFor::Call));
         assert_eq!(way.on_frame(vec![0; 3]), None);
         assert!(way.on_frame(frame(8000)).is_some());
         way.set_call(false);

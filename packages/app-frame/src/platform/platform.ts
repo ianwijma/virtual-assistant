@@ -18,6 +18,7 @@ import type { ListeningApi } from "../settings/listening";
 import type { MicrophoneApi } from "../settings/microphone";
 import type { PhoneSettingsApi } from "../settings/phoneSettings";
 import type { ResetApi } from "../settings/resetApi";
+import type { WebAppListeningApi } from "../settings/WebAppListeningPage";
 import type { FoundServer } from "../setup/serverSearch";
 import type { ComputerComfortApi } from "../tablet/computerComfort";
 
@@ -35,9 +36,12 @@ export interface AppPlatform {
   canTalk: boolean;
   /**
    * Whether this device hears the wake word now. When not, no screen says that
-   * it can be spoken. Left out: it does.
+   * it can be spoken. It may change at any time. Left out: it always does.
    */
-  hearsWakeWord?: boolean;
+  hearsWakeWord?: {
+    subscribe: (listener: () => void) => () => void;
+    get: () => boolean;
+  };
   /**
    * Whether a call that ended with its connection is told, with a button that
    * calls again. Left out: it is not.
@@ -138,6 +142,8 @@ export interface AppPlatform {
   appUpdate?: AppUpdateApi;
   /** What a phone or tablet keeps itself. */
   phoneSettings?: PhoneSettingsApi;
+  /** When a personal web app hears the wake word. */
+  webAppListening?: WebAppListeningApi;
   /** What a person chooses about the assistant's own window. */
   assistantWindowSettings?: AssistantWindowApi;
 

@@ -85,6 +85,8 @@ const settingsGroupAtStart = new URLSearchParams(location.search)
 const areaAtStart =
   new URLSearchParams(location.search).get("area") ?? undefined;
 
+const voiceAddress = addressOf({ screen: "settings", groupId: "voice" });
+
 /**
  * What the frame keeps for the whole run of the page. Call it once, right after
  * the bridge is opened and before the first render: it listens from then on.
@@ -105,13 +107,14 @@ export function startAppFrame(bridge: Bridge, platform: AppPlatform) {
   watchVoiceState(notificationHub.bridge);
   watchQuietState(notificationHub.bridge);
   /** Opens the admin panel, or a page of it, and gives why that failed. */
-  const openPanelPage = async (page?: string) => {
+  const openPanelPage = async (page?: string, mayOpen?: () => boolean) => {
     // Nobody would answer: a browser would show an empty tab until then.
     if (!session.facts.signedIn) return "Home cannot be reached.";
     const result = await openAdminPanel(
       notificationHub.bridge,
       platform.openPage,
       page,
+      mayOpen,
     );
     return result.ok ? undefined : result.error;
   };
@@ -195,6 +198,7 @@ export type AppFrameProps = Pick<
   | "playback"
   | "onCard"
   | "callNotice"
+  | "wakeWordNotice"
   | "listeningNow"
 > & {
   /**
@@ -223,6 +227,7 @@ export function AppFrame({
   onCard,
   assistantWindow,
   callNotice,
+  wakeWordNotice,
   // What the app around the frame knows of the sound of a call.
   listeningNow: soundOfCall,
   initialListeningDraft,
@@ -706,10 +711,10 @@ export function AppFrame({
   const [adminBusy, setAdminBusy] = useState(false);
   const [adminError, setAdminError] = useState<string>();
   const openPanel = useCallback(
-    (page?: string) => {
+    (page?: string, mayOpen?: () => boolean) => {
       setAdminBusy(true);
       setAdminError(undefined);
-      void openPanelPage(page).then((problem) => {
+      void openPanelPage(page, mayOpen).then((problem) => {
         setAdminBusy(false);
         setAdminError(problem);
       });
@@ -790,7 +795,8 @@ export function AppFrame({
     reportOfNotification(notificationHub.bridge, tapped.notificationId).then(
       (reportKey) => {
         if (reportKey && !isLate() && mayOpenReport()) {
-          openPanel(`feedback/${reportKey}`);
+          // Once more when its address is there, which can take a while.
+          openPanel(`feedback/${reportKey}`, mayOpenReport);
         }
       },
       // The connection was lost: Heem is open, and its list has the row.
@@ -896,6 +902,7 @@ export function AppFrame({
               assistantWindow={assistantWindow}
               onReachHome={onReachHome}
               callNotice={callNotice}
+              wakeWordNotice={wakeWordNotice}
               listeningNow={soundOfCall}
               playback={playback}
               onCard={onCard}
@@ -1006,6 +1013,18 @@ export function AppFrame({
             }
             hideListening={phone || !platform.listening}
             phoneSettingsApi={platform.phoneSettings}
+            webAppListening={
+              platform.webAppListening && {
+                api: platform.webAppListening,
+                bridge: notificationHub.bridge,
+                notice: wakeWordNotice,
+              }
+            }
+            goBackToVoice={() => {
+              if (addresses?.before()[0] !== voiceAddress) return false;
+              addresses.goBack(1);
+              return true;
+            }}
             openYourVoiceRequest={yourVoiceRequest}
             voiceRecorded={voiceRecorded}
             yourVoice={

@@ -193,6 +193,9 @@ export const settingsGroups: SettingsGroupDefinition[] = [
   { group_id: "danger", label: "Dangerous actions", icon: Warning },
 ];
 
+/** The page Listening of a web app, where the id of a group is asked for or told. */
+export const listeningPageId = "voice/listening";
+
 /** The word for "no accent of its own" in the draft; on the wire it is null. */
 export const followHousehold = "follow_household";
 

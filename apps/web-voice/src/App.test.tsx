@@ -21,6 +21,9 @@ import { START_WAIT_MS } from "./WebApp";
 /** The microphone and speaker of the browser, which jsdom has none of. */
 const devices = vi.hoisted(() => ({
   openMicrophones: 0,
+  /** What the microphone hears goes to the core. */
+  isHeard: false,
+  isAllowed: false,
   isRefused: false,
   hasCertificate: true,
 }));
@@ -28,7 +31,11 @@ vi.mock("./sound/soundDevices", async (original) => {
   const real = await original<typeof import("./sound/soundDevices")>();
   const browserSoundDevices: typeof real.browserSoundDevices = {
     mayOpenMicrophone: () => devices.hasCertificate,
+    isMicrophoneAllowed: async () => devices.isAllowed,
     async openMicrophone() {
+      if (!devices.hasCertificate) {
+        throw new real.MicrophoneError("no_certificate");
+      }
       if (devices.isRefused) throw new real.MicrophoneError("refused");
       devices.openMicrophones++;
       return {
@@ -42,7 +49,9 @@ vi.mock("./sound/soundDevices", async (original) => {
       closeCorePort() {},
       resume() {},
       isPlaying: () => true,
-      hear() {},
+      hear(heard) {
+        devices.isHeard = heard !== undefined;
+      },
       close() {},
     }),
   };
@@ -53,6 +62,8 @@ afterEach(() => {
   // Before the count: it closes a microphone that is still open.
   cleanup();
   devices.openMicrophones = 0;
+  devices.isHeard = false;
+  devices.isAllowed = false;
   devices.isRefused = false;
   devices.hasCertificate = true;
   localStorage.clear();
@@ -346,7 +357,7 @@ test("a personal browser is the app, with calls and without what it cannot do", 
   expect(button("Talk to Juno")).toBeTruthy();
   await press("Overview");
   expect(button(/^Talk to Juno/)).toBeTruthy();
-  // Nothing hears the wake word yet.
+  // The wake word is not switched on.
   expect(screen.getByText("Tap to talk")).toBeTruthy();
   expect(screen.queryByText(/say “Hey/)).toBeNull();
   expect(button("Clipboard")).toBeNull();
@@ -396,8 +407,6 @@ test("the card in the assistant's area opens the page Your voice, and stays clos
   await press("Record");
   expect(window.location.pathname).toBe("/app/settings/voice");
   expect(button("Start")).toBeTruthy();
-  // Nothing else of the group: a page Listening comes later.
-  expect(screen.queryByText("Listening")).toBeNull();
   await press("Start");
   expect(screen.getByText("Glue the sheet.")).toBeTruthy();
   expect(devices.openMicrophones).toBe(1);
@@ -517,6 +526,222 @@ test("a new page comes back to the step, which says that the certificate is miss
   expect(loadAnew).toHaveBeenCalledOnce();
 });
 
+const listening = (while_page_in_view: boolean): Message => [
+  "device_copy.web_app_listening",
+  { while_page_in_view },
+];
+const notHeard = () =>
+  screen.queryAllByText("Heem does not hear the wake word yet.");
+
+test("a page that was loaded anew says that it needs a touch, and any touch will do", async () => {
+  const { say } = await openPage({
+    "device_copy.identity_read": signedInAs,
+    "device_copy.web_app_listening_read": listening(true),
+  });
+  // Home comes first.
+  expect(notHeard()).toEqual([]);
+  await say(...welcome("d1", "ada"));
+  await say("assistants.assigned", {
+    assistants: [{ assistant: "juno", name: "Juno", wake_phrases: [] }],
+  });
+  expect(notHeard()).toHaveLength(1);
+  expect(button("Start listening")).toBeTruthy();
+  expect(devices.openMicrophones).toBe(0);
+  expect(screen.getByText("Tap to talk")).toBeTruthy();
+
+  // The touch also does what it was meant for.
+  await press("Assistant");
+  expect(notHeard()).toEqual([]);
+  expect(devices.openMicrophones).toBe(1);
+  expect(screen.getByText("Tap or say “Hey Juno”")).toBeTruthy();
+
+  // As on the phone: the conversation shows End here, and is folded elsewhere.
+  await say("voice.text", {
+    line: 1,
+    from: "heard",
+    append: "Hey Juno",
+    done: true,
+    assistant: "juno",
+  });
+  expect(button("End")).toBeTruthy();
+  await press("Timeline");
+  await press("Mute");
+  expect(button("Muted")).toBeTruthy();
+  await press("End");
+  expect(button("End")).toBeNull();
+  await say("voice.closed", {});
+  expect(devices.openMicrophones).toBe(1);
+  await say("session.connect_failed", {});
+  expect(devices.openMicrophones).toBe(0);
+});
+
+test("the strip says Muted exactly while home does not hear the person", async () => {
+  devices.isAllowed = true;
+  const { say, answers, bodiesOf } = await openPage({
+    "device_copy.identity_read": signedInAs,
+    "device_copy.web_app_listening_read": listening(true),
+    "call.start": ["permission.denied", { action: "call.start" }],
+  });
+  const connect = async () => {
+    await say(...welcome("d1", "ada"));
+    await say("assistants.assigned", {
+      assistants: [{ assistant: "juno", name: "Juno", wake_phrases: [] }],
+    });
+  };
+  /** The wake word started a conversation, which is folded on this page. */
+  const speak = () =>
+    say("voice.text", {
+      line: 1,
+      from: "heard",
+      append: "Hey Juno",
+      done: true,
+      assistant: "juno",
+    });
+  const isHeard = () => {
+    // One of the two always shows, and says the same as the microphone does.
+    expect(button("Mute") !== null).toBe(devices.isHeard);
+    expect(button("Muted") !== null).toBe(!devices.isHeard);
+    return devices.isHeard;
+  };
+  await connect();
+  await press("Timeline");
+  await speak();
+  expect(isHeard()).toBe(true);
+
+  // The connection drops and returns, or only the return is heard of.
+  for (const isDropTold of [true, false]) {
+    await press("Mute");
+    expect(isHeard()).toBe(false);
+    if (isDropTold) await say("session.connect_failed", {});
+    await connect();
+    await speak();
+    expect(isHeard()).toBe(true);
+  }
+
+  // A call that home refuses.
+  await press("Mute");
+  await press("Assistant");
+  await press("Talk to Juno");
+  expect(bodiesOf("call.mute").at(-1)).toEqual({ muted: false });
+  await press("Timeline");
+  expect(isHeard()).toBe(true);
+
+  // The switch off ends the conversation, as End does.
+  await press("Mute");
+  await press("Settings");
+  await press("Voice");
+  await press("Listening");
+  const inView = screen.getByRole("switch", {
+    name: "While Heem is open and in view",
+  });
+  answers["call.end"] = ["voice.closed", {}];
+  for (const isOn of [false, true]) {
+    answers["device_copy.web_app_listening_choose"] = listening(isOn);
+    await act(async () => {
+      fireEvent.click(inView);
+    });
+    expect(devices.openMicrophones).toBe(isOn ? 1 : 0);
+    expect(devices.isHeard).toBe(isOn);
+    expect(button("Mute") ?? button("Muted")).toBeNull();
+    // Only the one conversation: switching it on ends nothing.
+    expect(bodiesOf("call.end")).toHaveLength(1);
+  }
+  await speak();
+  expect(isHeard()).toBe(true);
+});
+
+test("the page Listening has its own address, and its switches act at once", async () => {
+  history.replaceState(null, "", "/app/settings/voice/listening");
+  const { say, answers, bodiesOf } = await openPage({
+    "device_copy.identity_read": signedInAs,
+    "device_copy.enrolment_read": voice(1),
+    "device_copy.web_app_listening_read": listening(false),
+    "device_copy.web_app_listening_choose": listening(true),
+    "device_copy.settings_save": [
+      "device_copy.settings_saved",
+      {
+        results: [
+          {
+            owner: { type: "device", device: "d1" },
+            setting_key: "conversation_mode",
+            outcome: { type: "applied", version: 1 },
+          },
+        ],
+      },
+    ],
+  });
+  await say(...welcome("d1", "ada"));
+  expect(window.location.pathname).toBe("/app/settings/voice/listening");
+  const inView = () =>
+    screen.getByRole("switch", { name: "While Heem is open and in view" });
+  const isOn = (one: HTMLElement) => one.getAttribute("aria-checked");
+  expect(isOn(inView())).toBe("false");
+  await act(async () => {
+    fireEvent.click(inView());
+  });
+  expect(isOn(inView())).toBe("true");
+  expect(devices.openMicrophones).toBe(1);
+  expect(bodiesOf("device_copy.web_app_listening_choose")).toEqual([
+    { while_page_in_view: true },
+  ]);
+
+  const listensOn = screen.getByRole("switch", {
+    name: "Listen on without the wake word",
+  });
+  await act(async () => {
+    fireEvent.click(listensOn);
+  });
+  expect(isOn(listensOn)).toBe("true");
+  expect(bodiesOf("device_copy.settings_save")).toMatchObject([
+    {
+      changes: [
+        {
+          owner: { type: "device", device: "d1" },
+          setting_key: "conversation_mode",
+          value: "continuous",
+        },
+      ],
+    },
+  ]);
+
+  // Not kept: it goes back, and the microphone with it.
+  answers["device_copy.web_app_listening_choose"] = [
+    "device_copy.read_failed",
+    { reason: "full" },
+  ];
+  await act(async () => {
+    fireEvent.click(inView());
+  });
+  expect(isOn(inView())).toBe("true");
+  expect(screen.getByText(/Your changes were not saved/)).toBeTruthy();
+});
+
+test("the page Listening says what is missing: a recorded voice, and the certificate", async () => {
+  devices.hasCertificate = false;
+  history.replaceState(null, "", "/app/settings/voice/listening");
+  const { say } = await openPage({
+    "device_copy.identity_read": signedInAs,
+    "device_copy.enrolment_read": voice(),
+    "device_copy.web_app_listening_read": listening(false),
+    "device_copy.web_app_listening_choose": listening(true),
+  });
+  await say(...welcome("d1", "ada"));
+  const listensOn = screen.getByRole("switch", {
+    name: "Listen on without the wake word",
+  });
+  expect((listensOn as HTMLButtonElement).disabled).toBe(true);
+  await act(async () => {
+    fireEvent.click(
+      screen.getByRole("switch", { name: "While Heem is open and in view" }),
+    );
+  });
+  expect(
+    screen.getAllByText(/needs the certificate of your home/).length,
+  ).toBeGreaterThan(0);
+  await press("Record your voice");
+  expect(window.location.pathname).toBe("/app/settings/voice");
+});
+
 /** A personal browser with its assistant, a call to it started by a touch. */
 async function startCall() {
   const page = await openPage({ "device_copy.identity_read": signedInAs });
@@ -597,6 +822,7 @@ test("a refused microphone is told on every screen of the call, and typing stays
       expect(
         screen.getByRole("textbox", { name: "Message Juno" }),
       ).toBeTruthy();
+      expect(screen.queryByText(/Say something/)).toBeNull();
       await press("End");
       expect(bar()).toEqual([]);
       cleanup();

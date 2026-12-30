@@ -37,6 +37,18 @@ it("opens the link the server made", async () => {
   ]);
 });
 
+it("opens nothing, without an error, when a call began while the link was made", async () => {
+  const { opened, openUrl } = opener();
+  const bridge = bridgeReplying("admin_link.created", {
+    url: "https://admin.example/#admin_link=abc",
+  });
+  let isInCall = false;
+  const result = openAdminPanel(bridge, openUrl, "feedback/r", () => !isInCall);
+  isInCall = true;
+  expect(await result).toEqual({ ok: true });
+  expect(opened).toEqual([]);
+});
+
 it("gives an error and opens nothing when it is refused", async () => {
   const { opened, openUrl } = opener();
   const bridge = bridgeReplying("admin.refused", { reason: "service_failed" });

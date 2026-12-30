@@ -94,6 +94,7 @@ import { ShortcutsPage } from "./ShortcutsPage";
 import {
   assistantSettings,
   desktopOnlySettings,
+  listeningPageId,
   type SettingDefinition,
   type SettingsStore,
   type SettingValue,
@@ -109,6 +110,11 @@ import type { KnownHouseholdDevices } from "./useHouseholdDevices";
 import { useListening } from "./useListening";
 import { useNarrowSettings } from "./useNarrowSettings";
 import { useSettingsDraft } from "./useSettingsDraft";
+import {
+  useHearsInView,
+  WebAppListeningPage,
+  type WebAppListeningSetup,
+} from "./WebAppListeningPage";
 import {
   YourVoicePage,
   type YourVoiceSetup,
@@ -221,6 +227,13 @@ export type SettingsViewProps = {
    */
   phoneSettingsApi?: PhoneSettingsApi;
   /**
+   * The Listening page of a web app in the Voice group. It is told and asked for
+   * as a group of its own, `listeningPageId`.
+   */
+  webAppListening?: WebAppListeningSetup;
+  /** Goes back from that page to its group, as `goBackToList` does. */
+  goBackToVoice?: () => boolean;
+  /**
    * The page "Your voice" in the Voice group. Without it there is no such
    * page (a household computer).
    */
@@ -322,6 +335,9 @@ function AboutNotLoaded(_: { className?: string }) {
 const noAssistants: { assistantId: string; name: string }[] = [];
 const noDevices: KnownHouseholdDevices = { devices: [], notLoaded: false };
 
+/** The group that a page is in: `voice` of `voice/listening`. */
+const groupOf = (pageId: string | undefined) => pageId?.split("/")[0];
+
 const matches = (text: string, search: string) =>
   text.toLowerCase().includes(search.trim().toLowerCase());
 
@@ -353,6 +369,8 @@ export function SettingsView({
   goBackToList,
   hideListening = false,
   phoneSettingsApi,
+  webAppListening,
+  goBackToVoice,
   showOpeningScreen = false,
   showVibration = false,
   hideDesktopOnly = false,
@@ -378,6 +396,8 @@ export function SettingsView({
   );
   const commandKeys = useCommandKeys(commandKeysApi);
   const phoneListening = usePhoneListening(phoneSettingsApi);
+  const hearsInView = useHearsInView(webAppListening?.api);
+  const hasWebAppListening = webAppListening !== undefined;
   const appUpdate = useAppUpdate(appUpdateApi);
   const systemNotificationsState = useSystemNotificationsState(
     systemNotificationsApi,
@@ -386,7 +406,18 @@ export function SettingsView({
   const [search, setSearch] = useState("");
   const [asking, setAsking] = useState(false);
   const [leaveAfterSave, setLeaveAfterSave] = useState(false);
-  const [askedGroupId, setChosenGroupId] = useState(initialGroupId);
+  const [askedGroupId, setChosenGroupId] = useState(groupOf(initialGroupId));
+  // The page of the Voice group that shows. The desktop starts on Listening;
+  // the phone starts on the list, and "Your voice" opens a page of its own.
+  const [chosenVoicePage, setChosenVoicePage] = useState<
+    "listening" | "your_voice" | undefined
+  >(
+    hasWebAppListening && initialGroupId === listeningPageId
+      ? "listening"
+      : undefined,
+  );
+  const voicePage =
+    chosenVoicePage ?? (hideListening ? undefined : "listening");
   const chosenGroupId = askedGroupId ?? settingsGroups[0].group_id;
   const groupsNav = useRef<HTMLElement>(null);
   const backToList = useRef<HTMLDivElement>(null);
@@ -407,6 +438,14 @@ export function SettingsView({
   // The way back on a page takes the place of that page, when no list came
   // before it.
   const isBackToList = useRef(false);
+  const isBackToVoice = useRef(false);
+  const backToVoice = () => {
+    if (goBackToVoice?.()) return;
+    isBackToVoice.current = true;
+    setChosenVoicePage(undefined);
+  };
+  const backToVoiceNow = useRef(backToVoice);
+  backToVoiceNow.current = backToVoice;
   const goBackToListNow = useRef(goBackToList);
   goBackToListNow.current = goBackToList;
   const backToGroups = useCallback(() => {
@@ -414,16 +453,25 @@ export function SettingsView({
     isBackToList.current = true;
     showList();
   }, [showList]);
-  const shownGroupId = onList ? undefined : askedGroupId;
+  const isAtListening =
+    hasWebAppListening && askedGroupId === "voice" && voicePage === "listening";
+  const shownGroupId = onList
+    ? undefined
+    : isAtListening
+      ? listeningPageId
+      : askedGroupId;
   const wasNarrow = useRef(narrow);
   const onGroupShownNow = useRef(onGroupShown);
   onGroupShownNow.current = onGroupShown;
   // `onList` too: also a page without a name of its own goes back to the list.
   useEffect(() => {
     const byItself =
-      wasNarrow.current !== narrow || (onList && isBackToList.current);
+      wasNarrow.current !== narrow ||
+      (onList && isBackToList.current) ||
+      isBackToVoice.current;
     wasNarrow.current = narrow;
     isBackToList.current = false;
+    isBackToVoice.current = false;
     onGroupShownNow.current?.(shownGroupId, byItself);
   }, [shownGroupId, narrow, onList]);
   // The results of a search show under its field, in place of the list.
@@ -455,18 +503,14 @@ export function SettingsView({
       : backToList.current?.querySelector<HTMLElement>("button");
     next?.focus();
   }, [onList, narrow]);
-  // The page of the Voice group that shows. The desktop starts on Listening;
-  // the phone starts on the list, and "Your voice" opens a page of its own.
-  const [chosenVoicePage, setChosenVoicePage] = useState<
-    "listening" | "your_voice" | undefined
-  >();
-  const voicePage =
-    chosenVoicePage ?? (hideListening ? undefined : "listening");
   const yourVoiceOnPhone = useDrawnAsPhone(yourVoice?.app);
+  // A web app draws both pages of the group alike.
+  const webAppListeningOnPhone = hasWebAppListening && yourVoiceOnPhone;
   const [yourVoiceKind, setYourVoiceKind] = useState<
     EnrolmentScreen["kind"] | undefined
   >();
-  const voiceGroupShown = !hideListening || !!yourVoice || !!phoneSettingsApi;
+  const voiceGroupShown =
+    !hideListening || !!yourVoice || !!phoneSettingsApi || hasWebAppListening;
   const voiceShown =
     voiceGroupShown && !search.trim() && chosenGroupId === "voice";
   // The accent's page, in place of the Look group's settings.
@@ -521,11 +565,28 @@ export function SettingsView({
     setSearch("");
     setAccentPageOpen(false);
     setReportPage(undefined);
+    const { groupId } = groupRequest;
+    if (hasWebAppListening) {
+      setChosenVoicePage((page) =>
+        groupId === listeningPageId
+          ? "listening"
+          : page === "listening"
+            ? undefined
+            : page,
+      );
+    }
     // The list keeps the group it came from, for the focus.
-    if (groupRequest.groupId === undefined && narrow) return showList();
-    setChosenGroupId(groupRequest.groupId);
+    if (groupId === undefined && narrow) return showList();
+    setChosenGroupId(groupOf(groupId));
     showPage();
-  }, [groupRequest, seenGroupRequest, narrow, showList, showPage]);
+  }, [
+    groupRequest,
+    seenGroupRequest,
+    hasWebAppListening,
+    narrow,
+    showList,
+    showPage,
+  ]);
 
   // Leaving the page "Your voice" while it records goes through the area's
   // "Stop recording?" sheet first: the area is told with `voiceLeaveRequest`
@@ -604,6 +665,8 @@ export function SettingsView({
         leaveYourVoice(() => setChosenVoicePage(undefined));
       else if (phoneSettingsApi && voicePage === "listening")
         setChosenVoicePage(undefined);
+      else if (webAppListeningOnPhone && !onList && isAtListening)
+        backToVoiceNow.current();
       // A narrow page goes back to the list first. What was changed stays.
       else if (narrow && !onList) leaveYourVoice(backToGroups);
       else if (saving) return;
@@ -623,6 +686,8 @@ export function SettingsView({
     yourVoiceOnPhone,
     voiceShown,
     phoneSettingsApi,
+    webAppListeningOnPhone,
+    isAtListening,
     voicePage,
     leaveYourVoice,
     narrow,
@@ -904,6 +969,16 @@ export function SettingsView({
     );
   };
 
+  const webAppListeningPage = (setup: WebAppListeningSetup) => (
+    <WebAppListeningPage
+      setup={setup}
+      voiceRecorded={voiceRecorded}
+      onRecordVoice={
+        yourVoice ? () => setChosenVoicePage("your_voice") : undefined
+      }
+    />
+  );
+
   const playingDock = playingRow ? (
     <div className="flex-none pt-2 pr-[calc(var(--s-3)+var(--safe-right,0px))] pb-[calc(var(--s-3)+var(--safe-bottom,0px))] pl-[calc(var(--s-3)+var(--safe-left,0px))]">
       {playingRow}
@@ -931,7 +1006,8 @@ export function SettingsView({
     !search &&
     !accentShown &&
     !reportPage &&
-    !(yourVoiceOnPhone && voiceShown && voicePage === "your_voice");
+    !(yourVoiceOnPhone && voiceShown && voicePage === "your_voice") &&
+    !(webAppListeningOnPhone && isAtListening);
 
   const searchFor = (next: string) => {
     // Narrow, the search is on the list: clearing it shows that.
@@ -946,6 +1022,8 @@ export function SettingsView({
       setSearch("");
       setAccentPageOpen(false);
       setReportPage(undefined);
+      // The group opens on its list, as its address says.
+      if (isAtListening) setChosenVoicePage(undefined);
       setChosenGroupId(groupId);
       showPage();
     });
@@ -1212,6 +1290,20 @@ export function SettingsView({
                       }
                     />
                   ) : null}
+                  {webAppListening ? (
+                    <Row
+                      title="Listening"
+                      selected={voicePage === "listening"}
+                      onClick={() =>
+                        leaveYourVoice(() => setChosenVoicePage("listening"))
+                      }
+                      end={
+                        hearsInView === undefined ? undefined : (
+                          <RowValue>{hearsInView ? "On" : "Off"}</RowValue>
+                        )
+                      }
+                    />
+                  ) : null}
                   {yourVoice ? (
                     <Row
                       title="Your voice"
@@ -1282,6 +1374,34 @@ export function SettingsView({
                     </TopRoom>
                   </div>
                 </div>
+              ) : null}
+              {webAppListening && voicePage === "listening" ? (
+                webAppListeningOnPhone ? (
+                  <div className="absolute inset-[0px] z-10 flex flex-col bg-bg">
+                    <TopDock className="pt-[calc(0.75rem+var(--safe-top,0px))]! pr-[var(--safe-right,0px)] pl-[var(--safe-left,0px)]">
+                      <div className="mx-3">
+                        <TopBar
+                          title="Listening"
+                          backLabel="Voice"
+                          onBack={backToVoice}
+                        />
+                      </div>
+                    </TopDock>
+                    <div className={phonePageScroll}>
+                      <TopRoom extra="var(--safe-top, 0px)">
+                        {webAppListeningPage(webAppListening)}
+                      </TopRoom>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="relative flex min-h-[0] min-w-[0] flex-1 flex-col overflow-y-auto p-4">
+                    <PageHead
+                      path={["Settings", "Voice", "Listening"]}
+                      title="Listening"
+                    />
+                    {webAppListeningPage(webAppListening)}
+                  </div>
+                )
               ) : null}
               {/* The page "Your voice" stays mounted while the group shows, so the
               list keeps its value. On the phone it opens over the list, with

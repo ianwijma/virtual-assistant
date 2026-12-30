@@ -5909,6 +5909,20 @@ card_names: Array<string>,
  */
 wake_word_phrases: Array<string>, };
 
+export type DeviceWebAppListeningRead = Record<string, never>;
+
+export type DeviceWebAppListeningChoose = { 
+/**
+ * It hears the wake word while its page is open and in view.
+ */
+while_page_in_view: boolean, };
+
+export type DeviceWebAppListening = { 
+/**
+ * It hears the wake word while its page is open and in view.
+ */
+while_page_in_view: boolean, };
+
 export type DeviceListCreate = { 
 /**
  * The name of the new list.
@@ -7657,6 +7671,9 @@ export type Messages = {
   "device_copy.card_close": DeviceCardClose,
   "device_copy.wake_word_card_close": DeviceWakeWordCardClose,
   "device_copy.closed_cards": DeviceClosedCards,
+  "device_copy.web_app_listening_read": DeviceWebAppListeningRead,
+  "device_copy.web_app_listening_choose": DeviceWebAppListeningChoose,
+  "device_copy.web_app_listening": DeviceWebAppListening,
   "device_copy.list_create": DeviceListCreate,
   "device_copy.list_rename": DeviceListRename,
   "device_copy.list_kind_change": DeviceListKindChange,

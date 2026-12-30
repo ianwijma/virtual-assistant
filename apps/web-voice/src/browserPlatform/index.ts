@@ -11,6 +11,7 @@ import { openPage } from "./openPage";
 import { createPageAddresses, forgetAddress } from "./pageAddresses";
 import { createSystemNotifications } from "./systemNotifications";
 import { createTappedNotifications } from "./tappedNotifications";
+import { createWebAppListening } from "./webAppListening";
 
 const loadAnew = () => window.location.reload();
 
@@ -47,8 +48,6 @@ export type BrowserPlatform = AppPlatform & {
 export const browserPlatform: BrowserPlatform = {
   isPhoneApp: false,
   canTalk: true,
-  // Not yet: a call starts with a touch.
-  hearsWakeWord: false,
   tellsLostCall: true,
   // It is only a name so far.
   leftOutAreas: ["clipboard"],
@@ -88,6 +87,11 @@ export const platformOfFrame = (
 ): AppPlatform => ({
   ...platform,
   reset: core.reset,
+  hearsWakeWord: {
+    subscribe: core.sound.subscribe,
+    get: core.sound.hearsWakeWord,
+  },
+  webAppListening: createWebAppListening(core.bridge, core.sound),
   enrolment: {
     recorder: createBrowserRecorder(core.sound),
     closedCards: createClosedCards(core.bridge),

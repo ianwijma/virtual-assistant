@@ -62,6 +62,8 @@ export type ConversationProps = Omit<
   listening?: boolean;
   /** Home cannot be reached: one line in the danger colour after the last bubble. */
   unreachable?: boolean;
+  /** Nobody can be heard, so an empty thread does not ask to say something. */
+  microphoneMissing?: boolean;
   /** The older words fade out at the top while the thread scrolls. */
   fade?: boolean;
   /** Called with the id of the bubble whose Try again was pressed. */
@@ -75,10 +77,12 @@ const dangerLine =
   "flex items-center gap-2 self-start rounded-xs bg-glass-solid px-2 py-1 type-label text-danger [font-weight:600]!";
 
 /** The sentence of a thread with nothing said yet. */
-function EmptySentence() {
+function EmptySentence(props: { microphoneMissing?: boolean }) {
   return (
     <div className="flex flex-1 items-center justify-center p-4 text-center text-text-2 [font:var(--bubble-font,var(--type-body))]">
-      Say something, or type below.
+      {props.microphoneMissing
+        ? "Type below."
+        : "Say something, or type below."}
     </div>
   );
 }
@@ -150,6 +154,7 @@ export function Conversation({
   textSize = "medium",
   listening,
   unreachable,
+  microphoneMissing,
   fade = true,
   onTryAgain,
   className,
@@ -229,7 +234,9 @@ export function Conversation({
         )}
       >
         <Chat textSize={textSize} className={empty ? "flex-1" : "mt-auto"}>
-          {empty ? <EmptySentence /> : null}
+          {empty ? (
+            <EmptySentence microphoneMissing={microphoneMissing} />
+          ) : null}
           <LeaveFootContext.Provider value={leaveFoot}>
             {entries.map((entry) => (
               <Entry key={entry.id} entry={entry} onTryAgain={onTryAgain} />

@@ -16,7 +16,7 @@ use js_sys::{Function, Uint8Array};
 use serde_json::json;
 use wasm_bindgen::JsValue;
 
-use crate::microphone_way::{MICROPHONE_FRAME_BYTES, MicrophoneWay};
+use crate::microphone_way::{ListensFor, MICROPHONE_FRAME_BYTES, MicrophoneWay};
 use crate::saved_copy::Notices;
 use crate::speech_player::{Output, Round, SpeechPlayer};
 
@@ -95,8 +95,8 @@ impl BrowserVoice {
     }
 
     /// The page starts to listen, on the connection of now, or stops.
-    pub fn set_listening(&self, is_listening: bool) {
-        self.microphone.set_listening(is_listening);
+    pub fn set_listening(&self, listens_for: Option<ListensFor>) {
+        self.microphone.set_listening(listens_for);
     }
 
     /// The page wants one take of its recording `recording_number`.

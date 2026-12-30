@@ -18,6 +18,8 @@ export type StageScreenProps = CallScreenProps & {
   /** The column with the conversation is shown. */
   chatShown: boolean;
   entries: ConversationEntry[];
+  /** The call has no microphone: the person can only type. */
+  microphoneMissing?: boolean;
   /** The text size of the chat column (the saved chat text size); small when not given. */
   textSize?: ChatTextSize;
   onSend: (text: string) => void;
@@ -52,6 +54,7 @@ export function StageScreen({
   onEnd,
   chatShown,
   entries,
+  microphoneMissing,
   textSize,
   onSend,
   draft,
@@ -116,7 +119,7 @@ export function StageScreen({
         <StageColumn
           docked
           className="mt-[var(--safe-top,0px)] mr-[var(--safe-right,0px)] mb-[var(--safe-bottom,0px)]"
-          conversation={{ entries, textSize }}
+          conversation={{ entries, textSize, microphoneMissing }}
           chatBar={{
             value: draft,
             onValueChange: onDraftChange,

@@ -122,6 +122,39 @@ test("the way back out of the settings is that of the browser", async () => {
   expect(history.length).toBe(entries);
 });
 
+test("the way back from the page Listening is that of the browser too", async () => {
+  isWide = false;
+  const width = window.innerWidth;
+  window.innerWidth = 390;
+  // Between the group in the list and the link of the hidden page "Your voice".
+  const pressBack = () =>
+    act(async () => {
+      const [, back] = screen.getAllByRole("button", { name: "Voice" });
+      if (back) fireEvent.click(back);
+    });
+  try {
+    await openAt("/app/settings/voice");
+    await isAt("/app/settings/voice");
+    await press("Listening");
+    await isAt("/app/settings/voice/listening");
+    const entries = history.length;
+    await pressBack();
+    await isAt("/app/settings/voice");
+    expect(history.length).toBe(entries);
+    cleanup();
+
+    // Nothing came before it: the group takes its place.
+    await openAt("/app/settings/voice/listening");
+    await isAt("/app/settings/voice/listening");
+    const before = history.length;
+    await pressBack();
+    await isAt("/app/settings/voice");
+    expect(history.length).toBe(before);
+  } finally {
+    window.innerWidth = width;
+  }
+});
+
 test("Back asks first when something is not saved, and Stay keeps the address", async () => {
   await openAt("/app/timeline");
   await isAt("/app/timeline");

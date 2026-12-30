@@ -1,7 +1,13 @@
 import { Banner, Button } from "@heem/ui";
-import type { SoundProblem } from "./browserSound";
+import type { SoundProblem, WakeWordProblem } from "./browserSound";
 
-const words: Record<SoundProblem, { says: string; button: string }> = {
+type Problem = SoundProblem | WakeWordProblem;
+
+const words: Record<Problem, { says: string; button: string }> = {
+  needs_touch: {
+    says: "Heem does not hear the wake word yet.",
+    button: "Start listening",
+  },
   refused: {
     says: "Heem may not use the microphone. Allow it in the browser, then try again. You can still type.",
     button: "Try again",
@@ -24,9 +30,12 @@ const words: Record<SoundProblem, { says: string; button: string }> = {
   },
 };
 
-/** Why talking does not work in this browser, and what the person can do. */
+/**
+ * Why talking does not work in this browser, or why the wake word is not heard,
+ * and what the person can do.
+ */
 export function SoundNotice(props: {
-  problem: SoundProblem;
+  problem: Problem;
   /** At the touch itself, which the browser may want before it plays. */
   onTryAgain: () => void;
   /** The page that explains the certificate, on the plain address of home. */

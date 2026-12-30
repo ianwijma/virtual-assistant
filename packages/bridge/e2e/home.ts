@@ -98,6 +98,8 @@ export async function setUpHome(
   tab: Page,
   server: TestServer,
   more: ServerMessage[] = [],
+  /** It is called with "Hey" and this name. */
+  assistantName = "Heem",
 ) {
   const address = "casa.invalid";
   const setUp: ServerMessage[] = [
@@ -135,7 +137,7 @@ export async function setUpHome(
     {
       type: "setup.ai_provider",
       body: {
-        assistant_name: "Heem",
+        assistant_name: assistantName,
         language: "en",
         provider_name: "openrouter",
         model_name: "stub",

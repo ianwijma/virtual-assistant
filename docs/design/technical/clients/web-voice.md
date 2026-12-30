@@ -217,8 +217,12 @@ voice need home, as on every client.
   with two switches, both off at first (decision 2726). "While Heem is open and
   in view" hears the wake word. "Listen on without the wake word" lets the
   assistant listen on after an answer, and needs the person's recorded voice.
+  The first is kept in this browser only and goes with the sign-in. The second
+  is the setting `conversation_mode` of the device.
 - **Some browsers want a touch before the page may listen,** after it was
-  loaded. Until then a bar says "Heem does not hear the wake word yet.", with
+  loaded, and also when it is seen again or home is back. The page starts by
+  itself only where the browser says that it asks the person nothing and plays
+  sound. Until then a bar says "Heem does not hear the wake word yet.", with
   the button "Start listening" (decision 2727). Any other touch on the page
   starts it too.
 - **A voice is recorded in the page as in the app,** in the set-up and under

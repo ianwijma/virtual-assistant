@@ -114,6 +114,8 @@ mod waiting_registration;
 
 /// The wallpaper gallery assigned to this device.
 mod wallpaper;
+/// When a web app hears the wake word.
+mod web_app_listening;
 use wallpaper as device_wallpaper;
 
 /// How long a save waits for the server's answer. After it the change is
@@ -1690,6 +1692,9 @@ impl DeviceCopy {
             return self.settle_refused(&choice.change_id, false).await;
         }
         if let Some(reply) = closed_cards::answer(&self.store, message).await {
+            return reply;
+        }
+        if let Some(reply) = web_app_listening::answer(&self.store, message).await {
             return reply;
         }
         if message.is::<DeviceRoomLightReadingsRead>() {

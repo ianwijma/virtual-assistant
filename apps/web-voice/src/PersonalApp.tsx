@@ -1,7 +1,7 @@
 import { AppFrame, type startAppFrame } from "@heem/app-frame";
 import { type AppPlatform, PlatformProvider } from "@heem/app-frame/platform";
 import { type MediaRelay, usePlayback } from "@heem/screens";
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import type { BrowserSound } from "./sound/browserSound";
 import { SoundNotice } from "./sound/SoundNotice";
 
@@ -37,13 +37,20 @@ export function PersonalApp({
   const { bridge, feed } = wiring.notificationHub;
   const { playback } = usePlayback(bridge, mediaRelay);
   const problem = useSyncExternalStore(sound.subscribe, sound.problem);
-  const callNotice = problem && (
-    <SoundNotice
-      problem={problem}
-      onTryAgain={sound.tryAgain}
-      onShowCertificate={() => platform.openCertificatePage?.()}
-    />
+  const wakeWordProblem = useSyncExternalStore(
+    sound.subscribe,
+    sound.wakeWordProblem,
   );
+  // From the start, not only once the settings show the switch.
+  useEffect(() => platform.webAppListening?.subscribe(() => {}), [platform]);
+  const noticeOf = (what: typeof problem | typeof wakeWordProblem) =>
+    what && (
+      <SoundNotice
+        problem={what}
+        onTryAgain={sound.tryAgain}
+        onShowCertificate={() => platform.openCertificatePage?.()}
+      />
+    );
   return (
     <PlatformProvider platform={platform}>
       <AppFrame
@@ -53,7 +60,8 @@ export function PersonalApp({
         playback={playback}
         onCard={onCard}
         onReachHome={onReachHome}
-        callNotice={callNotice}
+        callNotice={noticeOf(problem)}
+        wakeWordNotice={noticeOf(wakeWordProblem)}
         listeningNow={
           problem && problem !== "no_sound" ? noMicrophone : undefined
         }

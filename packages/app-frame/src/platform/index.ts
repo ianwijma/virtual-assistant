@@ -20,6 +20,7 @@ export type { ListeningApi, ListeningStatus } from "../settings/listening";
 export type { MicrophoneApi, MicrophoneInput } from "../settings/microphone";
 export type { PhoneSettingsApi } from "../settings/phoneSettings";
 export type { ResetApi } from "../settings/resetApi";
+export type { WebAppListeningApi } from "../settings/WebAppListeningPage";
 export { deviceForm } from "../setup/device-form";
 export type { FoundServer } from "../setup/serverSearch";
 export type {

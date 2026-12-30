@@ -19,6 +19,9 @@ export type FromSoundPort =
   /** How many samples of speech were played in this round. */
   | { round: number; heardSamples: number };
 
+/** What the page listens for: a call, or outside a call too, the wake word. */
+export type ListensFor = "call" | "wake_word";
+
 /** One take of a recording of the person's voice. */
 export type TakeKind = "sentence" | "wake_word";
 
@@ -42,7 +45,7 @@ export type Recorded = {
  */
 type SoundRequest =
   | { soundPort: MessagePort | null }
-  | { listening: number | null }
+  | { listening: number | null; listensFor: ListensFor }
   | { take: { listening: number; kind: TakeKind } | null }
   | { microphoneQuiet: true };
 
@@ -55,9 +58,10 @@ export interface CoreSound {
    * Only the frames of this time of listening go out, which the worklet names
    * with the same number. Without one none do, also none that are still on their
    * way: frames and messages take different ways, so a late frame would come
-   * after the mute or the end of the call.
+   * after the mute or the end of the call. For a call, the default, they go out
+   * only while that call is on.
    */
-  listen(listening: number | undefined): void;
+  listen(listening: number | undefined, listensFor?: ListensFor): void;
   /**
    * Send silence, so that the server ends the turn. Call it before the
    * `call.mute` that goes with it.
@@ -81,7 +85,8 @@ export function coreSoundOf(worker: Worker): CoreSound {
   return {
     join: (port) => ask({ soundPort: port }, [port]),
     leave: () => ask({ soundPort: null }),
-    listen: (listening) => ask({ listening: listening ?? null }),
+    listen: (listening, listensFor = "call") =>
+      ask({ listening: listening ?? null, listensFor }),
     microphoneQuiet: () => ask({ microphoneQuiet: true }),
     startTake: (listening, kind) => ask({ take: { listening, kind } }),
     endRecording: () => ask({ take: null }),
@@ -102,7 +107,7 @@ export interface SoundingCore {
   setSpeaker(speaker: ((what: ToSpeaker) => void) | undefined): void;
   speechHeard(round: number, samples: number): void;
   /** For the connection of now: a frame goes out on no later one. */
-  setListening(isListening: boolean): void;
+  setListening(isListening: boolean, isForWakeWord: boolean): void;
   microphoneFrame(bytes: Uint8Array): void;
   microphoneQuiet(): void;
   /** Until `endRecording` a frame goes to the recording, and never out. */
@@ -117,8 +122,12 @@ export function soundRequests(core: SoundingCore) {
   let allowed: number | null = null;
   return (request: object) => {
     if ("listening" in request) {
-      allowed = request.listening as number | null;
-      core.setListening(allowed !== null);
+      const { listening, listensFor } = request as Extract<
+        SoundRequest,
+        { listensFor: ListensFor }
+      >;
+      allowed = listening;
+      core.setListening(listening !== null, listensFor === "wake_word");
     }
     if ("take" in request) {
       const take = request.take as { listening: number; kind: TakeKind } | null;

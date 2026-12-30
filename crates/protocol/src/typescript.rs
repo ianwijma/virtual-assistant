@@ -662,6 +662,9 @@ pub fn protocol_ts() -> String {
     o.message::<device_copy::DeviceCardClose>();
     o.message::<device_copy::DeviceWakeWordCardClose>();
     o.message::<device_copy::DeviceClosedCards>();
+    o.message::<device_copy::DeviceWebAppListeningRead>();
+    o.message::<device_copy::DeviceWebAppListeningChoose>();
+    o.message::<device_copy::DeviceWebAppListening>();
     o.message::<device_copy::DeviceListCreate>();
     o.message::<device_copy::DeviceListRename>();
     o.message::<device_copy::DeviceListKindChange>();

@@ -57,6 +57,11 @@ export interface SoundDevices {
   }): Promise<OpenMicrophone>;
   /** False on a page without a trusted certificate. */
   mayOpenMicrophone(): boolean;
+  /**
+   * Whether the browser opens it without asking the person. False when it does
+   * not say, as some browsers. It never rejects.
+   */
+  isMicrophoneAllowed(): Promise<boolean>;
   openOutput(onChange: () => void): SoundOutput;
 }
 
@@ -75,6 +80,15 @@ const mayOpenMicrophone = () =>
 
 export const browserSoundDevices: SoundDevices = {
   mayOpenMicrophone,
+
+  async isMicrophoneAllowed() {
+    try {
+      const asked = { name: "microphone" as PermissionName };
+      return (await navigator.permissions.query(asked)).state === "granted";
+    } catch {
+      return false;
+    }
+  },
 
   async openMicrophone({ onLost, onBack }) {
     if (!mayOpenMicrophone()) throw new MicrophoneError("no_certificate");

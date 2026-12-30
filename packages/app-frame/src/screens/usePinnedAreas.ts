@@ -1,6 +1,7 @@
 import type {
   Bridge,
   DeviceIdentity,
+  DeviceSettingSaveOutcome,
   DeviceSettings,
   DeviceSettingsSaved,
   SettingOwner,
@@ -46,15 +47,25 @@ export function readDeviceSetting(
  * in `saved`, which is moved on to the version the save made.
  */
 export async function saveDeviceSetting(
+  ...asked: Parameters<typeof tryToSaveDeviceSetting>
+): Promise<void> {
+  await tryToSaveDeviceSetting(...asked);
+}
+
+/**
+ * The same, and gives how it ended, such as `waiting`: kept here until home can
+ * be reached. None on a device without an id.
+ */
+export async function tryToSaveDeviceSetting(
   bridge: Bridge,
   saved: SavedSetting,
   settingKey: string,
   value: unknown,
-): Promise<void> {
+): Promise<DeviceSettingSaveOutcome["type"] | undefined> {
   if (!saved.owner) {
     const reply = await bridge.request("device_copy.identity_read", {});
     const { device_id } = reply.body as DeviceIdentity;
-    if (!device_id) return;
+    if (!device_id) return undefined;
     saved.owner = { type: "device", device: device_id };
   }
   const reply = await bridge.request("device_copy.settings_save", {
@@ -72,6 +83,7 @@ export async function saveDeviceSetting(
   )?.outcome;
   if (outcome?.type === "applied") saved.version = outcome.version;
   else if (outcome?.type === "stale") saved.version = outcome.current_version;
+  return outcome?.type;
 }
 
 /**

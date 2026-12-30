@@ -8,8 +8,18 @@ export type OpenAdminResult = { ok: true } | { ok: false; error: string };
 /** No link came, with the words for the person. */
 class NoLink extends Error {}
 
-/** Asks the server for a one-time admin link. Rejects with `NoLink` when it says no. */
-async function askForLink(bridge: Bridge, page?: string): Promise<string> {
+/** The link came, and is not wanted any more. */
+class NotWanted extends Error {}
+
+/**
+ * Asks the server for a one-time admin link. Rejects with `NoLink` when it says
+ * no, and with `NotWanted` when `mayOpen` does once the link is there.
+ */
+async function askForLink(
+  bridge: Bridge,
+  page?: string,
+  mayOpen?: () => boolean,
+): Promise<string> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const timeout = new Promise<"timeout">((resolve) => {
@@ -28,6 +38,7 @@ async function askForLink(bridge: Bridge, page?: string): Promise<string> {
     if (reply.type !== "admin_link.created") {
       throw new NoLink("The server could not make the admin link.");
     }
+    if (mayOpen && !mayOpen()) throw new NotWanted();
     const { url } = reply.body as AdminLinkCreated;
     // The address ends with `#admin_link=...`: the page goes after it.
     return page === undefined ? url : `${url}&page=${encodeURIComponent(page)}`;
@@ -44,19 +55,25 @@ async function askForLink(bridge: Bridge, page?: string): Promise<string> {
  *
  * `openUrl` is called at once, before the link is there: a browser opens a tab
  * only at the touch itself. So call this in the touch too.
+ *
+ * `mayOpen` is asked right before the address is used, since the person may have
+ * done something else meanwhile. When it says no, nothing opens, and that is no
+ * error.
  */
 export async function openAdminPanel(
   bridge: Bridge,
   openUrl: (url: Promise<string>) => Promise<void>,
   page?: string,
+  mayOpen?: () => boolean,
 ): Promise<OpenAdminResult> {
-  const link = askForLink(bridge, page);
+  const link = askForLink(bridge, page, mayOpen);
   // `openUrl` may fail before it waits for the link.
   link.catch(() => {});
   try {
     await openUrl(link);
     return { ok: true };
   } catch (error) {
+    if (error instanceof NotWanted) return { ok: true };
     return {
       ok: false,
       error:

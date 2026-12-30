@@ -1,4 +1,8 @@
-import { createBridge, type Envelope } from "@heem/bridge";
+import {
+  createBridge,
+  type DeviceWebAppListening,
+  type Envelope,
+} from "@heem/bridge";
 import type { CoreSound } from "@heem/bridge/core-sound";
 import type { SavedCopyBridge } from "@heem/bridge/saved-copy-worker";
 import type { CoreEvents } from "./bridge";
@@ -38,6 +42,7 @@ export function openFakeCore(
   let trySaving = 0;
   let hasConfirmed = false;
   let nextLine = 1;
+  let listening: DeviceWebAppListening = { while_page_in_view: false };
   const say = (type: string, body: unknown, re?: number) => {
     const envelope: Envelope = { type, id: nextId++, body, re };
     queueMicrotask(() => receive(JSON.stringify(envelope)));
@@ -106,6 +111,12 @@ export function openFakeCore(
     "voice.typed": ({ text }: { text: string }) => {
       answerFakeWords(say, text, nextLine);
       nextLine += 2;
+    },
+    "device_copy.web_app_listening_read": (_, id) =>
+      say("device_copy.web_app_listening", listening, id),
+    "device_copy.web_app_listening_choose": (body, id) => {
+      listening = body;
+      say("device_copy.web_app_listening", listening, id);
     },
     "session.forget_sign_in": (_, id) => say("session.forget_sign_in", {}, id),
     "admin_confirmation.request_code": (_, id) =>
