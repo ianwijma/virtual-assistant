@@ -44,12 +44,15 @@ export function usePageNotices(
     setIsLoading(false);
   };
   // Nothing takes over before the answer: after it the files of this page are gone.
-  const askAndLoad = () => pageLeave.current?.askFirst(() => void load());
+  const askAndLoad = () => {
+    if (!isLoading) pageLeave.current?.askFirst(() => void load());
+  };
   const acknowledge = () => {
     readyNoticeAnswer.keep("ok");
     setIsReadyTold(true);
   };
   return {
+    askAndLoad,
     opensWithoutHome,
     // Loading ends a call or a recording, so it comes after that.
     newerPageNotice:

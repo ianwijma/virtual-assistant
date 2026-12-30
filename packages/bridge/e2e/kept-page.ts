@@ -6,7 +6,7 @@ import {
   expect,
   type Page,
 } from "@playwright/test";
-import { inBrowser } from "./browser";
+import { inBrowser, test } from "./browser";
 import { SERVER_PORT } from "./page-address";
 import { HOUSEHOLD_HOST } from "./talking";
 
@@ -66,11 +66,14 @@ export const keptPages = (tab: Page) =>
   }, CACHE_PREFIX);
 
 /** The browser has the page of this version, only that one, and uses it. */
-export async function isKept(tab: Page, version: string) {
-  await expect
-    .poll(() => keptPages(tab), { timeout: KEEP_WAIT_MS })
-    .toEqual([{ version, files: expect.any(Number) }]);
-  await expect
-    .poll(() => tab.evaluate(() => navigator.serviceWorker.controller !== null))
-    .toBe(true);
-}
+export const isKept = (tab: Page, version: string) =>
+  test.step("until the open page is kept", async () => {
+    await expect
+      .poll(() => keptPages(tab), { timeout: KEEP_WAIT_MS })
+      .toEqual([{ version, files: expect.any(Number) }]);
+    await expect
+      .poll(() =>
+        tab.evaluate(() => navigator.serviceWorker.controller !== null),
+      )
+      .toBe(true);
+  });

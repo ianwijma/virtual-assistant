@@ -217,16 +217,16 @@ test("a newer page does not take over or load when it may not any more, and stay
   await page.loadNewest({ mayLoad: () => false });
   isOffered();
   expect(registration.active).toBe(running);
-  // Or right after the take-over.
-  await page.loadNewest({
-    mayLoad: () => registration.active === running,
-  });
+  expect(reload).not.toHaveBeenCalled();
+  // One that starts after the take-over: the files are gone, so it loads anew.
+  await page.loadNewest({ mayLoad: () => registration.active === running });
+  expect(registration.active).not.toBe(running);
+  expect(reload).toHaveBeenCalledOnce();
+  // The browser asked about words of that moment, and the person stayed.
   await page.lookForNewer();
   isOffered();
-  expect(registration.active).not.toBe(running);
-  expect(reload).not.toHaveBeenCalled();
   await page.loadNewest({ mayLoad: () => true });
-  expect(reload).toHaveBeenCalledOnce();
+  expect(reload).toHaveBeenCalledTimes(2);
 });
 
 test("a page that only waited does not take over on an older home", async () => {

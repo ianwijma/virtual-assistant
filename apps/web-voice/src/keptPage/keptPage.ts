@@ -124,11 +124,11 @@ export function createKeptPage(
   let isForgotten = false;
   // Another worker took over, and the page loads anew for it.
   let isReplaced = false;
-  // The newer page was let in. Until the page loads anew it is still offered: a
-  // call may have started just then.
+  // The newer page was let in. Until the page loads anew it is still offered: the
+  // browser may ask about words that were typed just then, and the person stays.
   let isLetIn = false;
-  /** Of the last `loadNewest`. For another tab's take-over it stays true. */
-  let mayReload: () => boolean = () => true;
+  // The files of this page go: nothing keeps it from loading anew.
+  let mustLoad = false;
   /** What home said last. */
   let homeVersion: string | undefined;
   // How often a page of this home could not be stored, or was refused. A lost
@@ -324,6 +324,8 @@ export function createKeptPage(
     // It was stored before home took a step back.
     if (home && isOlderVersion(home, theirs.version)) return false;
     if (isOver()) return false;
+    // The new worker deletes the files of this page: from here on it loads anew.
+    mustLoad = true;
     isLetIn = true;
     next.postMessage({ type: TAKE_OVER });
     await reaches(next, ["activated", "redundant"]);
@@ -354,7 +356,9 @@ export function createKeptPage(
       failures !== failuresBefore &&
       ours !== undefined &&
       !isOlderVersion(homeNow, ours.version);
-    if (isBroken || isStuck) await forget();
+    if (!isBroken && !isStuck) return;
+    mustLoad = true;
+    await forget();
   };
 
   return {
@@ -378,7 +382,7 @@ export function createKeptPage(
         // The first worker keeps the page that is open here: nothing changes.
         if (hadWorker) {
           isReplaced = true;
-          if (mayReload()) reload();
+          reload();
         }
         hadWorker = true;
       });
@@ -430,8 +434,8 @@ export function createKeptPage(
      * Load the page anew, as the newest that home has. A plain reload gives the
      * kept page again. `isBroken`: the kept page does not work, so home's is
      * better, also when it is older. `mayLoad` is asked right before the newer page
-     * takes over, and again before the page loads anew: when not, this comes back
-     * and the page stays.
+     * takes over, or before a load without one: when not, this comes back and the
+     * page stays. After a take-over nothing is asked any more.
      */
     async loadNewest({
       isBroken = false,
@@ -441,7 +445,7 @@ export function createKeptPage(
       mayLoad?: () => boolean;
     } = {}) {
       isReplaced = false;
-      mayReload = mayLoad;
+      mustLoad = false;
       let isLate = false;
       if (browser) {
         await within(
@@ -450,7 +454,7 @@ export function createKeptPage(
         );
       }
       isLate = true;
-      if (!isReplaced && mayLoad()) reload();
+      if (!isReplaced && (mustLoad || mayLoad())) reload();
     },
 
     /** The next page comes from home, and this one keeps nothing any more. */

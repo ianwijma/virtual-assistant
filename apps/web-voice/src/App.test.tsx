@@ -1418,11 +1418,25 @@ test("a page that does not fit the server any more loads the newest", async () =
   });
   await say(...welcome("d1", "ada"));
   expect(keptPage.lookForNewer).toHaveBeenCalledOnce();
+  await press("Chat");
+  fireEvent.change(screen.getByRole("textbox", { name: /^Message/ }), {
+    target: { value: "Hello" },
+  });
   await say("session.update_needed", { behind: "app" });
   expect(button("Try again")).not.toBeNull();
   await say("session.connect_failed", {});
+  // With words in Chat it asks first, as Load does.
   await press("Try again");
-  expect(keptPage.loadNewest).toHaveBeenCalledOnce();
+  expect(question()).toBeTruthy();
+  await press("Stay");
+  expect(keptPage.loadNewest).not.toHaveBeenCalled();
+  await press("Try again");
+  await press("Discard");
+  await waitFor(() => expect(keptPage.loadNewest).toHaveBeenCalledOnce());
+  const [{ mayLoad }] = keptPage.loadNewest.mock.calls[0] as unknown as [
+    { mayLoad: () => boolean },
+  ];
+  expect(mayLoad()).toBe(true);
   expect(loadAnew).not.toHaveBeenCalled();
   expect(bodiesOf("session.connect")).toEqual([]);
   expect(bodiesOf("session.retry")).toEqual([]);
@@ -1909,6 +1923,7 @@ test("a household browser on an outdated page is not reset, but loaded anew", as
     await act(() => vi.advanceTimersByTimeAsync(10_000));
     expect(screen.queryByText("Reset this app")).toBeNull();
     await press("Try again");
+    await act(() => vi.advanceTimersByTimeAsync(0));
     expect(keptPage.loadNewest).toHaveBeenCalledOnce();
     expect(clearCopy).not.toHaveBeenCalled();
 
@@ -2075,6 +2090,35 @@ test("a call that was lost is told before a newer page, on a household page too"
   await say(...welcome("d1"));
   expect(lost()).toBeTruthy();
   expect(newerPage()).toEqual([]);
+  // The settings cover that bar, and no other takes its place.
+  await press("Settings");
+  expect(newerPage()).toEqual([]);
+});
+
+test("a household page does not go idle while it asks about words in Chat", async () => {
+  vi.useFakeTimers();
+  try {
+    const { say, keep } = await openPage({
+      "device_copy.identity_read": ofHousehold,
+    });
+    await say(...welcome("d1"));
+    await keep({ isWhole: true, newerVersion: "0.0.2" });
+    await press("Show the areas");
+    await press("Chat");
+    const field = () =>
+      screen.getByRole<HTMLInputElement>("textbox", { name: /^Message/ });
+    fireEvent.change(field(), { target: { value: "Hello" } });
+    await press("Load");
+    await act(() => vi.advanceTimersByTimeAsync(200_000));
+    expect(question()).toBeTruthy();
+    await press("Stay");
+    expect(field().value).toBe("Hello");
+    // After the answer it goes idle as ever.
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    expect(isIdle()).toBe(true);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test("a newer page is not offered during a call or a spoken conversation", async () => {
@@ -2083,16 +2127,39 @@ test("a newer page is not offered during a call or a spoken conversation", async
   expect(newerPage()).toEqual([]);
   await press("End");
   expect(newerPage()).toHaveLength(1);
-  // A conversation that the wake word started.
-  await say("voice.text", {
-    line: 1,
-    from: "heard",
-    append: "Hey Juno",
-    done: true,
-    assistant: "juno",
-  });
-  expect(newerPage()).toEqual([]);
   await say("voice.closed", {});
+  // Listening on after an answer, and an end that is only told by the state.
+  await say("voice.state", { state: "follow_up" });
+  expect(newerPage()).toEqual([]);
+  await say("voice.state", { state: "idle" });
+  expect(newerPage()).toHaveLength(1);
+});
+
+test("a wake word stops an update that is under way, before any word is written", async () => {
+  devices.isAllowed = true;
+  const page = await openHousehold(listening(true));
+  await page.keep({ isWhole: true, newerVersion: "0.0.2" });
+  // It only listens for the wake word.
+  expect(devices.isHeard).toBe(true);
+  await page.say("voice.state", { state: "idle" });
+  const { mayLoad, stays } = await pressLoad(page);
+  expect(mayLoad?.()).toBe(true);
+
+  await page.say("voice.state", { state: "listening" });
+  expect(mayLoad?.()).toBe(false);
+  await stays();
+  expect(newerPage()).toEqual([]);
+
+  // Woken again while the first one closed: home tells the state once more.
+  await page.say("voice.closed", {});
+  await page.say("voice.state", { state: "listening" });
+  expect(newerPage()).toEqual([]);
+  await page.say("voice.closed", {});
+  expect(newerPage()).toHaveLength(1);
+
+  await page.say("voice.state", { state: "thinking" });
+  await page.say(...homeAway);
+  await page.say(...welcome("d1"));
   expect(newerPage()).toHaveLength(1);
 });
 
@@ -2246,6 +2313,7 @@ test("a server that stays silent is told after a while, and may still answer", a
     });
     act(() => vi.advanceTimersByTime(START_WAIT_MS));
     await press("Try again");
+    await act(() => vi.advanceTimersByTimeAsync(0));
     expect(keptPage.loadNewest).toHaveBeenCalledOnce();
     await say(...welcome("d1", "ada"));
     expect(button("Try again")).toBeNull();

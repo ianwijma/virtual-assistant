@@ -233,7 +233,7 @@ export type DesktopScreensProps = {
   /** This page now opens without home. Every other bar goes before it. */
   readyNotice?: ReactNode;
   /**
-   * Told whether these screens show a bar about a call, so that a frame around
+   * Told whether these screens have a bar about a call, so that a frame around
    * them (the household tablet) adds none of its own.
    */
   onCallNoticeChange?: (isShown: boolean) => void;
@@ -850,8 +850,8 @@ export function DesktopScreens({
     ) : session.signedIn ? (
       (newerPageNotice ?? wakeWordNotice ?? readyNotice)
     ) : undefined);
-  // The page in front of these screens shows the first with the folded call.
-  const isCallNoticeShown = Boolean(callNotice || (isLostCallTold && !covered));
+  // Also while a page in front covers the bar of a lost call: it goes first.
+  const isCallNoticeShown = Boolean(callNotice || isLostCallTold);
   useEffect(() => {
     onCallNoticeChange?.(isCallNoticeShown);
     return () => onCallNoticeChange?.(false);

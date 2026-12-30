@@ -73,6 +73,7 @@ export function TabletRoot({
   opensWithoutHome,
   onReachHome,
   onHoldsWordsChange,
+  isAskingToLeave = false,
 }: Pick<
   DesktopScreensProps,
   | "callNotice"
@@ -91,6 +92,11 @@ export function TabletRoot({
   idleNotice?: ReactNode;
   /** This page opens without home, which the settings then say. */
   opensWithoutHome?: boolean;
+  /**
+   * A question about words in Chat is open. The areas stay until it is answered:
+   * the idle screen would drop the words.
+   */
+  isAskingToLeave?: boolean;
   /** Whether a household computer hears. A tablet does not tell the page. */
   listeningNow?: ListeningStatus;
   /** What of the sound does not work in a call, where the app around it knows. */
@@ -108,6 +114,8 @@ export function TabletRoot({
   const [conversationOpen, setConversationOpen] = useState(false);
   const conversationOpenRef = useRef(false);
   conversationOpenRef.current = conversationOpen;
+  const isAskingNow = useRef(isAskingToLeave);
+  isAskingNow.current = isAskingToLeave;
   // The id of the `call.start` of the call that a button started, while it is
   // on. It lives here, not in the areas, which are unmounted while the idle
   // screen shows.
@@ -163,10 +171,14 @@ export function TabletRoot({
         if (!conversationOpenRef.current) return;
         setConversationOpen(false);
         // Words that are not saved stay on the screen: see `armReturn`.
-        setMode(sheetsHoldInput() ? "areas" : "idle");
+        const staysOpen = sheetsHoldInput() || isAskingNow.current;
+        setMode(staysOpen ? "areas" : "idle");
       }),
       // The session is lost: the conversation is lost with it.
-      bridge.on("session.connect_failed", () => setConversationOpen(false)),
+      bridge.on("session.connect_failed", () => {
+        setConversationOpen(false);
+        if (isAskingNow.current) setMode("areas");
+      }),
     ];
     return () => {
       for (const stop of stops) stop();
@@ -181,7 +193,7 @@ export function TabletRoot({
   const armReturn = useCallback(() => {
     window.clearTimeout(returnTimer.current);
     returnTimer.current = window.setTimeout(() => {
-      if (sheetsHoldInput()) armReturn();
+      if (sheetsHoldInput() || isAskingNow.current) armReturn();
       else setMode((current) => (current === "areas" ? "idle" : current));
     }, returnAfterMs.current);
   }, []);

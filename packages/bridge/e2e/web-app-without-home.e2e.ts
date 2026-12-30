@@ -223,19 +223,18 @@ async function expectRing(tab: Page, label: string, hasSound: boolean) {
     .getByRole("dialog", { name: new RegExp(`^${label}`) })
     .or(tab.getByRole("alert").filter({ hasText: label }));
   await expect(ring).toBeVisible({ timeout: RING_WAIT_MS });
-  const states = (await receivedOf(tab, "device_copy.timer_rings"))
+  const [first] = (await receivedOf(tab, "device_copy.timer_rings"))
     .flatMap(({ rings }) => rings)
-    .filter((one) => one.label === label)
-    .map(({ ring_state }) => ring_state);
-  expect(states[0]).not.toBe("missed");
+    .filter((one) => one.label === label);
+  expect(first?.ring_state).not.toBe("missed");
   if (hasSound) {
     await expect
       .poll(async () =>
-        (await sentOf(tab, "device_copy.timers_sounding")).flatMap(
-          ({ sounding_rings }) => sounding_rings,
-        ),
+        (await sentOf(tab, "device_copy.timers_sounding"))
+          .flatMap(({ sounding_rings }) => sounding_rings)
+          .map(({ timer_id }) => timer_id),
       )
-      .not.toEqual([]);
+      .toContain(first?.timer_id);
   }
   await ring.getByRole("button", { name: "Stop" }).click();
   await expect(ring).toHaveCount(0);
