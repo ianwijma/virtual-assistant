@@ -1,10 +1,23 @@
 // The built web app as another version of it: a copy with a mark in two of its
 // files, and a service worker that is built for that copy and version.
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { cp, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
-import { heemVersion } from "../../../scripts/heem-version";
+
+/**
+ * As `scripts/heem-version.ts` reads it. Playwright cannot load that one: it is in
+ * no package that says that it has modules.
+ */
+function readRealVersion() {
+  const cargo = join(import.meta.dirname, "../../../Cargo.toml");
+  const version = /\[workspace\.package\]\s+version = "([^"]+)"/.exec(
+    readFileSync(cargo, "utf8"),
+  )?.[1];
+  if (!version) throw new Error("Cargo.toml names no workspace version.");
+  return version;
+}
 
 const WEB_APP = join(import.meta.dirname, "../../../apps/web-voice");
 const MARK = "heem-test-page";
@@ -12,7 +25,7 @@ const MARK = "heem-test-page";
 export type OtherPage = { version: string; webAppDir: string };
 
 /** The version of the built core, which refuses an older server. */
-export const REAL_VERSION = heemVersion();
+export const REAL_VERSION = readRealVersion();
 /** Older than that, and as long. */
 export const OLDER_THAN_REAL = REAL_VERSION.replace(
   /^\d+\.\d+\.\d+/,

@@ -21,9 +21,15 @@ export async function startMailSink() {
     sockets.add(socket);
     socket.on("close", () => sockets.delete(socket));
     socket.on("error", () => {});
-    const say = (line: string) => socket.write(`${line}\r\n`);
+    // The server may go away while it is answered.
+    const say = (line: string) => {
+      if (socket.writable) socket.write(`${line}\r\n`);
+    };
     let mail: string[] | undefined;
-    createInterface({ input: socket }).on("line", (line) => {
+    const lines = createInterface({ input: socket });
+    // It passes on the errors of the socket, also those that are heard there.
+    lines.on("error", () => {});
+    lines.on("line", (line) => {
       if (mail) {
         if (line !== ".") {
           mail.push(line);
