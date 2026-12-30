@@ -1640,6 +1640,44 @@ mod tests {
         assert!(book.knows_reported_occurrence(&alarm.id, Timestamp(first.0 + DAY)));
     }
 
+    /// A web app without sound missed Monday, and no other device could ring. It
+    /// is heard there on Tuesday, while the server still waits for Monday.
+    #[test]
+    fn a_report_of_the_day_after_a_missed_one_is_taken_and_ends_both() {
+        const DAY: i64 = 86_400_000;
+        let cal = FixedOffsetCalendar { offset_minutes: 0 };
+        let mut book = book();
+        let alarm = one_shot_alarm(&mut book, &cal);
+        let first = alarm.next_due_at.unwrap();
+        let days = [
+            first,
+            Timestamp(first.0 + DAY),
+            Timestamp(first.0 + 2 * DAY),
+        ];
+        let repeats = TimerEdit {
+            repeat_days: Some(
+                days.map(|day| crate::notifications::schedule::Weekday::of(cal.local_date(day)))
+                    .to_vec(),
+            ),
+            ..TimerEdit::default()
+        };
+        book.edit(&alarm.id, &repeats, None, None, Timestamp(0), &cal)
+            .unwrap();
+        let heard_at = Timestamp(days[1].0 + 1_000);
+        assert_eq!(book.due(heard_at)[0].next_due_at, Some(days[0]));
+
+        assert!(book.knows_reported_occurrence(&alarm.id, days[1]));
+        let report = DeviceRingRecord {
+            timer_id: alarm.id.clone(),
+            due_at: days[1],
+            device: DeviceId("kitchen".into()),
+            rang_at: heard_at,
+        };
+        book.device_rang(report, heard_at, &cal).unwrap();
+        assert_eq!(book.get(&alarm.id).unwrap().next_due_at, Some(days[2]));
+        assert!(book.due(heard_at).is_empty());
+    }
+
     #[test]
     fn a_device_that_missed_a_new_time_zone_reports_its_later_ring() {
         const HOUR: i64 = 3_600_000;

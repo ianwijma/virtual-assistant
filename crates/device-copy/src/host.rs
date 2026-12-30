@@ -44,7 +44,7 @@ pub trait Host: SendOutsideWasm + SyncOutsideWasm {
     fn copy_folds_timers(&self) -> bool;
 
     /// Whether the saved copy rings the timers itself, once the page says that
-    /// they are heard (`DeviceCopy::ring_timers_each_second`). A press on Stop or
+    /// they are heard (`DeviceCopy::keep_ringing_timers`). A press on Stop or
     /// Snooze then counts as heard too. False: a runner of the program rings them.
     fn copy_rings_timers(&self) -> bool;
 

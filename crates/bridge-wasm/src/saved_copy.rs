@@ -214,7 +214,7 @@ impl WasmBridge {
         copy.fold_saved_timers().await;
         wasm_bindgen_futures::spawn_local({
             let copy = copy.clone();
-            async move { copy.ring_timers_each_second().await }
+            async move { copy.keep_ringing_timers().await }
         });
         wasm_bindgen_futures::spawn_local(async move {
             copy.keep_up_to_date_time_each_minute().await;

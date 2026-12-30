@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use heem_core::notifications::schedule::LocalCalendar;
 use heem_core::ports::{PortError, SendOutsideWasm, SyncOutsideWasm};
-use heem_core::timers::{DeviceTimer, DeviceTimers, TimerId};
+use heem_core::timers::{DeviceTimer, DeviceTimers, TimerId, next_repeat};
 use heem_protocol::ids::{ChangeId, Timestamp};
 
 use crate::storage::DeviceStore;
@@ -36,14 +36,40 @@ pub(crate) fn first_ring_due_at(timer: &DeviceTimer, now: Timestamp) -> Option<T
         .filter(|due| *due <= now && timer.last_rang_due_at != Some(*due))
 }
 
+/// The last occurrence of this timer that is due and did not ring yet. Of one that
+/// repeats and was missed, a later one takes the place of the one before.
+pub(crate) fn last_missed_due_at(
+    timer: &DeviceTimer,
+    now: Timestamp,
+    cal: &dyn LocalCalendar,
+) -> Option<Timestamp> {
+    /// A repeat comes at least once in this time.
+    const LONGEST_REPEAT_MS: i64 = 8 * 86_400_000;
+    let mut last = first_ring_due_at(timer, now)?;
+    let Some(minute) = timer
+        .minute_of_day
+        .filter(|_| !timer.repeat_days.is_empty())
+    else {
+        return Some(last);
+    };
+    let after = |at| next_repeat(minute, &timer.repeat_days, at, cal);
+    let mut next = after(last.max(Timestamp(now.0 - LONGEST_REPEAT_MS)));
+    while next <= now {
+        last = next;
+        next = after(last);
+    }
+    Some(last)
+}
+
 /// Ring what is due on the device of `generation`: write each ring and tell
 /// `sink`. `is_heard` says whether the occurrence that was due at the first
 /// moment is heard since the second. One that is not heard is left as it is:
 /// nothing is written or reported. Every write checks that the store still holds
 /// that sign-in.
 ///
-/// The end of a snooze is reported only with `reports_snooze_return`, for a web
-/// app: without that report the server rings the other devices.
+/// Two things are only `for_web_app`, which may stay silent for days. It reports
+/// the end of a snooze: without that the server rings the other devices. And it
+/// rings the last occurrence that was missed, not the first.
 ///
 /// It waits for nothing, so in a browser nothing comes in between its writes. In
 /// a browser they count once the store says that they are saved.
@@ -54,11 +80,11 @@ pub fn ring_due_timers(
     cal: &dyn LocalCalendar,
     is_heard: &dyn Fn(&TimerId, Timestamp, Timestamp) -> bool,
     sink: &dyn RingSink,
-    reports_snooze_return: bool,
+    for_web_app: bool,
 ) -> Result<(), PortError> {
     let timers = DeviceTimers::new(store.clone(), generation.device.clone());
     for timer in timers.due(now)? {
-        let Some(due_at) = first_ring_due_at(&timer, now) else {
+        let Some(waits_for) = first_ring_due_at(&timer, now) else {
             // A snoozed occurrence rings again, once. The server knows the
             // snooze already.
             let Some(snooze) = timer.snoozed else {
@@ -68,7 +94,7 @@ pub fn ring_due_timers(
             if !is_heard(timer_id, snooze.due_at, until) {
                 continue;
             }
-            let ended = if reports_snooze_return {
+            let ended = if for_web_app {
                 // Each snooze has its own change, and a resend is the same one.
                 let change_id = ChangeId(format!(
                     "rang-{}-{}-{}",
@@ -88,14 +114,17 @@ pub fn ring_due_timers(
             }
             continue;
         };
+        let last_missed = for_web_app.then(|| last_missed_due_at(&timer, now, cal));
+        let due_at = last_missed.flatten().unwrap_or(waits_for);
         if !is_heard(&timer.timer_id, due_at, due_at) {
             continue;
         }
         // The same occurrence always has the same change id, so a resend is harmless.
         let change_id = ChangeId(format!("rang-{}-{}", timer.timer_id.0, due_at.0));
-        let ring = timers.plan_local_ring(&timer.timer_id, due_at, now, change_id, cal)?;
+        let ring =
+            timers.plan_later_ring(&timer.timer_id, waits_for, due_at, now, change_id, cal)?;
         // The outbox row is the queue: the relay sends it to the server.
-        if !store.ring_locally(due_at, &ring.timer_after, &ring.change, generation)? {
+        if !store.ring_locally(waits_for, &ring.timer_after, &ring.change, generation)? {
             continue;
         }
         sink.ring(Ringing {

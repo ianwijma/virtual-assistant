@@ -652,6 +652,7 @@ impl DeviceCopy {
 
     /// A message from the server that is not about a notification.
     fn on_other_text(&self, text: &str) {
+        self.note_pong(text);
         if text.contains("feedback.")
             && let Ok(envelope) = Envelope::from_json(text)
         {
@@ -1724,7 +1725,9 @@ impl DeviceCopy {
             return room_light_answer(&self.store, Some(save.lux)).await;
         }
         if message.is::<DeviceTimerRingsRead>() {
-            return match self.timer_rings_at(now()) {
+            let rings = self.timer_rings_at(now(), &household_calendar(&self.store));
+            self.look_at_timer_rings();
+            return match rings {
                 Ok(rings) => DeviceCopyReply::of(&rings),
                 Err(error) => read_failed(&error),
             };
@@ -1868,6 +1871,7 @@ impl DeviceCopyHost for DeviceCopy {
         // retry the downloads the previous connection left marked.
         self.wallpaper_connection_started();
         self.start_feedback_sender();
+        self.ask_home_on_new_connection().await;
         self.keep_wallpaper_pictures().await;
     }
 
