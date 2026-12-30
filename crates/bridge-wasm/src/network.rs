@@ -4,10 +4,11 @@
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use std::time::Duration;
 
 use futures::StreamExt;
 use futures::channel::mpsc;
-use futures::future::{AbortHandle, abortable};
+use futures::future::{AbortHandle, Either, abortable, select};
 use futures_timer::Delay;
 use heem_core::ports::network::{Connection, Frame, Network};
 use heem_core::ports::{PortError, Stream, boxed};
@@ -26,12 +27,35 @@ const SOUND_WAITING_MAX: u32 = 32_000;
 /// which goes before a mute to end what was said.
 const SILENCE_KEPT_FRAMES: u32 = 40;
 
+/// How long each step of a dial may take.
+const DIAL_STEP_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// One step of a dial, given up as home being away when it takes too long.
+async fn within_dial_time<T>(
+    what: &str,
+    step: impl Future<Output = Result<T, PortError>>,
+) -> Result<T, PortError> {
+    let step = std::pin::pin!(step);
+    // What loses is dropped, and a dropped fetch is ended.
+    match select(step, Delay::new(DIAL_STEP_TIMEOUT)).await {
+        Either::Left((done, _)) => done,
+        Either::Right(_) => Err(PortError::unavailable(format!("{what} took too long"))),
+    }
+}
+
 /// Opens a `WebSocket` for the address it is given.
 pub struct BrowserNetwork;
 
 #[async_trait::async_trait(?Send)]
 impl Network for BrowserNetwork {
     async fn connect(&self, address: &str) -> Result<Box<dyn Connection>, PortError> {
+        // Only the web app can be a saved page, older or newer than its server.
+        #[cfg(feature = "saved-copy")]
+        within_dial_time(
+            "the server's version",
+            crate::home_fetch::refuse_older_server(),
+        )
+        .await?;
         let socket = WebSocket::new(address)
             .map_err(|e| PortError::unavailable(format!("cannot open {address}: {e:?}")))?;
         socket.set_binary_type(BinaryType::Arraybuffer);
@@ -81,7 +105,10 @@ impl Network for BrowserNetwork {
             _handlers: (on_open, on_message, on_end),
         };
 
-        if opened_out.next().await != Some(true) {
+        // Given up, the socket is dropped and so closed.
+        let is_open =
+            within_dial_time(address, async { Ok(opened_out.next().await == Some(true)) }).await?;
+        if !is_open {
             return Err(PortError::unavailable(format!(
                 "cannot connect to {address}"
             )));
