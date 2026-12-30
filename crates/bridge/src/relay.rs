@@ -177,6 +177,11 @@ struct SyncRun {
     saving_events: bool,
     /// Outbox checks that have passed with the gap.
     gap_steps: u32,
+    /// `sync.followed` has come.
+    is_followed: bool,
+    /// Outbox checks since the follow or the last page, while no
+    /// `sync.followed` has come.
+    quiet_steps: u32,
     /// The sign-in generation when the connection began. A later
     /// `ForgetSignIn` changes it, and sync then handles nothing more.
     generation: u64,
@@ -2151,16 +2156,31 @@ impl RelayCore {
     }
 
     /// At each outbox check: whether this connection ends now, to fill its
-    /// gap. Not while a push waits for its answer, which would send it twice,
-    /// nor during a call of this app or while a voice is recorded.
+    /// gap. Not while a push waits for its answer, which would send it twice.
     fn should_fill_gap(&self, run: &mut SyncRun) -> bool {
-        if !run.has_gap {
-            return false;
+        if run.has_gap {
+            run.gap_steps = run.gap_steps.saturating_add(1);
         }
-        run.gap_steps = run.gap_steps.saturating_add(1);
-        // The first check may come right after the gap.
-        run.gap_steps > GAP_RECONNECT_WAIT_STEPS
-            && run.pushes.is_empty()
+        if run.started && !run.is_followed {
+            run.quiet_steps = run.quiet_steps.saturating_add(1);
+        }
+        self.is_gap_due(run) && run.pushes.is_empty()
+    }
+
+    /// Whether the connection has gone on long enough with a gap, or with a
+    /// follow that home does not finish, and may be ended: not during a call
+    /// of this app or while a voice is recorded.
+    fn is_gap_due(&self, run: &SyncRun) -> bool {
+        let waited_steps = if run.has_gap {
+            run.gap_steps
+        } else if run.started && !run.is_followed {
+            run.quiet_steps
+        } else {
+            return false;
+        };
+        // The first check may come right after the count began.
+        waited_steps > GAP_RECONNECT_WAIT_STEPS
+            && !run.stopped
             && lock(&self.state).own_call.is_none()
             && !crate::enrolment_run::is_recording_a_voice()
     }
@@ -2188,6 +2208,10 @@ impl RelayCore {
             // The sign-in was forgotten: sync handles nothing more here.
             run.stopped = true;
             return;
+        }
+        if envelope.is::<Events>() {
+            // A long backlog that keeps coming in is no fault.
+            run.quiet_steps = 0;
         }
         if signed_in_device(envelope).is_some() {
             if run.started {
@@ -2235,6 +2259,7 @@ impl RelayCore {
         } else if envelope.is::<Events>() {
             self.miss_events(run);
         } else if envelope.is::<Followed>() {
+            run.is_followed = true;
             if !run.has_gap {
                 self.tell_sync_handled(envelope, &[]).await;
             }
@@ -2289,6 +2314,11 @@ impl RelayCore {
         }
         run.pushes
             .retain(|_, push| push.waited_steps < PUSH_ANSWER_WAIT_STEPS);
+        // The connection ends once what is out is answered or given up: a new
+        // push would hold that up again.
+        if self.is_gap_due(run) {
+            return;
+        }
         if run.retry_wait_steps > 0 {
             run.retry_wait_steps -= 1;
             return;
@@ -4921,46 +4951,45 @@ mod tests {
                     .unwrap();
                 assert!(text(server.recv().await).is::<Follow>());
                 assert!(text(server.recv().await).is::<Push>());
+                // The push is never answered.
+                server.send(server_text("sync.events", page)).unwrap();
+                server.send(server_text("sync.followed", "{}")).unwrap();
+
+                // The relay ends that connection by itself and makes another.
+                let next_connection = async || {
+                    let mut next = loop {
+                        if let Some(next) = network.take_server_end() {
+                            break next;
+                        }
+                        Delay::new(Duration::from_millis(10)).await;
+                    };
+                    assert_eq!(text(next.recv().await).kind, "session.hello");
+                    next.send(server_text("session.welcome", welcome)).unwrap();
+                    // Nothing of the gap was stored: it follows from the start.
+                    let follow = text(next.recv().await).decode::<Follow>();
+                    let from = follow.unwrap().unwrap().from;
+                    assert!(from.iter().all(|at| at.after == Seq(0)));
+                    assert!(text(next.recv().await).is::<Push>());
+                    next
+                };
+                // Here home never finishes the follow, so that one ends too.
+                let _unfinished = next_connection().await;
+                let mut third = next_connection().await;
                 for message in [
-                    server_text("sync.events", page),
-                    server_text("sync.followed", "{}"),
                     server_text(
                         "sync.push_result",
                         r#"{"accepted":[{"change":"c1","seq":1}],"refused":[]}"#,
                     ),
+                    server_text("sync.events", page),
+                    server_text("sync.followed", "{}"),
                 ] {
-                    server.send(message).unwrap();
+                    third.send(message).unwrap();
                 }
-
-                // The relay ends that connection by itself and makes another.
-                let mut second = loop {
-                    if let Some(second) = network.take_server_end() {
-                        break second;
-                    }
-                    Delay::new(Duration::from_millis(10)).await;
-                };
-                assert_eq!(text(second.recv().await).kind, "session.hello");
-                second
-                    .send(server_text("session.welcome", welcome))
-                    .unwrap();
-                // Nothing of the gap was stored, so it follows from the start;
-                // the accepted change is not sent again.
-                let follow = text(second.recv().await).decode::<Follow>();
-                assert!(
-                    follow
-                        .unwrap()
-                        .unwrap()
-                        .from
-                        .iter()
-                        .all(|at| at.after == Seq(0))
-                );
-                second.send(server_text("sync.events", page)).unwrap();
-                second.send(server_text("sync.followed", "{}")).unwrap();
                 wait_until(|| host.0.lock().unwrap().contains(&"sync.followed".to_owned())).await;
                 let events = saved.after(&LogId::Household, Seq(0)).await.unwrap();
                 assert_eq!(events.len(), 1);
-                // The next frame is the read-to: no push went in between.
-                assert_eq!(text(second.recv().await).kind, "sync.read_to");
+                assert_eq!(text(third.recv().await).kind, "sync.read_to");
+                assert!(stores.outbox.waiting().await.unwrap().is_empty());
             };
             run_until_done(relay.run(bridge.ui()), script).await;
         });

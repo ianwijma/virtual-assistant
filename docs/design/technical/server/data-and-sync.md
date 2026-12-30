@@ -364,7 +364,8 @@ Sync uses these messages, in the envelope of
   device that handles it has everything from before it stored.
 - A device that could not save or read a page ends that connection after
   about a minute, but not during a call or a voice recording, and follows
-  again from what it stored.
+  again from what it stored. It does the same when a follow is not
+  finished: no `sync.followed` and no page for about a minute.
 - A change from the outbox travels in `sync.push`. Each change carries:
   - a random id the device made (a UUID), so that a change sent twice is
     applied once;
