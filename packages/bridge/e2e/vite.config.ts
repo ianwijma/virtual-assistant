@@ -48,6 +48,7 @@ export default defineConfig(({ isPreview }) => ({
     https: isPreview ? ownCertificate() : undefined,
     proxy: {
       "/connection": { ...server, ws: true },
+      "/app/version.json": server,
       "/people/": server,
       "/wallpapers/": server,
       "/clipboard/": server,
