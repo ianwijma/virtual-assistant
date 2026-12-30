@@ -1,10 +1,10 @@
-//! Version numbers of the server: `X.Y.Z`, or `X.Y.Z-rc.N` for a release
+//! Version numbers of Heem's programs: `X.Y.Z`, or `X.Y.Z-rc.N` for a release
 //! candidate. A release candidate comes before its release.
 
 use std::cmp::Ordering;
 use std::fmt;
 
-/// A version of the server program.
+/// A version of the server or of an app.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Version {
     pub major: u64,

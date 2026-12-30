@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
 use heem_core::ports::permission::{Actor, Role};
+use heem_core::version::Version;
 use heem_protocol::notifications::{
     NotificationActed, NotificationAction, NotificationId, NotificationKind, NotificationOwner,
     Section,
@@ -24,7 +25,6 @@ use super::releases::{Release, ReleaseFeed, archive_name};
 use super::running_version;
 use super::signature::verify_archive;
 use super::store::UpdateStateStore;
-use super::version::Version;
 use crate::bootstrap::ServerConfig;
 use crate::connection::{ConnectionId, Registry};
 use crate::identity::Identity;
