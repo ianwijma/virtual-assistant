@@ -65,9 +65,10 @@ const hello = (capabilities: Capabilities, credential?: string) => ({
 
 /**
  * Stands in for Ollama, at the one address where a release build looks for it. It
- * gives the same answer to everything, at once.
+ * gives the same answer to everything, at once. A test may change which with
+ * `answer`.
  */
-export async function startLanguageModel() {
+export async function startLanguageModel(answer: () => string = () => ANSWER) {
   const model = createServer((request, response) => {
     request.resume();
     request.on("end", () => {
@@ -80,7 +81,7 @@ export async function startLanguageModel() {
           ...(done ? { done_reason: "stop" } : {}),
         })}\n`;
       response.writeHead(200, { "content-type": "application/x-ndjson" });
-      response.end(line(ANSWER, false) + line("", true));
+      response.end(line(answer(), false) + line("", true));
     });
   });
   await new Promise<void>((resolve, reject) => {
@@ -88,6 +89,85 @@ export async function startLanguageModel() {
     model.listen(11434, "127.0.0.1", resolve);
   });
   return () => void model.close();
+}
+
+/**
+ * The first set-up of a new server, without speech, over this connection. It is
+ * then the first admin's own, and they may approve devices with it.
+ */
+export async function setUpFirstAdmin(
+  admin: Connection,
+  mail: Awaited<ReturnType<typeof startMailSink>>,
+  email: string,
+  assistantName: string,
+) {
+  await admin.ask("session.hello", hello({ screen: true }), "session.welcome");
+  await admin.ask(
+    "setup.mail_account",
+    {
+      host: "127.0.0.1",
+      port: mail.port,
+      security: "none",
+      username: "",
+      password: "",
+      from_address: "heem@example.org",
+    },
+    "setup.saved",
+  );
+  const address = {
+    household_address: "casa.invalid",
+    household_address_confirmed: true,
+  };
+  await admin.ask(
+    "setup.household",
+    { household_name: "Casa Test", interface_language: "en", ...address },
+    "setup.saved",
+  );
+  await admin.ask("signin.email", { email }, "signin.code_sent");
+  await admin.ask(
+    "signin.code",
+    { email, code: await mail.codeTo(email, 0) },
+    "signin.accepted",
+  );
+  await admin.ask(
+    "setup.ai_provider",
+    {
+      assistant_name: assistantName,
+      language: "en",
+      provider_name: "ollama",
+      model_name: "stub",
+      api_key: "",
+      household_address: address.household_address,
+    },
+    "setup.saved",
+  );
+  await admin.ask(
+    "signin.register",
+    {
+      kind: "personal",
+      form: "desktop",
+      name: "Set-up",
+      capabilities: { screen: true },
+    },
+    "signin.granted",
+  );
+}
+
+/** The admin approves the device of this name, which waits. Gives which it is. */
+export async function approveDevice(admin: Connection, name: string) {
+  const { devices } = await admin.ask<WaitingDevices>(
+    "devices.list_waiting",
+    {},
+    "devices.waiting_list",
+  );
+  const waiting = devices.find((device) => device.name === name);
+  if (!waiting) throw new Error(`${name} does not wait for approval`);
+  await admin.ask(
+    "devices.approve",
+    { device: waiting.device },
+    "devices.done",
+  );
+  return waiting.device;
 }
 
 /** Before the server starts: the speech models of an earlier run, if there are any. */
@@ -110,60 +190,7 @@ export async function setUpTalkingHome(
   const mail = await startMailSink();
   const admin = await Connection.open(server.port);
   try {
-    await admin.ask(
-      "session.hello",
-      hello({ screen: true }),
-      "session.welcome",
-    );
-    await admin.ask(
-      "setup.mail_account",
-      {
-        host: "127.0.0.1",
-        port: mail.port,
-        security: "none",
-        username: "",
-        password: "",
-        from_address: "heem@example.org",
-      },
-      "setup.saved",
-    );
-    const address = {
-      household_address: "casa.invalid",
-      household_address_confirmed: true,
-    };
-    await admin.ask(
-      "setup.household",
-      { household_name: "Casa Test", interface_language: "en", ...address },
-      "setup.saved",
-    );
-    await admin.ask("signin.email", { email: EMAIL }, "signin.code_sent");
-    await admin.ask(
-      "signin.code",
-      { email: EMAIL, code: await mail.codeTo(EMAIL, 0) },
-      "signin.accepted",
-    );
-    await admin.ask(
-      "setup.ai_provider",
-      {
-        assistant_name: ASSISTANT,
-        language: "en",
-        provider_name: "ollama",
-        model_name: "stub",
-        api_key: "",
-        household_address: address.household_address,
-      },
-      "setup.saved",
-    );
-    await admin.ask(
-      "signin.register",
-      {
-        kind: "personal",
-        form: "desktop",
-        name: "Set-up",
-        capabilities: { screen: true },
-      },
-      "signin.granted",
-    );
+    await setUpFirstAdmin(admin, mail, EMAIL, ASSISTANT);
     await admin.ask(
       "setup.speech",
       {
@@ -260,18 +287,7 @@ async function approvedPage(port: number, admin: Connection, page: number) {
       },
       "signin.waiting",
     );
-    const { devices } = await admin.ask<WaitingDevices>(
-      "devices.list_waiting",
-      {},
-      "devices.waiting_list",
-    );
-    const waiting = devices.find((device) => device.name === name);
-    if (!waiting) throw new Error(`${name} does not wait for approval`);
-    await admin.ask(
-      "devices.approve",
-      { device: waiting.device },
-      "devices.done",
-    );
+    await approveDevice(admin, name);
     return ((await granted).body as Granted).credential;
   } finally {
     connection.close();

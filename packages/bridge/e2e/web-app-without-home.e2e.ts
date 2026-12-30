@@ -37,16 +37,26 @@ import {
 } from "./other-page";
 import { SERVER_PORT } from "./page-address";
 import { HOUSEHOLD_HOST } from "./talking";
-import { receivedOf, sentOf, tellCore, trace } from "./waking";
+import { receivedOf, sentOf, tellCore } from "./waking";
+import {
+  addLine,
+  awayBar,
+  expectNothingWaits,
+  idleScreen,
+  LIST,
+  makeList,
+  openApp,
+  openList,
+  RECONNECT_WAIT_MS,
+  waitingChanges,
+  waitingMark,
+} from "./without-home-steps";
 
 const TEST_WAIT_MS = 300_000;
-/** The pause before the core's next try may have grown to 30 seconds. */
-const RECONNECT_WAIT_MS = 60_000;
 
 const NEWER = "999.0.0";
 const OLDER_VERSION = { HEEM_TEST_VERSION: OLDER_THAN_REAL };
 
-const LIST = "Groceries";
 /** Long enough to close both browsers and open them again. */
 const TIMER_MS = 20_000;
 /**
@@ -79,13 +89,6 @@ async function withHome(
   }
 }
 
-async function openApp(context: BrowserContext, address: string) {
-  const tab = await context.newPage();
-  await trace(tab);
-  await tab.goto(address);
-  return tab;
-}
-
 /** A person's page that is whole in its browser, with an empty list. */
 async function openPersonal(
   context: BrowserContext,
@@ -95,18 +98,9 @@ async function openPersonal(
   const tab = await openApp(context, address);
   await setUpAsPersonal(tab, server, "Laptop");
   await isKept(tab, REAL_VERSION);
-  await area(tab, "Lists").click();
-  await tab.getByRole("button", { name: "New list" }).click();
-  const sheet = tab.getByRole("dialog", { name: "New list" });
-  await sheet.getByLabel("Name").fill(LIST);
-  await sheet.getByRole("button", { name: "Create" }).click();
-  await expect(sheet).toHaveCount(0);
-  await expectNothingWaits(tab);
+  await makeList(tab);
   return tab;
 }
-
-const idleScreen = (tab: Page) =>
-  tab.getByRole("button", { name: "Show the areas" });
 
 /** A household page that is whole in its browser, on its idle screen. */
 async function openKitchen(
@@ -123,45 +117,6 @@ async function openKitchen(
   await expect(idleScreen(tab)).toBeVisible();
   await isKept(tab, REAL_VERSION);
   return tab;
-}
-
-/** What waits to be sent, as kinds of events. */
-async function waitingChanges(tab: Page) {
-  const answers = () => receivedOf(tab, "device_copy.sync_state");
-  const before = (await answers()).length;
-  await tellCore(tab, "device_copy.sync_state_read", {});
-  await expect
-    .poll(async () => (await answers()).length)
-    .toBeGreaterThan(before);
-  return (await answers())
-    .at(-1)
-    ?.waiting_changes.map(({ event_kind }) => event_kind);
-}
-
-const expectNothingWaits = (tab: Page) =>
-  expect
-    .poll(() => waitingChanges(tab), { timeout: RECONNECT_WAIT_MS })
-    .toEqual([]);
-
-async function openList(tab: Page) {
-  await area(tab, "Lists").click();
-  await tab
-    .getByRole("button", { name: new RegExp(`^${LIST}`) })
-    .first()
-    .click();
-  await expect(heading(tab, LIST)).toBeVisible();
-}
-
-/** On the page of the list, by touching it. */
-async function addLine(tab: Page, line: string) {
-  await openList(tab);
-  await tab.getByRole("button", { name: "Add an item", exact: true }).click();
-  const field = tab.getByRole("textbox", { name: "Add an item" });
-  await field.fill(line);
-  await field.press("Enter");
-  await expect(
-    tab.getByRole("button", { name: line, exact: true }),
-  ).toBeVisible();
 }
 
 /** Work in another browser of the same person, on the page of the tests. */
@@ -203,10 +158,6 @@ const expectLineAtHome = (
   line: string,
 ) => inOtherBrowser(browserType, server, (tab) => expectLine(tab, line));
 
-const waitingMark = (tab: Page) =>
-  tab.getByText("Waiting to send", { exact: true });
-const awayBar = (tab: Page) =>
-  tab.getByText(/^Home cannot be reached\. Showing the copy from \d\d:\d\d\.$/);
 const olderBar = (tab: Page) =>
   tab.getByText(
     "Home runs an older version. Your changes wait here until home is updated.",

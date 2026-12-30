@@ -178,6 +178,18 @@ e2e-saved-copy: web-app
     bun run --filter @heem/bridge e2e:page
     bun run --filter @heem/bridge e2e
 
+# Test the web app of a server package in a browser: the tarball is unpacked, its
+# server runs as an installed one, and the folder is removed after. It builds
+# nothing, and needs Ollama's port (11434) free.
+e2e-package tarball:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    package="$(mktemp -d)"
+    trap 'rm -rf "$package"' EXIT
+    tar -xzf "{{tarball}}" -C "$package"
+    PLAYWRIGHT_SKIP_BROWSER_GC=1 bun run --filter @heem/bridge e2e:browser
+    HEEM_PACKAGE_DIR="$package" bun run --filter @heem/bridge e2e:package
+
 # Measure how many listening household pages a small server can hear: a release
 # server held to these cores and this memory, for about 15 minutes. Needs Linux
 # with systemd, sudo without a password, and Ollama's port free. SERVER uses a

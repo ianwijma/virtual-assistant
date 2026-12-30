@@ -2,8 +2,8 @@
 # Sets the workspace version: `version` under [workspace.package] in the root
 # Cargo.toml (the crates inherit it) and the workspace crates in Cargo.lock and
 # in the Cargo.lock of every Tauri `src-tauri` folder.
-# Used by the `version` job, and by the `server` and `licences` jobs in a dry
-# run.
+# Used by the `version` job, and by the `server`, `licences` and `admin-panel`
+# jobs in a dry run.
 #
 #   scripts/release/set-version.sh 1.3.0-rc.0
 set -euo pipefail

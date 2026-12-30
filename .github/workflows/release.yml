@@ -24,8 +24,9 @@ run-name: Release ${{ inputs.version_bump }} ${{ inputs.release_type }}${{ input
 #    `server` builds the tag, 2 architectures, and packs THIRD-PARTY.txt next
 #    to the binary. `storybook` builds the Storybook. `android` builds the
 #    signed APK, with the licences.json of `licences` in its Licences screen.
-#    server.yml also builds and tests the server's container image of each
-#    architecture, and `image-push` pushes those to ghcr.io under the version.
+#    server.yml also tests the web app on each tarball in a browser, and builds
+#    and tests the server's container image of each architecture, which
+#    `image-push` pushes to ghcr.io under the version.
 # 5. `publish` creates the GitHub release with the files and the notes.
 # 6. `image-latest` moves the image's `latest` tag (stable releases only), and
 #    `pages` puts the Storybook on GitHub Pages, both after `publish`.
@@ -254,6 +255,13 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: admin-panel
+
+      # The web app says which version it is, and it is the server's.
+      - name: Apply the new version (dry run only)
+        if: ${{ inputs.dry_run }}
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: scripts/release/set-version.sh "$VERSION"
 
       - uses: oven-sh/setup-bun@v2
         with:
