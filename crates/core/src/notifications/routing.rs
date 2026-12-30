@@ -272,8 +272,6 @@ pub fn people_handed_to(
 /// When the rules leave none of its owner's own devices, it goes to the same
 /// devices of the owner as the fallback. An owner without a phone gets it on
 /// every device of their own, such as a tablet.
-///
-/// `admins` are the admins of the household, as the caller read them.
 pub fn route(
     notification: &Notification,
     rules: &[RoutingRule],
@@ -281,7 +279,6 @@ pub fn route(
     at: LocalTime,
     also_to_desktops: bool,
     connected: &BTreeSet<DeviceId>,
-    admins: &[PersonId],
 ) -> Vec<(DeviceId, Arrival)> {
     let routes = route_by_rules(
         notification,
@@ -290,7 +287,6 @@ pub fn route(
         at,
         also_to_desktops,
         connected,
-        admins,
     );
     let Some(owner) = only_for_owner(notification) else {
         return routes;
@@ -330,7 +326,6 @@ fn route_by_rules(
     at: LocalTime,
     also_to_desktops: bool,
     connected: &BTreeSet<DeviceId>,
-    admins: &[PersonId],
 ) -> Vec<(DeviceId, Arrival)> {
     let mut routes: Vec<(DeviceId, Arrival)> = Vec::new();
     let mut matched = false;
@@ -358,7 +353,7 @@ fn route_by_rules(
     }
     let people = match &notification.owner {
         NotificationOwner::Person { person } => vec![person.clone()],
-        NotificationOwner::Household => admins.to_vec(),
+        NotificationOwner::Household => directory.admins(),
     };
     let mut fallback = Vec::new();
     for person in people {
