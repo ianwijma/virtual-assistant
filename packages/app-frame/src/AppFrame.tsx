@@ -388,7 +388,10 @@ export function AppFrame({
       ownSystemNotifications()?.show(delivered);
       if (isKioskNow.current && platform.playHouseholdNotificationSound) {
         void hasDeliverySound(bridge, delivered.arrival).then((hasSound) => {
-          if (hasSound) platform.playHouseholdNotificationSound?.();
+          // Not for who is leaving: a reset or a sign-out runs.
+          if (hasSound && !resetRunner.getSnapshot().working) {
+            platform.playHouseholdNotificationSound?.();
+          }
         });
       }
     },

@@ -157,8 +157,6 @@ export function TabletSettings({
   const { computerComfort, tabletComfort } = usePlatform();
   const version = useHeemVersions(bridge);
   const [comfort, setComfort] = useState<Comfort | undefined>();
-  /** This device's copy could not give them. */
-  const [isUnread, setIsUnread] = useState(false);
   const [accentOpen, setAccentOpen] = useState(false);
   const closeAccent = useCallback(() => setAccentOpen(false), []);
   const [confirmation, setConfirmation] = useState<AdminConfirmation>();
@@ -189,10 +187,7 @@ export function TabletSettings({
           );
           setComfort(comfortOf(reply));
         })
-        .catch((error) => {
-          console.warn("settings: could not read", error);
-          if (live) setIsUnread(true);
-        });
+        .catch((error) => console.warn("settings: could not read", error));
     void read();
     const stop = bridge.on("device_copy.settings_changed", () => void read());
     return () => {
@@ -255,8 +250,8 @@ export function TabletSettings({
     [save],
   );
 
-  // Without them there still is a way back, and the way to a reset.
-  if (!comfort && !isUnread) return null;
+  // Until they are read, or when they cannot be, there still is a way back and the
+  // way to a reset.
   const page = (
     // Hidden, not gone, under the accent's page: the confirmation stays.
     <div
