@@ -581,6 +581,10 @@ test("the set-up starts again after the browser deleted the copy and kept the pa
         await tab.goto(address);
         await expect(heading(tab, "Hello")).toBeVisible();
         await setUpAsPersonal(tab, server, "Laptop again");
+        // The app opens before the browser has stored that the step for the voice is
+        // over, and a page that is loaded anew meanwhile may show that step again. A
+        // line shows only once it is stored, with all that was written before it.
+        await addLine(tab, "Tea");
         await tab.reload();
         await isSetUpAsPersonal(tab);
         await area(tab, "Lists").click();
