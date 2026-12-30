@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Checks a server tarball: the program needs no newer glibc than 2.35, and it
 # starts under its supervisor, reports ready and serves the install page, the
-# admin panel and the web app. After an update, and after a step back, the web
-# app is the one of the version that runs.
-# Needs curl and objdump (binutils), and the ports 8080 and 8443 free.
+# admin panel and the web app. Each file that the web app's service worker lists
+# is served as it was built. After an update, and after a step back, the web app
+# is the one of the version that runs.
+# Needs curl, objdump (binutils) and openssl, and the ports 8080 and 8443 free.
 #
 #   packaging/server/smoke.sh <heem-server-...-linux.tar.gz>
 set -euo pipefail
@@ -93,6 +94,45 @@ expect_web_app() {
   done
 }
 
+# The service worker keeps the page only when each file has the hash of its list:
+# one file that was changed after the build, and every browser refuses the page.
+expect_listed_files() {
+  local app="https://localhost:${https_port}/app"
+  # As the bundler writes the list, minified: any quotes, keys with or without.
+  local q="[\"'\`]" text="[^\"'\`]*"
+  local entry="${q}?path${q}? *: *${q}${text}${q} *, *${q}?hash${q}? *: *${q}sha256-${text}${q}"
+  local listed served entries count hashes hash path
+
+  wait_for "${app}/service-worker.js" "$tmp/worker.js"
+  wait_for "${app}/version.json" "$tmp/version.json"
+  listed="$(grep -oE "${q}?version${q}? *: *${q}${text}${q} *, *${q}?buildId" "$tmp/worker.js" |
+    sed -E "s/^${q}?version${q}? *: *${q}(${text}).*/\1/")" || true
+  served="$(sed -n 's/.*"server_version":"\([^"]*\)".*/\1/p' "$tmp/version.json")"
+  if [ -z "$listed" ] || [ "$listed" != "$served" ]; then
+    echo "service-worker.js lists version '${listed}', /app/version.json says '${served}'" >&2
+    return 1
+  fi
+
+  # One line for each file: its hash, then its path.
+  entries="$(grep -oE "$entry" "$tmp/worker.js" |
+    sed -E "s/^${q}?path${q}? *: *${q}(${text}).*(sha256-${text})${q}\$/\2 \1/")" || true
+  # A list that is only read in part is not read.
+  count="$(grep -c . <<< "$entries")" || true
+  hashes="$(grep -oE 'sha256-[A-Za-z0-9+/]{43}=' "$tmp/worker.js" | wc -l)" || true
+  if ! grep -q ' index\.html$' <<< "$entries" || [ "$count" -ne "$hashes" ]; then
+    echo "cannot read the files of service-worker.js: ${count} read, ${hashes} hashes" >&2
+    return 1
+  fi
+
+  while read -r hash path; do
+    curl -sfk --max-time 30 -o "$tmp/served" "${app}/${path}" ||
+      { echo "/app/${path} is not served" >&2; return 1; }
+    [ "sha256-$(openssl dgst -sha256 -binary "$tmp/served" | base64)" = "$hash" ] ||
+      { echo "/app/${path} is not the file that service-worker.js lists" >&2; return 1; }
+  done <<< "$entries"
+  echo "the ${count} files of the service worker's list are served as they were built"
+}
+
 start
 wait_for_ready
 wait_for "http://localhost:${http_port}/" "$tmp/http.html"
@@ -103,6 +143,7 @@ if ! cmp -s "$tmp/https.html" "$tmp/heem/admin/index.html"; then
 fi
 expect_web_app "$tmp/heem"
 echo "the server starts and serves the admin panel and the web app"
+expect_listed_files
 
 # The update and the step back run on this package's own program and supervisor,
 # from the point where an accepted release is unpacked (`update/layout.rs`). What

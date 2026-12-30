@@ -109,43 +109,76 @@ interface ServerOptions {
   webAppDir?: string;
   /** More environment variables for the server. */
   env?: Record<string, string>;
+  /**
+   * The folder of an unpacked server package. Its program then runs as an
+   * installed one, under its supervisor, and serves only what the folder holds.
+   * `webAppDir` does not go with it.
+   */
+  packageDir?: string;
+}
+
+/** What starts the server: the program, its options and its environment. */
+function programOf(dataDir: string, options: ServerOptions) {
+  const data = ["--data-dir", dataDir];
+  const ports = [
+    ...["--https-port", String(options.httpsPort ?? 0)],
+    ...["--http-port", "0"],
+  ];
+  if (options.packageDir === undefined) {
+    return {
+      program: join(REPO, "target/debug/heem-server"),
+      programArguments: [
+        ...data,
+        ...["--admin-dir", join(REPO, "apps/web-admin/dist")],
+        "--web-app-dir",
+        options.webAppDir ?? join(REPO, "apps/web-voice/dist"),
+        ...ports,
+      ],
+      environment: process.env,
+    };
+  }
+  return {
+    program: join(options.packageDir, "heem-server"),
+    programArguments: ["supervise", ...data, ...ports],
+    // No setting of this machine reaches it, as in packaging/server/smoke.sh.
+    environment: Object.fromEntries(
+      Object.entries(process.env).filter(
+        ([name]) => !name.startsWith("HEEM_") && name !== "ESPEAK_DATA_PATH",
+      ),
+    ),
+  };
 }
 
 /** The built server on this data folder. It says in its log on which port. */
 async function runServer(dataDir: string, options: ServerOptions) {
-  const server = spawn(
-    join(REPO, "target/debug/heem-server"),
-    [
-      ...["--data-dir", dataDir],
-      ...["--admin-dir", join(REPO, "apps/web-admin/dist")],
-      "--web-app-dir",
-      options.webAppDir ?? join(REPO, "apps/web-voice/dist"),
-      ...["--https-port", String(options.httpsPort ?? 0), "--http-port", "0"],
-    ],
-    {
-      stdio: ["ignore", "pipe", "inherit"],
-      env: {
-        ...process.env,
-        NO_COLOR: "1",
-        RUST_LOG: "info",
-        ...(options.allowNetwork
-          ? {}
-          : {
-              HTTPS_PROXY: NO_NETWORK,
-              https_proxy: NO_NETWORK,
-              NO_PROXY: "127.0.0.1,localhost",
-              no_proxy: "127.0.0.1,localhost",
-            }),
-        ...options.env,
-      },
-    },
+  const { program, programArguments, environment } = programOf(
+    dataDir,
+    options,
   );
+  const server = spawn(program, programArguments, {
+    stdio: ["ignore", "pipe", "inherit"],
+    env: {
+      ...environment,
+      NO_COLOR: "1",
+      RUST_LOG: "info",
+      ...(options.allowNetwork
+        ? {}
+        : {
+            HTTPS_PROXY: NO_NETWORK,
+            https_proxy: NO_NETWORK,
+            NO_PROXY: "127.0.0.1,localhost",
+            no_proxy: "127.0.0.1,localhost",
+          }),
+      ...options.env,
+    },
+  });
   const exited = new Promise<void>((resolve) => {
     server.once("exit", () => resolve());
     server.once("error", () => resolve());
   });
   const stop = async () => {
-    // Ctrl-C is the server's own way to stop. A server that hangs is killed.
+    // Ctrl-C is the server's own way to stop, and a supervisor then stops its
+    // server first. A server that hangs is killed.
     server.kill("SIGINT");
     server.kill("SIGCONT");
     const timer = setTimeout(() => server.kill("SIGKILL"), STOP_WAIT_MS);
@@ -178,7 +211,7 @@ async function runServer(dataDir: string, options: ServerOptions) {
 
 /**
  * The built server with a fresh database, the built panel, the built web app
- * and a mail sink.
+ * and a mail sink. With `packageDir` all of them come from that package.
  */
 export async function startTestServer(options: ServerOptions = {}) {
   const dataDir = await mkdtemp(join(tmpdir(), "heem-e2e-"));
@@ -211,7 +244,10 @@ export async function startTestServer(options: ServerOptions = {}) {
     mail,
     stop,
     stopForNow,
-    /** It answers no more, and its connections stay open, as after a power cut. */
+    /**
+     * It answers no more, and its connections stay open, as after a power cut.
+     * Not for a package: there only the supervisor would stand still.
+     */
     freeze: () => running?.freeze(),
     /**
      * Start it after `stopForNow`, on the same port and data folder. What `changed`
