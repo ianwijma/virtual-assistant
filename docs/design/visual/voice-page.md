@@ -35,7 +35,11 @@ Status: the design is that of the app.
   2663). "Reset this app" looks like the other dangerous actions.
 - **What talking needs or lost is told in a bar** at the top of the page, under
   its title, in the warning colour and with one small button (decisions 2688,
-  2727 and 2732).
+  2727 and 2732). On the idle screen of a household page it lies across the top,
+  and the rest becomes a little smaller (decisions 2746 and 2747).
+- **The settings of a household page have two switches more** than the household
+  tablet's: for the wake word and "Full screen", under "Night screen" (decisions
+  2748 and 2749).
 - **Where the browser cannot draw the figure, its still picture stands there,**
   whole and as large as the figure, with no ring (decision 2728).
 

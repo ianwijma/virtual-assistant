@@ -65,7 +65,8 @@ reach what the other stores. They are kept apart in the build:
   page changes in the same tab, since a browser blocks a tab that opens
   later. A new tab gets nothing of what the first one stored.
 - **It listens only when that is switched on in the web app,** also when the
-  browser already allows the microphone for this address.
+  browser already allows the microphone for this address. On a household page
+  it is on at first (decision 2749).
 
 ## One tab at a time
 
@@ -241,9 +242,21 @@ voice need home, as on every client.
 - **A personal page takes every voice as its owner's** (decision 2587), as
   every personal device that is unlocked. A page cannot listen on a locked
   device. A household page matches voices, as the household tablet does.
+- **A household page hears the wake word from the set-up on** (decision 2749),
+  while it is in view. A switch in its settings turns that off and on again.
+  Anyone at the device may do so, and it is kept in this browser only.
+- **What is wrong with listening is told on the idle screen too** (decision
+  2746): in a bar across the top, where "Home cannot be reached" shows, with the
+  words and the button of a personal page. Nothing is told while the switch is
+  off.
 - **A household page asks the browser to keep the screen on** while it is
-  visible. Where the browser refuses, the page says to change the time after
-  which the device turns its screen off.
+  visible. Where the browser refuses, a bar on the idle screen says "This screen
+  may turn off by itself. Set its screen timeout to never in the settings of
+  this device." After "OK" it stays away in this browser (decision 2747).
+- **A household page can be full screen** (decision 2748): a switch "Full
+  screen" in its settings, off at first and kept in this browser. While it is
+  on, the first touch after the page was loaded does it, since a browser allows
+  it only then. A browser that cannot do it does not show the switch.
 - **Voice starts with a touch.** With that touch the page asks for the
   microphone and gets leave to play sound. A household page asks for it
   again after a restart when the browser wants that.
@@ -366,12 +379,9 @@ in [the research](../../../reference/ios.md#the-web-app-on-an-iphone).
   Loading a page anew opens that page again. After a sign-out, a reset, a
   removal by home, or when another person takes over the browser, the web app
   begins again at `/app/`: the address keeps nothing of the last person.
-- **The first screen of a household page is simple,** until its own screen is
-  built: the Heem icon, the household's name, whether it is connected, and
-  that it is a household device. It opens without home too, and says then that
-  home cannot be reached. The name comes from home, so until home has answered
-  it says "Heem". Its button "Settings" opens a page with only the dangerous
-  actions. A personal page opens the app's own screens.
+- **A household page opens the screens of the household tablet,** with its idle
+  screen first, also when home cannot be reached. A personal page opens the
+  app's own screens. Both are in the same frame.
 - **What needs the installed app is left out:** kiosk mode, being a target
   in the share sheet of other apps, listening with the screen off, and
   alarms while the app is closed. A setting the browser cannot carry out,
@@ -384,7 +394,8 @@ Assumed, needing a build to confirm:
 - Detecting the wake word on the server scales to several pages on a
   low-power box.
 - The figure runs well enough through WebGL 2 in the browser of a tablet
-  of about four years old.
+  of about four years old. It is measured on a real one in slice 14
+  (decision 2750).
 - A service worker and push work on an iPhone with the household's own
   certificate, once it is trusted there.
 

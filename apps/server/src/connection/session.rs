@@ -629,6 +629,23 @@ impl Session {
         Ok(self.state.identity.device_form(device)? == Some(DeviceForm::WebApp))
     }
 
+    /// A household web app is on the wall, and its page does not know that when it
+    /// says what it can do. So these follow from what is stored, not from the page.
+    fn add_household_web_app_capabilities(&mut self, device: &DeviceId) -> Result<(), PortError> {
+        let household = self
+            .state
+            .identity
+            .device_by_id(device)?
+            .is_some_and(|device| device.kind == DeviceKind::Household);
+        if household && self.is_web_app(device)? {
+            self.capabilities.always_on = true;
+            self.capabilities.idle_screen = true;
+            self.capabilities.window_control = false;
+            self.capabilities.open_settings = false;
+        }
+        Ok(())
+    }
+
     /// The stored request that an announcement takes over with its waiting token.
     fn resumed_request(&self, register: &Register) -> Result<Option<WaitingRequest>, PortError> {
         match (register.kind, &register.waiting_token) {
@@ -696,6 +713,10 @@ impl Session {
                     self.state
                         .waiting_devices
                         .disconnect(&message.device, &self.commands);
+                    // The page may have said its capabilities again while it waited.
+                    if let Err(error) = self.add_household_web_app_capabilities(&message.device) {
+                        tracing::warn!("a household web app's capabilities: {error}");
+                    }
                     self.become_device(message.device.clone(), message.person.clone());
                     match self.still_active() {
                         Ok(true) => {
@@ -933,6 +954,9 @@ impl Session {
             CapabilitiesChanged::TYPE => {
                 if let Some(Ok(changed)) = envelope.decode::<CapabilitiesChanged>() {
                     self.capabilities = changed.capabilities;
+                    if let Some(device) = self.principal.as_ref().map(|p| p.device.clone()) {
+                        self.add_household_web_app_capabilities(&device)?;
+                    }
                     self.announce_capabilities();
                     if let Some(principal) = &self.principal {
                         self.state
@@ -2110,6 +2134,7 @@ impl Session {
             None => self.capabilities.web_app,
         };
         if let Some(device) = &device {
+            self.add_household_web_app_capabilities(&device.id)?;
             self.state
                 .identity
                 .set_capabilities(&device.id, &self.capabilities)?;
