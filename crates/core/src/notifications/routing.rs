@@ -83,17 +83,32 @@ impl RoutingRule {
         }
     }
 
-    /// Whether a target of the rule is still there and may have the notification. A rule
-    /// whose devices and people were all removed does not count, so the fallback still
-    /// reaches someone. Nor does one with only household devices, for a feedback report.
-    fn has_target(&self, notification: &Notification, directory: &dyn Directory) -> bool {
-        let is_report = notification.feedback_report_key.is_some();
-        self.targets.iter().any(|target| {
-            let is_barred = is_report
-                && matches!(target, RuleTarget::Device(device)
-                    if directory.is_household_device(device));
-            !is_barred && !target.is_removed(directory)
-        })
+    /// Whether a target of the rule is still there. A rule whose devices and people were
+    /// all removed does not count, so the fallback still reaches someone.
+    fn has_target(&self, directory: &dyn Directory) -> bool {
+        self.targets
+            .iter()
+            .any(|target| !target.is_removed(directory))
+    }
+
+    /// Whether the rule, one with a target, keeps the fallback out. For a feedback report
+    /// it does so only with a target that may have the report: a device known to be a
+    /// person's, or a person, where one counts (`counts_people`). A household device never
+    /// gets it, and one that cannot be looked up may be one.
+    fn keeps_fallback_out(
+        &self,
+        notification: &Notification,
+        directory: &dyn Directory,
+        counts_people: bool,
+    ) -> bool {
+        notification.feedback_report_key.is_none()
+            || self.targets.iter().any(|target| {
+                !target.is_removed(directory)
+                    && match target {
+                        RuleTarget::Device(device) => directory.person_of_device(device).is_some(),
+                        RuleTarget::Person(_) => counts_people,
+                    }
+            })
     }
 }
 
@@ -182,11 +197,9 @@ fn route_to_person(
     let mut routes = Vec::new();
     let mut matched = false;
     for rule in rules.iter().filter(|rule| {
-        rule.owner == own
-            && rule.matches(notification, at)
-            && rule.has_target(notification, directory)
+        rule.owner == own && rule.matches(notification, at) && rule.has_target(directory)
     }) {
-        matched = true;
+        matched |= rule.keeps_fallback_out(notification, directory, false);
         for target in &rule.targets {
             if let RuleTarget::Device(device) = target
                 && !directory.device_is_removed(device)
@@ -266,7 +279,7 @@ pub fn route(
     };
     let by_a_rule = rules
         .iter()
-        .any(|rule| rule.applies(notification, at) && rule.has_target(notification, directory));
+        .any(|rule| rule.applies(notification, at) && rule.has_target(directory));
     let mut routes: Vec<(DeviceId, Arrival)> = routes
         .into_iter()
         .filter(|(device, _)| {
@@ -304,9 +317,9 @@ fn route_by_rules(
     let mut matched = false;
     for rule in rules
         .iter()
-        .filter(|rule| rule.applies(notification, at) && rule.has_target(notification, directory))
+        .filter(|rule| rule.applies(notification, at) && rule.has_target(directory))
     {
-        matched = true;
+        matched |= rule.keeps_fallback_out(notification, directory, true);
         for target in &rule.targets {
             match target {
                 gone if gone.is_removed(directory) => {}

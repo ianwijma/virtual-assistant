@@ -1896,6 +1896,14 @@ impl NotificationHub {
         }
     }
 
+    /// Whether a report must wait for a device the directory could not place just now. A
+    /// removed one is never placed again: nothing waits for it.
+    fn report_waits(&self, notification: &Notification, placement: &Placement) -> bool {
+        notification.feedback_report_key.is_some()
+            && placement.unknown()
+            && !self.directory.device_is_removed(&placement.device)
+    }
+
     /// [`Self::copy_for`], for a device already placed.
     fn copy_for_placed(
         &self,
@@ -2012,9 +2020,9 @@ impl NotificationHub {
         // of it goes there, and its delivery waits, so it still reaches its
         // owner or the admin once the lookup works again.
         let unknown = open.is_some_and(|stored| {
-            only_for_owner(&stored.notification).is_some()
-                || stored.notification.feedback_report_key.is_some()
-        }) && placement.unknown();
+            (only_for_owner(&stored.notification).is_some() && placement.unknown())
+                || self.report_waits(&stored.notification, &placement)
+        });
         if unknown {
             // Not sent, and not lost: tried again on the next tick.
             if delivery.delivery_id.is_some() {
@@ -2316,15 +2324,21 @@ impl NotificationHub {
         resent: Option<DeliveryId>,
         out: &mut Vec<Outgoing>,
     ) {
-        let copy = self
-            .notifications
-            .get(id)
-            .and_then(|stored| self.copy_for(&stored.notification, device));
+        let placement = self.place(device);
+        let stored = self.notifications.get(id);
+        let waits =
+            stored.is_some_and(|stored| self.report_waits(&stored.notification, &placement));
+        let copy = stored.and_then(|stored| self.copy_for_placed(&stored.notification, &placement));
         let Some((notification, _)) = copy else {
-            // Nothing the device may see: a change sent before is done.
-            if let Some(resent) = &resent {
-                self.unconfirmed
-                    .retain(|unconfirmed| &unconfirmed.sent.delivery_id != resent);
+            match &resent {
+                // Not lost: tried again later, as one that is not confirmed.
+                Some(resent) if waits => self.note_sent(resent),
+                // Nothing the device may see: a change sent before is done.
+                Some(resent) => self
+                    .unconfirmed
+                    .retain(|unconfirmed| &unconfirmed.sent.delivery_id != resent),
+                None if waits => self.queue_changed(id, device),
+                None => {}
             }
             return;
         };
@@ -2355,6 +2369,11 @@ impl NotificationHub {
             });
             return;
         }
+        self.queue_changed(id, device);
+    }
+
+    /// Let a change wait in the queue of a device, once per notification.
+    fn queue_changed(&mut self, id: &NotificationId, device: &DeviceId) {
         let queue = self.queues.entry(device.clone()).or_default();
         // A queued change is built from the current state. A queued delivery
         // does not cover it: it is dropped when the notification is settled.
@@ -2939,6 +2958,103 @@ mod tests {
         let out = hub.tick(Timestamp(4), monday);
         assert_eq!(out.len(), 1);
         assert_eq!(out[0].device, device("ian-phone"));
+    }
+
+    #[test]
+    fn a_report_is_not_lost_while_its_device_cannot_be_looked_up() {
+        use std::sync::atomic::Ordering::SeqCst;
+        let directory = Arc::new(FlakyDirectory {
+            inner: MemoryDirectory::new()
+                .add_person(person("ian"), "Ian", true)
+                .add_device(device("phone"), "Phone", Some(person("ian")), true)
+                .add_web_app(device("web"), "Browser", person("ian"))
+                .add_device(device("tablet"), "Tablet", None, false),
+            failing: std::sync::atomic::AtomicBool::new(false),
+            failing_lookups: std::sync::atomic::AtomicUsize::new(0),
+        });
+        let mut count = 0;
+        let mut hub = NotificationHub::new(
+            directory.clone(),
+            Box::new(move || {
+                count += 1;
+                format!("n{count}")
+            }),
+        );
+        let monday = at(Weekday::Monday, 12);
+        for name in ["phone", "tablet"] {
+            hub.device_connected(&device(name), Timestamp(0), monday);
+        }
+        let mut to_tablet = rule(RuleWhat::Everything, &["tablet"], Arrival::Sound);
+        to_tablet.owner = NotificationOwner::Household;
+        hub.set_rules(vec![to_tablet]);
+        let mut report = new_notification(NotificationOwner::Household, "Feedback");
+        report.feedback_report_key = Some("r1".to_owned());
+        let reached = |out: &[Outgoing]| {
+            let mut names: Vec<String> = out.iter().map(|out| out.device.0.clone()).collect();
+            names.sort();
+            names
+        };
+
+        // Nothing goes out while no device can be placed, also not to a browser that opens.
+        directory.failing.store(true, SeqCst);
+        let (_, out) = hub.post(report, Timestamp(1), monday);
+        assert!(out.is_empty());
+        let web = device("web");
+        assert!(hub.device_connected(&web, Timestamp(2), monday).is_empty());
+        assert!(hub.tick(Timestamp(3), monday).is_empty());
+
+        // Then the admin gets it on both, and the tablet the rule names nothing.
+        directory.failing.store(false, SeqCst);
+        assert_eq!(reached(&hub.tick(Timestamp(4), monday)), ["phone", "web"]);
+
+        // A change that is sent again waits in the same way.
+        hub.device_disconnected(&web);
+        directory.failing.store(true, SeqCst);
+        assert!(hub.device_connected(&web, Timestamp(5), monday).is_empty());
+        directory.failing.store(false, SeqCst);
+        hub.device_disconnected(&web);
+        let again = hub.device_connected(&web, Timestamp(6), monday);
+        assert_eq!(reached(&again), ["web"]);
+    }
+
+    #[test]
+    fn a_person_whose_own_rule_leaves_a_report_no_device_gets_it_on_their_phone() {
+        let directory = MemoryDirectory::new()
+            .add_person(person("ian"), "Ian", true)
+            .add_person(person("sam"), "Sam", false)
+            .add_device(device("sam-phone"), "Phone", Some(person("sam")), true)
+            .add_device(device("tablet"), "Tablet", None, false);
+        let mut hub = NotificationHub::new(Arc::new(directory), Box::new(|| "n".to_owned()));
+        let monday = at(Weekday::Monday, 12);
+        for name in ["sam-phone", "tablet"] {
+            hub.device_connected(&device(name), Timestamp(0), monday);
+        }
+        let to = |owner, targets| RoutingRule {
+            owner,
+            targets,
+            ..rule(RuleWhat::Everything, &[], Arrival::Sound)
+        };
+        let sam = NotificationOwner::Person {
+            person: person("sam"),
+        };
+        hub.set_rules(vec![
+            to(
+                NotificationOwner::Household,
+                vec![RuleTarget::Person(person("sam"))],
+            ),
+            to(
+                sam,
+                vec![
+                    RuleTarget::Device(device("tablet")),
+                    RuleTarget::Person(person("ian")),
+                ],
+            ),
+        ]);
+        let mut report = new_notification(NotificationOwner::Household, "Feedback");
+        report.feedback_report_key = Some("r1".to_owned());
+        let (_, out) = hub.post(report, Timestamp(1), monday);
+        let devices: Vec<&DeviceId> = out.iter().map(|out| &out.device).collect();
+        assert_eq!(devices, [&device("sam-phone")]);
     }
 
     #[test]

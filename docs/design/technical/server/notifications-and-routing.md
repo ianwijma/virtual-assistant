@@ -251,6 +251,8 @@ approvals and questions from an assistant. How it looks is in
   devices.
 - **A rule with only household devices does not count for a feedback report**
   (decision 2806). The report goes to the fallback, so the admins are still told.
+  When a rule hands it to a person whose own rule leaves no device that may have
+  it, it goes to that person's phone and open web apps.
 - **Quiet hours exist per person and per device.** What holds a
   notification back are the quiet hours of the person whose device it
   arrives on, next to the device's own. A notification a rule hands to

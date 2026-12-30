@@ -95,8 +95,14 @@ async fn a_feedback_report_is_never_on_the_bars_of_a_household_tablet() {
             let sent = envelope.body.to_string();
             assert!(!sent.contains("The lamp ignores me"), "{sent}");
             assert!(!sent.contains("Bug report"), "{sent}");
-            if sent.contains("The door is open") {
-                return;
+            if let Some(message) = envelope.decode::<GlanceBarsChanged>() {
+                // The door is the only bar, once it is there.
+                let bars = message.expect("the body fits").bars;
+                assert!(bars.len() <= 1, "{bars:?}");
+                if sent.contains("The door is open") {
+                    return;
+                }
+                assert!(bars.is_empty(), "{bars:?}");
             }
         }
     })
