@@ -102,6 +102,8 @@ export type EnrolmentEvent =
   | { type: "start"; mode: RecordingMode; takes: PlannedTake[]; origin: Origin }
   | { type: "take"; take: RecordedTake }
   | { type: "failed"; reason: RecorderFailure }
+  /** The microphone that was not allowed is, after all. */
+  | { type: "allowed" }
   | { type: "pause" }
   | { type: "continue" }
   | { type: "start_again" }
@@ -210,6 +212,10 @@ export function enrolmentReducer(
         reason: event.reason,
         resume: phase,
       });
+    case "allowed":
+      return phase.name === "microphone_failed"
+        ? enrolmentReducer(model, { type: "try_again" })
+        : model;
     case "pause":
       return phase.name === "recording"
         ? to({ ...phase, paused: true })
@@ -512,6 +518,7 @@ export function useEnrolment(options: UseEnrolmentOptions): UseEnrolment {
       }),
       recorder.onFailed((reason) => dispatch({ type: "failed", reason })),
       recorder.onPaused?.(() => dispatch({ type: "pause" })),
+      recorder.onAllowed?.(() => dispatch({ type: "allowed" })),
       bridge.on("enrolment.done", () => dispatch({ type: "sent" })),
       bridge.on("enrolment.refused", () => dispatch({ type: "refused" })),
     ];
@@ -642,7 +649,8 @@ export function useEnrolment(options: UseEnrolmentOptions): UseEnrolment {
       },
       continueRecording: () => dispatch({ type: "continue" }),
       startAgain: () => {
-        recorder.cancel();
+        // Not `cancel`: nothing else may hear the person in between.
+        recorder.pause();
         dispatch({ type: "start_again" });
       },
       askStop: () => dispatch({ type: "ask_stop" }),

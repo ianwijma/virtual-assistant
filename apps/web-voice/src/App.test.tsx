@@ -377,14 +377,22 @@ test("a personal browser is the app, with calls and without what it cannot do", 
 });
 
 test("the card in the assistant's area opens the page Your voice, and stays closed", async () => {
-  const page = await openPage({
-    "device_copy.identity_read": signedInAs,
-    "device_copy.enrolment_read": voice(),
-    "device_copy.closed_cards_read": noCards,
-    "device_copy.card_close": noCards,
-  });
-  await page.say(...welcome("d1", "ada"));
-  await press("Assistant");
+  const closed: Message = [
+    "device_copy.closed_cards",
+    { card_names: ["voice_enrolment"], wake_word_phrases: [] },
+  ];
+  const openAssistant = async (cards: Message) => {
+    const page = await openPage({
+      "device_copy.identity_read": signedInAs,
+      "device_copy.enrolment_read": voice(),
+      "device_copy.closed_cards_read": cards,
+      "device_copy.card_close": closed,
+    });
+    await page.say(...welcome("d1", "ada"));
+    await press("Assistant");
+    return page;
+  };
+  const page = await openAssistant(noCards);
   await press("Record");
   expect(window.location.pathname).toBe("/app/settings/voice");
   expect(button("Start")).toBeTruthy();
@@ -398,6 +406,14 @@ test("the card in the assistant's area opens the page Your voice, and stays clos
   expect(page.bodiesOf("device_copy.card_close")).toEqual([
     { card_name: "voice_enrolment" },
   ]);
+  expect(button("Record")).toBeNull();
+  cleanup();
+
+  // Loaded anew, the saved copy says that it is closed.
+  history.replaceState(null, "", "/app/");
+  const again = await openAssistant(closed);
+  expect(again.bodiesOf("device_copy.closed_cards_read")).not.toEqual([]);
+  expect(button("Record")).toBeNull();
 });
 
 test("the set-up of a person ends with their voice, and then the app opens", async () => {

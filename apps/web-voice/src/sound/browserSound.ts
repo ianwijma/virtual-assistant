@@ -29,10 +29,12 @@ type Purpose = "recording" | "call";
 
 export interface RecordingEvents {
   onRecorded(recorded: Recorded): void;
-  /** The page went out of view: the recording is over until the next take. */
+  /** The page went out of view: the recording waits for the next take. */
   onPaused(): void;
-  /** The recording is over, since nothing can be heard. */
+  /** The take is dropped, since nothing can be heard. */
   onFailed(problem: SoundProblem): void;
+  /** The person did allow the microphone, after `onFailed` said `refused`. */
+  onAllowed(): void;
 }
 
 export interface BrowserSound {
@@ -52,6 +54,8 @@ export interface BrowserSound {
    * call, which is muted meanwhile.
    */
   startTake(kind: TakeKind, events: RecordingEvents): void;
+  /** Drops a take that runs. A call that is on stays muted. */
+  pauseRecording(): void;
   /** Drops a take that runs. A call that is on is heard again. */
   endRecording(): void;
   close(): void;
@@ -85,7 +89,9 @@ export function createBrowserSound({
   /** The person muted this call. */
   let isMuted = false;
   /** The recording that is on, with the take it is at. */
-  let recording: { kind: TakeKind; events: RecordingEvents } | undefined;
+  let recording:
+    | { kind: TakeKind; events: RecordingEvents; isPaused: boolean }
+    | undefined;
 
   let microphone: OpenMicrophone | undefined;
   /** It is open, and gone or silent by itself. */
@@ -121,7 +127,11 @@ export function createBrowserSound({
     microphone !== undefined && !isLost && isVisible();
 
   /** Something needs the browser's sound. A muted call does too. */
-  const isWanted = () => recording !== undefined || call !== undefined;
+  const isWanted = () => isRecording() || call !== undefined;
+  const isRecording = () => recording !== undefined && !recording.isPaused;
+
+  /** The page said that it has to be allowed, and the browser still asks. */
+  const isAnswerLate = () => isOpening && microphoneProblem !== undefined;
 
   /**
    * What the microphone has to go to. None while the whole way from it to the
@@ -129,8 +139,9 @@ export function createBrowserSound({
    */
   const purpose = (): Purpose | undefined => {
     if (!hasMicrophone() || !isJoined) return undefined;
-    // First: no word of a recording may be heard in the call.
-    if (recording) return "recording";
+    // First: no word of a recording may be heard in the call, also not while it
+    // is paused.
+    if (recording) return recording.isPaused ? undefined : "recording";
     return call !== undefined && !isMuted ? "call" : undefined;
   };
 
@@ -208,10 +219,11 @@ export function createBrowserSound({
       tellMute(!isHeard);
     }
     const wrong = whatIsWrong();
-    if (recording && wrong) {
+    if (recording && !recording.isPaused && wrong) {
       const { events } = recording;
-      // It comes back here, for the call that may go on.
-      endRecording();
+      // Both come back here, for the call that may go on.
+      if (isAnswerLate()) pauseRecording();
+      else endRecording();
       events.onFailed(wrong);
       return;
     }
@@ -334,6 +346,7 @@ export function createBrowserSound({
     isOpening = true;
     const opening = openings;
     const isOvertaken = () => opening !== openings;
+    let isLate = false;
     allowingCheck = setTimeout(() => {
       microphoneProblem = "refused";
       update();
@@ -357,6 +370,7 @@ export function createBrowserSound({
         opened.close();
         return;
       }
+      isLate = isAnswerLate();
       microphoneProblem = undefined;
       // The browser cannot play, so there is no way to the core.
       if (output) microphone = opened;
@@ -376,6 +390,7 @@ export function createBrowserSound({
       checkPlaying();
     }
     update();
+    if (isLate && recording?.isPaused) recording.events.onAllowed();
   };
 
   /** Everything a call or a recording needs. It opens what is not open. */
@@ -401,6 +416,14 @@ export function createBrowserSound({
     if (call === undefined) return;
     call = undefined;
     releaseSound();
+    update();
+  };
+
+  const pauseRecording = () => {
+    if (!recording || recording.isPaused) return;
+    recording.isPaused = true;
+    if (hearing === "recording") stopListening();
+    if (!isAnswerLate()) releaseSound();
     update();
   };
 
@@ -435,8 +458,8 @@ export function createBrowserSound({
 
   const onVisibility = () => {
     if (!isVisible()) {
-      const paused = recording;
-      endRecording();
+      const paused = isRecording() ? recording : undefined;
+      pauseRecording();
       // What the assistant says goes on: only the microphone is let go of.
       closeMicrophone();
       update();
@@ -485,19 +508,23 @@ export function createBrowserSound({
     },
     startTake(kind, events) {
       if (isClosed) return;
-      if (!isVisible()) return events.onPaused();
+      if (!isVisible()) {
+        recording = { kind, events, isPaused: true };
+        return events.onPaused();
+      }
       // Known at once, so that nothing else is told as what is wrong.
       if (!devices.mayOpenMicrophone()) {
         return events.onFailed("no_certificate");
       }
       // What was wrong before, such as in the call, is tried anew.
-      if (!recording && microphoneProblem) closeMicrophone();
-      recording = { kind, events };
+      if (!isRecording() && microphoneProblem) closeMicrophone();
+      recording = { kind, events, isPaused: false };
       // The next take of the same recording.
       if (hearing === "recording") return core.startTake(listening, kind);
       if (hasNoSound) closeOutput();
       openSound();
     },
+    pauseRecording,
     endRecording,
     close() {
       isClosed = true;

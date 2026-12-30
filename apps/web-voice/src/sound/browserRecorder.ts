@@ -30,11 +30,12 @@ function listeners<Told extends unknown[]>() {
 }
 
 export function createBrowserRecorder(
-  sound: Pick<BrowserSound, "startTake" | "endRecording">,
+  sound: Pick<BrowserSound, "startTake" | "pauseRecording" | "endRecording">,
 ): EnrolmentRecorder {
   const levels = listeners<[levelDbfs: number]>();
   const takes = listeners<[take: RecordedTake]>();
   const pauses = listeners<[]>();
+  const allowed = listeners<[]>();
   const failed = listeners<[reason: RecorderFailure]>();
   return {
     async start(kind) {
@@ -44,10 +45,11 @@ export function createBrowserRecorder(
           else levels.tell(recorded.levelDbfs);
         },
         onPaused: () => pauses.tell(),
+        onAllowed: () => allowed.tell(),
         onFailed: (problem) => failed.tell(failures[problem]),
       });
     },
-    pause: sound.endRecording,
+    pause: sound.pauseRecording,
     cancel: sound.endRecording,
     async finish() {
       sound.endRecording();
@@ -55,6 +57,7 @@ export function createBrowserRecorder(
     onLevel: levels.add,
     onTake: takes.add,
     onPaused: pauses.add,
+    onAllowed: allowed.add,
     onFailed: failed.add,
   };
 }
