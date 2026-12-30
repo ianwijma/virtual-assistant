@@ -175,6 +175,8 @@ impl GlanceService {
             // The ring of a timer is already on the alarm bar. A due household
             // reminder is an urgent item; a person's reminder is not in this list.
             .filter(|notification| is_urgent_kind(&notification.kind))
+            // A feedback report is for the admins only, never for a household device.
+            .filter(|notification| notification.feedback_report_key.is_none())
             .filter(|notification| !snoozed(notification.snoozed_until, now))
             .collect();
         // A due household reminder is sent once for each household device: count

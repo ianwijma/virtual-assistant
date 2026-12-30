@@ -90,6 +90,26 @@ impl RoutingRule {
             .iter()
             .any(|target| !target.is_removed(directory))
     }
+
+    /// Whether the rule, one with a target, keeps the fallback out. For a feedback report
+    /// it does so only with a target that may have the report: a device known to be a
+    /// person's, or a person, where one counts (`counts_people`). A household device never
+    /// gets it, and one that cannot be looked up may be one.
+    fn keeps_fallback_out(
+        &self,
+        notification: &Notification,
+        directory: &dyn Directory,
+        counts_people: bool,
+    ) -> bool {
+        notification.feedback_report_key.is_none()
+            || self.targets.iter().any(|target| {
+                !target.is_removed(directory)
+                    && match target {
+                        RuleTarget::Device(device) => directory.person_of_device(device).is_some(),
+                        RuleTarget::Person(_) => counts_people,
+                    }
+            })
+    }
 }
 
 impl RuleTarget {
@@ -179,7 +199,7 @@ fn route_to_person(
     for rule in rules.iter().filter(|rule| {
         rule.owner == own && rule.matches(notification, at) && rule.has_target(directory)
     }) {
-        matched = true;
+        matched |= rule.keeps_fallback_out(notification, directory, false);
         for target in &rule.targets {
             if let RuleTarget::Device(device) = target
                 && !directory.device_is_removed(device)
@@ -188,10 +208,24 @@ fn route_to_person(
             }
         }
     }
-    if !matched {
-        add_own_devices(&mut routes, person, directory, false, connected);
+    if matched {
+        return routes;
     }
-    routes
+    let mut fallback = Vec::new();
+    add_own_devices(&mut fallback, person, directory, false, connected);
+    add_after(fallback, routes)
+}
+
+/// The fallback, then what rules that did not keep it out added: a device in both
+/// arrives as the fallback says.
+fn add_after(
+    mut fallback: Vec<(DeviceId, Arrival)>,
+    by_rules: Vec<(DeviceId, Arrival)>,
+) -> Vec<(DeviceId, Arrival)> {
+    for (device, arrival) in by_rules {
+        add(&mut fallback, &device, arrival);
+    }
+    fallback
 }
 
 /// The people, other than the owner, that the matching rules hand a
@@ -231,7 +265,8 @@ pub fn people_handed_to(
 /// goes to the same devices of every admin. With `also_to_desktops`, that
 /// fallback reaches the own desktops of the owner, or of the admins, too; a
 /// matching rule still decides alone. A removed device gets nothing, and a rule
-/// with only removed targets counts as no match.
+/// with only removed targets counts as no match. For a feedback report, so does a
+/// rule with only household devices.
 ///
 /// A personal approval or question never goes to a device of another person.
 /// When the rules leave none of its owner's own devices, it goes to the same
@@ -298,7 +333,7 @@ fn route_by_rules(
         .iter()
         .filter(|rule| rule.applies(notification, at) && rule.has_target(directory))
     {
-        matched = true;
+        matched |= rule.keeps_fallback_out(notification, directory, true);
         for target in &rule.targets {
             match target {
                 gone if gone.is_removed(directory) => {}
@@ -316,17 +351,21 @@ fn route_by_rules(
     if matched {
         return routes;
     }
-    match &notification.owner {
-        NotificationOwner::Person { person } => {
-            add_own_devices(&mut routes, person, directory, also_to_desktops, connected);
-        }
-        NotificationOwner::Household => {
-            for admin in directory.admins() {
-                add_own_devices(&mut routes, &admin, directory, also_to_desktops, connected);
-            }
-        }
+    let people = match &notification.owner {
+        NotificationOwner::Person { person } => vec![person.clone()],
+        NotificationOwner::Household => directory.admins(),
+    };
+    let mut fallback = Vec::new();
+    for person in people {
+        add_own_devices(
+            &mut fallback,
+            &person,
+            directory,
+            also_to_desktops,
+            connected,
+        );
     }
-    routes
+    add_after(fallback, routes)
 }
 
 /// Add a person's phone, their open web apps, and their own desktops when those
