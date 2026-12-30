@@ -37,7 +37,7 @@ export function profilePath(profileName = "profile") {
 /**
  * Work in a browser whose profile is kept for the whole test. An error in a
  * page or its worker fails the test, unless it is an `expectedError`, and a
- * failed test prints the console. Another `profileName` is another browser.
+ * failed test prints the console and what each page showed. Another `profileName` is another browser.
  */
 export async function inBrowser<T>(
   browserType: BrowserType,
@@ -95,6 +95,14 @@ export async function inBrowser<T>(
     return result;
   } catch (error) {
     console.log("The console of the browser:", consoleLines);
+    for (const page of context.pages()) {
+      // A page that is gone must not hide why the test failed.
+      const shown = await page
+        .locator("body")
+        .ariaSnapshot({ timeout: 5000 })
+        .catch((reason) => `${reason}`);
+      console.log(`${page.url()} showed:\n${shown}`);
+    }
     throw error;
   } finally {
     await context.close();
