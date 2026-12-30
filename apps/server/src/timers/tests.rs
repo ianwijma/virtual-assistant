@@ -1224,33 +1224,68 @@ fn a_ring_open_on_a_device_that_is_away_does_not_count_as_rung_after_a_snooze() 
 }
 
 #[test]
-fn a_stop_from_before_a_tablets_snooze_is_refused_and_a_later_one_is_taken() {
-    let s = setup_with_a_tablet();
-    let log = event_log(&s);
+fn a_stop_that_does_not_know_of_a_snooze_ends_only_that_of_a_web_app_and_only_later() {
+    let is_taken = |s: Setup, after: i64| {
+        matches!(
+            stop_beside_an_unknown_snooze(&s, after),
+            Appended::Stored(_)
+        )
+    };
+    assert!(!is_taken(setup_with_a_web_app(), 5_000));
+    assert!(is_taken(setup_with_a_web_app(), 20_000));
+    // As it always was for an installed app.
+    assert!(!is_taken(setup_with_a_tablet(), 5_000));
+    assert!(!is_taken(setup_with_a_tablet(), 20_000));
+}
+
+/// The kitchen snoozes its ring 10 seconds after it was due. The hall, which saw
+/// only the ring, stops it `after` it was due.
+fn stop_beside_an_unknown_snooze(s: &Setup, after: i64) -> Appended {
+    let log = event_log(s);
     block_on(log.append(&LogId::Household, pushed_set(ID1))).unwrap();
     s.clock.set(Timestamp(SNOOZED_DUE));
     block_on(log.append(&LogId::Household, pushed_rang(ID1, SNOOZED_DUE))).unwrap();
-    // The hall saw the ring (version 3), not the snooze that came at 10 seconds.
+    // The hall saw the ring (version 3), not the snooze.
     let until = json!({ "snoozed_until": SNOOZED_DUE + 10_000 + 600_000 });
     s.clock.advance(30_000);
-    web_app_says(&s, ID1, SNOOZED_DUE, "timer.snoozed_on_device", until);
-    let stop = |after: i64| {
-        let event = NewEvent {
-            change: Some(ChangeId(format!("stop-{after}"))),
-            kind: "timer.stopped".to_owned(),
-            record_key: Some(format!("timer:{ID1}")),
-            based_on: Some(Version(3)),
-            creates_record: false,
-            by: None,
-            data: json!({
-                "timer_id": ID1, "due_at": SNOOZED_DUE, "stopped_by_person": true,
-                "stopped_at": SNOOZED_DUE + after,
-            }),
-        };
-        block_on(log.append_as("hall", &LogId::Household, event)).unwrap()
+    web_app_says(s, ID1, SNOOZED_DUE, "timer.snoozed_on_device", until);
+    let stop = NewEvent {
+        change: Some(ChangeId("stop".to_owned())),
+        kind: "timer.stopped".to_owned(),
+        record_key: Some(format!("timer:{ID1}")),
+        based_on: Some(Version(3)),
+        creates_record: false,
+        by: None,
+        data: json!({
+            "timer_id": ID1, "due_at": SNOOZED_DUE, "stopped_by_person": true,
+            "stopped_at": SNOOZED_DUE + after,
+        }),
     };
-    assert!(is_refused(&stop(5_000)));
-    assert!(matches!(stop(20_000), Appended::Stored(_)));
+    block_on(log.append_as("hall", &LogId::Household, stop)).unwrap()
+}
+
+#[test]
+fn a_web_app_may_edit_what_rang_elsewhere_after_its_snooze() {
+    let s = setup_with_a_web_app();
+    let log = event_log(&s);
+    let first = push_daily_alarm(&s);
+    let until = ring_and_snooze_on_the_web_app(&s, ID2, first.0);
+    // It rang without home meanwhile, and so did the hall.
+    assert_eq!(rings_at(&s, &s.timers, until + 10_000, "hall").len(), 1);
+    let rang_at = json!({ "rang_at": until });
+    web_app_says(&s, ID2, first.0, "timer.rang_after_snooze", rang_at);
+    let rename = NewEvent {
+        change: Some(ChangeId("rename".to_owned())),
+        kind: "timer.changed".to_owned(),
+        record_key: Some(format!("timer:{ID2}")),
+        // Its own snooze is the last it knows: set, rang, the server's stop, snoozed.
+        based_on: Some(Version(4)),
+        creates_record: false,
+        by: None,
+        data: json!({ "timer_id": ID2, "label": "Soup" }),
+    };
+    let answer = block_on(log.append_as("kitchen", &LogId::Household, rename)).unwrap();
+    assert!(matches!(answer, Appended::Stored(_)), "{answer:?}");
 }
 
 #[test]

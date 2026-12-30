@@ -765,6 +765,7 @@ impl TimerService {
                             based_on,
                             pushed.due_at,
                             pushed.stopped_at.unwrap_or(now),
+                            |device| self.copies.on_silence(device) == OnSilence::TreatAsOff,
                         )?
                         && self
                             .store
