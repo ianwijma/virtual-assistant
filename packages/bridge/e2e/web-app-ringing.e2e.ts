@@ -42,9 +42,13 @@ const isReady = async (page: Page) => {
   await expect(
     page.getByRole("button", { name: "Show the areas" }),
   ).toBeVisible();
+  // No other welcome comes on the connection it was approved on.
   await expect
-    .poll(async () => (await receivedOf(page, "session.welcome")).at(-1))
-    .toHaveProperty("device");
+    .poll(async () => [
+      ...(await receivedOf(page, "session.welcome")),
+      ...(await receivedOf(page, "signin.granted")),
+    ])
+    .toContainEqual(expect.objectContaining({ device: expect.any(String) }));
 };
 
 /** A new tab in the place of this one: nobody has touched it yet. */
