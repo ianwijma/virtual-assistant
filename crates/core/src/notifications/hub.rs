@@ -279,9 +279,15 @@ impl Unconfirmed {
     }
 
     /// Whether it takes one of its device's places: one sent again too often
-    /// on a live connection no longer does, so it never holds others back.
+    /// on a live connection no longer does, so it never holds others back. Nor does a
+    /// change that waits.
     fn takes_a_place(&self) -> bool {
-        self.sent.live_tries < TRIES_HOLDING_A_PLACE
+        self.sent.live_tries < TRIES_HOLDING_A_PLACE && !self.is_waiting_change()
+    }
+
+    /// Whether it is a change that waits until its device can be looked up.
+    fn is_waiting_change(&self) -> bool {
+        self.waiting && matches!(self.sent.message, UnconfirmedMessage::Changed)
     }
 
     fn is_delivery(&self) -> bool {
@@ -594,7 +600,21 @@ impl NotificationHub {
         now: Timestamp,
         at: LocalTime,
     ) -> (NotificationId, Vec<Outgoing>) {
-        self.post_in(None, new, Section::NeedsAttention, now, at)
+        let admins = self.directory.admins();
+        self.post_in(None, new, Section::NeedsAttention, now, at, &admins)
+    }
+
+    /// Post the notification of a feedback report. None, and nothing posted, when the
+    /// directory cannot say who the admins are: nobody would be told of it.
+    pub fn post_report(
+        &mut self,
+        new: NewNotification,
+        now: Timestamp,
+        at: LocalTime,
+    ) -> Option<(NotificationId, Vec<Outgoing>)> {
+        let admins = self.directory.admins();
+        (!admins.is_empty())
+            .then(|| self.post_in(None, new, Section::NeedsAttention, now, at, &admins))
     }
 
     /// Post a notification with an id the caller chose, and deliver it to the
@@ -612,7 +632,8 @@ impl NotificationHub {
         if self.notifications.contains_key(&id) {
             return (id, Vec::new());
         }
-        self.post_in(Some(id), new, Section::NeedsAttention, now, at)
+        let admins = self.directory.admins();
+        self.post_in(Some(id), new, Section::NeedsAttention, now, at, &admins)
     }
 
     /// Take a notification back that was just posted and could not be saved:
@@ -773,7 +794,8 @@ impl NotificationHub {
         now: Timestamp,
         at: LocalTime,
     ) -> (NotificationId, Vec<Outgoing>) {
-        self.post_in(None, new, section, now, at)
+        let admins = self.directory.admins();
+        self.post_in(None, new, section, now, at, &admins)
     }
 
     /// Whether a snoozed notification is due to return at `now`.
@@ -793,6 +815,7 @@ impl NotificationHub {
         section: Section,
         now: Timestamp,
         at: LocalTime,
+        admins: &[PersonId],
     ) -> (NotificationId, Vec<Outgoing>) {
         self.latest_now = now;
         let arrival_override = new.arrival_override;
@@ -818,10 +841,12 @@ impl NotificationHub {
             at,
             also_to_desktops,
             &self.connected,
+            admins,
         );
         let mut out = Vec::new();
         self.list_in_web_apps(
             &id,
+            admins,
             |device| routes.iter().any(|(routed, _)| routed == device),
             &mut out,
         );
@@ -852,7 +877,8 @@ impl NotificationHub {
         self.latest_now = now;
         let id = self.create(new, now);
         let mut out = Vec::new();
-        self.list_in_web_apps(&id, |other| other == &device, &mut out);
+        let admins = self.directory.admins();
+        self.list_in_web_apps(&id, &admins, |other| other == &device, &mut out);
         self.deliver(
             Delivery::new(id.clone(), device, arrival),
             now,
@@ -868,6 +894,7 @@ impl NotificationHub {
     fn list_in_web_apps(
         &mut self,
         id: &NotificationId,
+        admins: &[PersonId],
         is_delivered_to: impl Fn(&DeviceId) -> bool,
         out: &mut Vec<Outgoing>,
     ) {
@@ -875,7 +902,7 @@ impl NotificationHub {
             return;
         };
         let web_apps: BTreeSet<DeviceId> = self
-            .people_with_it(stored)
+            .people_with_it(stored, admins)
             .iter()
             .flat_map(|person| self.directory.web_apps_of(person))
             .filter(|device| !is_delivered_to(device))
@@ -887,7 +914,7 @@ impl NotificationHub {
 
     /// The people whose list holds a notification: its owner, or everyone for a household
     /// one, and those a rule handed it to. A report is for the admins only.
-    fn people_with_it(&self, stored: &Stored) -> BTreeSet<PersonId> {
+    fn people_with_it(&self, stored: &Stored, admins: &[PersonId]) -> BTreeSet<PersonId> {
         let mut people = stored
             .reached_people
             .iter()
@@ -898,7 +925,7 @@ impl NotificationHub {
                 people.insert(person.clone());
             }
             NotificationOwner::Household if stored.notification.feedback_report_key.is_some() => {
-                people.extend(self.directory.admins());
+                people.extend(admins.iter().cloned());
             }
             NotificationOwner::Household => people.extend(self.directory.people()),
         }
@@ -2259,7 +2286,7 @@ impl NotificationHub {
     fn change_targets(&self, stored: &Stored) -> BTreeSet<DeviceId> {
         let mut devices = stored.delivered_to.clone();
         devices.extend(self.active_origin(&stored.notification));
-        for person in self.people_with_it(stored) {
+        for person in self.people_with_it(stored, &self.directory.admins()) {
             devices.extend(self.directory.devices_of(&person));
         }
         devices
@@ -2352,6 +2379,12 @@ impl NotificationHub {
                         live_tries: 0,
                     })
                 });
+                // It carries the latest state: an older one in the queue is needless.
+                if let Some(queue) = self.queues.get_mut(device) {
+                    queue.retain(|queued| {
+                        !(matches!(queued, Queued::Changed(_)) && queued.notification_id() == id)
+                    });
+                }
             } else if let Some(resent) = &resent {
                 // Nothing the device may see: a change sent before is done.
                 self.unconfirmed
@@ -2386,12 +2419,17 @@ impl NotificationHub {
             });
             return;
         }
-        let queue = self.queues.entry(device.clone()).or_default();
-        // A queued change is built from the current state. A queued delivery
+        // A queued or waiting change is built from the current state. A queued delivery
         // does not cover it: it is dropped when the notification is settled.
-        let covered = queue
+        let waits = self
+            .unconfirmed
             .iter()
-            .any(|queued| matches!(queued, Queued::Changed(_)) && queued.notification_id() == id);
+            .any(|kept| kept.is_waiting_change() && kept.same_target(id, device));
+        let queue = self.queues.entry(device.clone()).or_default();
+        let covered = waits
+            || queue.iter().any(|queued| {
+                matches!(queued, Queued::Changed(_)) && queued.notification_id() == id
+            });
         if !covered {
             queue.push(Queued::Changed(id.clone()));
         }
@@ -3050,6 +3088,49 @@ mod tests {
             // The devices confirm everything.
             hub.unconfirmed.clear();
         }
+
+        // However many wait, there is room for the rest, and each is sent once.
+        hub.device_disconnected(&web);
+        for number in 0..MAX_UNCONFIRMED_PER_DEVICE {
+            let mut report = new_notification(NotificationOwner::Household, "Feedback");
+            report.feedback_report_key = Some(format!("more-{number}"));
+            hub.post_report(report, Timestamp(30), monday).unwrap();
+        }
+        hub.post_to_device(
+            new_notification(ian(), "email"),
+            web.clone(),
+            Arrival::Sound,
+            Timestamp(31),
+            monday,
+        );
+        directory.failing_admins.store(true, SeqCst);
+        hub.tell_changed(&id);
+        let out = hub.device_connected(&web, Timestamp(32), monday);
+        assert_eq!(reached(&out), ["web"]);
+        // Nobody could be told of a new one: it is not posted.
+        let mut report = new_notification(NotificationOwner::Household, "Feedback");
+        report.feedback_report_key = Some("refused".to_owned());
+        let kept = hub.notifications.len();
+        assert!(hub.post_report(report, Timestamp(33), monday).is_none());
+        assert_eq!(hub.notifications.len(), kept);
+        directory.failing_admins.store(false, SeqCst);
+        let to_web = |out: Vec<Outgoing>| out.iter().filter(|out| out.device == web).count();
+        assert_eq!(
+            to_web(hub.tick(Timestamp(34), monday)),
+            MAX_UNCONFIRMED_PER_DEVICE
+        );
+        assert_eq!(to_web(hub.tick(Timestamp(35), monday)), 0);
+
+        // One that was queued before it had to wait is sent once too.
+        hub.unconfirmed.clear();
+        hub.device_disconnected(&web);
+        hub.tell_changed(&id);
+        directory.failing.store(true, SeqCst);
+        hub.tell_changed(&id);
+        directory.failing.store(false, SeqCst);
+        hub.tell_changed(&id);
+        let out = hub.device_connected(&web, Timestamp(36), monday);
+        assert_eq!(to_web(out), 1);
     }
 
     #[test]
@@ -3077,6 +3158,7 @@ mod tests {
                 at(Weekday::Monday, 12),
                 false,
                 &BTreeSet::new(),
+                &directory.admins(),
             )
         };
         assert_eq!(routed(), [(device("phone"), Arrival::Silent)]);

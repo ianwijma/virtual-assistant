@@ -714,7 +714,8 @@ impl NotificationService {
     /// `keep_report` stores the report in the same transaction as the
     /// notification, and it is sent only after that: a report is never stored
     /// without it. When `keep_report` finds the report already stored, or the
-    /// save fails, the notification is withdrawn and nothing is sent.
+    /// save fails, the notification is withdrawn and nothing is sent. While the admins
+    /// cannot be read it is refused, and the app that filed it keeps it and tries again.
     pub fn post_feedback_report(
         &self,
         title: &str,
@@ -727,7 +728,9 @@ impl NotificationService {
         let new = household_notification("Feedback", title, body, Some(report_key.to_owned()));
         let _order = self.send_order.lock().unwrap();
         let mut hub = self.hub.lock().unwrap();
-        let (id, out) = hub.post(new, now, at);
+        let Some((id, out)) = hub.post_report(new, now, at) else {
+            return Err(PortError::unavailable("the admins cannot be read now"));
+        };
         let sends = self.envelopes(out);
         let mut already_kept = false;
         let saved = self.store.save_with(&hub.export(), |transaction| {
