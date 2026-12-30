@@ -398,10 +398,13 @@ in [the research](../../../reference/ios.md#the-web-app-on-an-iphone).
 Assumed, needing a build to confirm:
 
 - Detecting the wake word on the server scales to several pages on a
-  low-power box.
+  low-power box. A server held to 2 ARM cores and 4 GB heard 8 pages with
+  room to spare, but on faster cores than those of a small board. See
+  [listening pages](../../../reference/listening-pages.md).
 - The figure runs well enough through WebGL 2 in the browser of a tablet
   of about four years old. It is measured on a real one in slice 14
-  (decision 2750).
+  (decision 2750). In a browser slowed down six times the page worked less
+  than 5 ms on a frame, a rough number.
 - A service worker and push work on an iPhone with the household's own
   certificate, once it is trusted there.
 

@@ -175,7 +175,10 @@ Assumed, needing a build to confirm:
 - A small, fast model finds the wake word often enough, and the
   transcript route stays under one false wake per device per day.
 - Detection on the server scales to several devices on a low-power ARM
-  box.
+  box. Measured on 30 December 2026: a server held to 2 ARM cores and 4 GB
+  heard 8 household pages, and used 22% of the two cores while people
+  talked. Those cores are those of a data centre. A small board was not
+  measured. See [listening pages](../../../reference/listening-pages.md).
 
 ## Training a device
 

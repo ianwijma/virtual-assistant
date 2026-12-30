@@ -59,13 +59,17 @@ async function idOfTabWithPlace(): Promise<string | undefined> {
 
 async function openTapped(notificationId: string) {
   const { scope } = worker.registration;
+  // The page that measures the figure is no app, and opens no notification.
+  const measuringPage = `${scope}measure-figure.html`;
   // The admin panel has the same address, outside the scope.
   const tabs = (
     await worker.clients.matchAll({
       type: "window",
       includeUncontrolled: true,
     })
-  ).filter((tab) => tab.url.startsWith(scope));
+  ).filter(
+    ({ url }) => url.startsWith(scope) && !url.startsWith(measuringPage),
+  );
   const placeId = await idOfTabWithPlace();
   const tab = tabs.find(({ id }) => id === placeId) ?? tabs[0];
   if (!tab) {

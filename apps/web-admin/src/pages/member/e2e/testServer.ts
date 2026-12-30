@@ -14,7 +14,7 @@ const STOP_WAIT_MS = 10_000;
 const MAIL_WAIT_MS = 60_000;
 
 /** A mail server that keeps every mail and delivers none. */
-async function startMailSink() {
+export async function startMailSink() {
   const mails: string[] = [];
   const sockets = new Set<Socket>();
   const sink = createServer((socket) => {
@@ -78,7 +78,7 @@ const NO_NETWORK = "http://127.0.0.1:9";
 const KEPT_MODELS = process.env.HEEM_VOICE_MODELS;
 
 /** Give the server the kept models. What it downloads is kept there too. */
-async function linkKeptModels(dataDir: string) {
+export async function linkKeptModels(dataDir: string) {
   if (!KEPT_MODELS) return false;
   await mkdir(KEPT_MODELS, { recursive: true });
   await symlink(KEPT_MODELS, join(dataDir, "models"));

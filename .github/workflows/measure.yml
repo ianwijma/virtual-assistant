@@ -1,0 +1,180 @@
+name: Measure
+
+# The two measurements of docs/reference/listening-pages.md: how many listening
+# household pages a small server can hear, and what the figure costs a slow
+# browser. The tables are in the summary of the run and in its log.
+#
+# It runs by hand, and on a pull request that changes the measuring itself. No
+# other pull request starts it: it takes long, and it checks nothing.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/measure.yml
+      - packages/bridge/e2e/measure/**
+      - apps/web-voice/measure-figure.html
+      - apps/web-voice/src/measure/**
+
+concurrency:
+  group: measure-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_NET_RETRY: 10
+
+jobs:
+  # A release build, as in server.yml, on the ARM runner that measures it.
+  server:
+    name: Release server (aarch64)
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: System packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential clang cmake libclang-dev pkg-config
+
+      # The Rust version is not set here: rustup reads rust-toolchain.toml.
+      - name: Rust toolchain
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: measure
+
+      # As in ci.yml.
+      - name: Forget the cached sherpa-onnx build
+        run: |
+          cargo clean --release -p sherpa-onnx-sys
+          rm -rf target/sherpa-onnx-prebuilt
+
+      - name: Build
+        run: cargo build --release --locked -p heem-server
+
+      - name: The release server holds no test settings
+        run: bash scripts/check-release-fakes.sh --server target/release/heem-server
+
+      # Packed as for a release, so that its espeak-ng data goes along. Nobody
+      # opens a page of it here: stand-ins will do.
+      - name: Pack
+        run: |
+          mkdir -p admin-panel web-app licences
+          echo '<!doctype html><title>Stand-in admin panel</title>' > admin-panel/index.html
+          echo '<!doctype html><title>Stand-in web app</title>' > web-app/index.html
+          echo 'Stand-in licence list: not for release.' > licences/THIRD-PARTY.txt
+          packaging/server/pack.sh target/release/heem-server admin-panel web-app \
+            licences/THIRD-PARTY.txt measure aarch64
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: measure-server
+          path: dist/*.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+
+  listening-pages:
+    name: Listening pages (${{ matrix.cores }} cores, 4 GB)
+    needs: server
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        cores: [4, 2]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # These versions mirror scripts/install-tools.sh. Change them together. The
+      # program needs no npm packages.
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.9
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just@1.45.0
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: measure-server
+          path: dist
+
+      - name: Unpack the server
+        run: |
+          mkdir server
+          tar -xzf dist/*.tar.gz -C server
+
+      # The speech models (200 MB), as in ci.yml.
+      - uses: actions/cache@v5
+        with:
+          path: ~/.cache/heem-voice-models
+          key: speech-models-${{ hashFiles('crates/voice/models.toml') }}
+
+      - name: Measure
+        env:
+          CORES: ${{ matrix.cores }}
+        run: |
+          SERVER="$PWD/server/heem-server" \
+            HEEM_VOICE_MODELS="$HOME/.cache/heem-voice-models" \
+            just measure-listening-pages "$CORES" 4
+
+  # On x86_64: binaryen 120 has no aarch64 build.
+  figure:
+    name: The figure in a slowed-down browser
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # The Rust version is not set here: rustup reads rust-toolchain.toml.
+      - name: Rust toolchain
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: measure-figure
+
+      # These versions mirror scripts/install-tools.sh too. Change them together.
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.9
+
+      # Playwright runs on Node.
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just@1.45.0,wasm-bindgen@0.2.130
+
+      - name: Install wasm-opt
+        env:
+          BINARYEN_VERSION: "120"
+        run: |
+          dir="$(mktemp -d)"
+          curl -fsSL "https://github.com/WebAssembly/binaryen/releases/download/version_${BINARYEN_VERSION}/binaryen-version_${BINARYEN_VERSION}-x86_64-linux.tar.gz" | tar -xz -C "$dir"
+          echo "$dir/binaryen-version_${BINARYEN_VERSION}/bin" >> "$GITHUB_PATH"
+
+      - name: Install TypeScript dependencies
+        run: bun install --frozen-lockfile
+
+      # The web app's build needs the list. Nobody reads it here.
+      - name: Stand-in for the licence list
+        run: echo '[]' > apps/web-voice/public/licences.json
+
+      - name: Measure
+        run: just measure-figure

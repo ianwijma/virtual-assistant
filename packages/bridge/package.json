@@ -27,7 +27,9 @@
     "e2e:browser": "playwright install --only-shell chromium firefox",
     "e2e:page": "vite build --config e2e/vite.config.ts e2e",
     "e2e:serve": "vite preview --config e2e/vite.config.ts e2e",
-    "e2e": "playwright test --config e2e/playwright.config.ts"
+    "e2e": "playwright test --config e2e/playwright.config.ts",
+    "measure:browser": "playwright install --only-shell chromium",
+    "measure:figure": "playwright test --config e2e/measure/playwright.config.ts"
   },
   "dependencies": {
     "@tauri-apps/api": "catalog:"

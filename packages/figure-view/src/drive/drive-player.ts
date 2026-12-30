@@ -91,6 +91,11 @@ export interface DrivePlayer {
   lookAtCard(right: number, up: number): void;
   /** Stops the figure's time, for reduced motion: it stands as it is, and is still drawn. */
   setStill(still: boolean): void;
+  /**
+   * Call this after each frame, with how long the page worked on it: the pose,
+   * the springs and the draw calls. What the graphics card then does is not in it.
+   */
+  watchFrames(onFrame: ((workMs: number) => void) | null): void;
   status(): DriveStatus;
   dispose(): void;
 }
@@ -175,6 +180,7 @@ export async function createDrivePlayer(
   let latestChoices = 0;
   let latestSpeech = 0;
   let reportFrameDrawn = onFrameDrawn;
+  let reportFrameWork: ((workMs: number) => void) | null = null;
 
   /** Seconds between the audio graph and the speakers. */
   const latencySeconds = (context: AudioContext): number =>
@@ -235,6 +241,7 @@ export async function createDrivePlayer(
     ) {
       return;
     }
+    const workStartedMs = reportFrameWork ? performance.now() : 0;
     const dt =
       lastFrameMs < 0 || still
         ? 0
@@ -254,6 +261,7 @@ export async function createDrivePlayer(
     view.applyPose(pose);
     view.update(dt);
     sleepsSoundly = handle.sleepsSoundly();
+    reportFrameWork?.(performance.now() - workStartedMs);
     // Reached only when the pose, the update and the draw all went through.
     if (reportFrameDrawn) {
       const report = reportFrameDrawn;
@@ -332,6 +340,9 @@ export async function createDrivePlayer(
     },
     setStill: (on) => {
       still = on;
+    },
+    watchFrames: (onFrame) => {
+      reportFrameWork = onFrame;
     },
     status: () => JSON.parse(handle.status()) as DriveStatus,
     async speak(url, streamSampleRate) {

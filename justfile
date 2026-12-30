@@ -177,3 +177,22 @@ e2e-saved-copy: web-app
     PLAYWRIGHT_SKIP_BROWSER_GC=1 bun run --filter @heem/bridge e2e:browser
     bun run --filter @heem/bridge e2e:page
     bun run --filter @heem/bridge e2e
+
+# Measure how many listening household pages a small server can hear: a release
+# server held to these cores and this memory, for about 15 minutes. Needs Linux
+# with systemd, sudo without a password, and Ollama's port free. SERVER uses a
+# server that is built already. See docs/reference/listening-pages.md.
+measure-listening-pages cores="4" memory_gb="4":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [ -z "${SERVER:-}" ]; then
+        cargo build --release --locked -p heem-server
+    fi
+    HEEM_MEASURE_SERVER="${SERVER:-$PWD/target/release/heem-server}" \
+        bun packages/bridge/e2e/measure/listening-pages.ts {{cores}} {{memory_gb}}
+
+# Measure the figure of the built web app in a slowed-down Chromium: rough
+# numbers. The web app's build needs the licence list: run `just licences` first.
+measure-figure: web-app
+    PLAYWRIGHT_SKIP_BROWSER_GC=1 bun run --filter @heem/bridge measure:browser
+    bun run --filter @heem/bridge measure:figure
