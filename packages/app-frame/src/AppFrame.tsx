@@ -1187,8 +1187,11 @@ export function AppFrame({
       <LeaveSheetLayer
         className="fixed!"
         open={afterChatWords !== undefined}
-        changes={["Chat"]}
-        canSave={false}
+        withoutSaving={{
+          title: "Load without sending?",
+          sentence: "What you typed in Chat is not sent yet.",
+          goLabel: "Load",
+        }}
         onDiscard={() => {
           dropChatWords.current?.();
           setAfterChatWords(undefined);

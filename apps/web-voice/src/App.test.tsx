@@ -8,6 +8,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { App } from "./App";
@@ -1427,11 +1428,11 @@ test("a page that does not fit the server any more loads the newest", async () =
   await say("session.connect_failed", {});
   // With words in Chat it asks first, as Load does.
   await press("Try again");
-  expect(question()).toBeTruthy();
+  expect(chatQuestion()).toBeTruthy();
   await press("Stay");
   expect(keptPage.loadNewest).not.toHaveBeenCalled();
   await press("Try again");
-  await press("Discard");
+  await loadWithoutSending();
   await waitFor(() => expect(keptPage.loadNewest).toHaveBeenCalledOnce());
   const [{ mayLoad }] = keptPage.loadNewest.mock.calls[0] as unknown as [
     { mayLoad: () => boolean },
@@ -2110,7 +2111,7 @@ test("a household page does not go idle while it asks about words in Chat", asyn
     fireEvent.change(field(), { target: { value: "Hello" } });
     await press("Load");
     await act(() => vi.advanceTimersByTimeAsync(200_000));
-    expect(question()).toBeTruthy();
+    expect(chatQuestion()).toBeTruthy();
     await press("Stay");
     expect(field().value).toBe("Hello");
     // After the answer it goes idle as ever.
@@ -2211,6 +2212,14 @@ test("a recording that starts while the newer page comes in is not ended by it",
 });
 
 const question = () => screen.queryByText("Save your changes?");
+const chatQuestion = () =>
+  screen.queryByRole("dialog", { name: "Load without sending?" });
+/** The button of the question, not that of the bar behind it. */
+const loadWithoutSending = () =>
+  act(async () => {
+    const sheet = within(chatQuestion() as HTMLElement);
+    fireEvent.click(sheet.getByRole("button", { name: "Load" }));
+  });
 
 test.each([
   ["a person", signedInAs, ["d1", "ada"]],
@@ -2228,7 +2237,7 @@ test.each([
     fireEvent.change(field(), { target: { value: "Hello" } });
 
     await press("Load");
-    expect(question()).toBeTruthy();
+    expect(chatQuestion()).toBeTruthy();
     expect(button("Save")).toBeNull();
     await press("Stay");
     expect(page.keptPage.loadNewest).not.toHaveBeenCalled();
@@ -2236,7 +2245,7 @@ test.each([
     expect(newerPage()).toHaveLength(1);
 
     await press("Load");
-    await press("Discard");
+    await loadWithoutSending();
     await waitFor(() =>
       expect(page.keptPage.loadNewest).toHaveBeenCalledOnce(),
     );

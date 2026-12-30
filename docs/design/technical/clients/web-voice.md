@@ -201,9 +201,10 @@ voice need home, as on every client.
   still comes in. The page itself asks first about typed words that are not saved,
   on a household page too, since Safari on an iPhone or iPad asks nothing. It asks
   as it does before every other way out, and nothing changes before the answer.
-  Words in Chat cannot be saved, so there the choice is Discard or Stay. Whoever
-  stays keeps the bar. "Try again" asks the same when home needs another page. A
-  household page does not go idle while it asks.
+  Words in Chat cannot be saved, so there it asks "Load without sending?", says
+  "What you typed in Chat is not sent yet.", and has the buttons Load and Stay
+  (decision 2790). Whoever stays keeps the bar. "Try again" asks the same when
+  home needs another page. A household page does not go idle while it asks.
 - **While home is the older one a bar says so** (decision 2788): "Home runs an
   older version. Your changes wait here until home is updated.", with "Try
   again", which tries at once. It follows the last attempt: when home is really
@@ -495,11 +496,6 @@ Assumed, needing a build to confirm:
   Reading: a personal one is reset, and then loads the older page from home. For
   a household page the data of this website is removed in the settings of the
   browser. Changes that waited are lost both times.
-- A person touches "Load" while words wait in Chat. What does the page ask? It
-  uses the sheet "Save your changes?" now (decision 599), without Save, since
-  these words cannot be saved.
-  Suggested answer: "Load without sending?" with "What you typed in Chat is not
-  sent yet.", and the buttons Load and Stay.
 - A ring covers the whole screen of a personal page, and a card says that one
   was missed. What shows on a personal page while the browser makes no sound
   yet?

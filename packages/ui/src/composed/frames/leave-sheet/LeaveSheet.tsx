@@ -4,11 +4,14 @@ import { leaveSentence } from "./leaveSentence";
 
 export type LeaveSheetProps = {
   /** The names of what changed, such as ["Wake word", "Night dimming"]. */
-  changes: readonly string[];
+  changes?: readonly string[];
   /** The word on the first button, when it does something else than save, such as "Start". */
   saveLabel?: string;
-  /** False for what can only stay or go, such as words in a chat bar. */
-  canSave?: boolean;
+  /**
+   * The words for what cannot be saved, such as a message that is not sent. There
+   * is no Save then, and `goLabel` stands in the place of Discard.
+   */
+  withoutSaving?: { title: string; sentence: string; goLabel: string };
   onSave?: () => void;
   onDiscard?: () => void;
   /** Stay is its way out: there is no X. */
@@ -21,28 +24,31 @@ export type LeaveSheetProps = {
  * one primary action, Discard a plain button, Stay is quiet.
  */
 export function LeaveSheet({
-  changes,
+  changes = [],
   saveLabel = "Save",
-  canSave = true,
+  withoutSaving,
   onSave,
   onDiscard,
   onStay,
   className,
 }: LeaveSheetProps) {
+  const title = withoutSaving?.title ?? "Save your changes?";
   return (
-    <Sheet kind="leave" label="Save your changes?" className={className}>
+    <Sheet kind="leave" label={title} className={className}>
       <div className="flex flex-col gap-1">
-        <span className="type-heading">Save your changes?</span>
-        <span className="type-label text-text-2">{leaveSentence(changes)}</span>
+        <span className="type-heading">{title}</span>
+        <span className="type-label text-text-2">
+          {withoutSaving?.sentence ?? leaveSentence(changes)}
+        </span>
       </div>
       <div className="flex flex-col gap-2">
-        {canSave ? (
+        {withoutSaving ? null : (
           <Button kind="primary" block onClick={onSave}>
             {saveLabel}
           </Button>
-        ) : null}
+        )}
         <Button block onClick={onDiscard}>
-          Discard
+          {withoutSaving?.goLabel ?? "Discard"}
         </Button>
         <Button kind="quiet" block onClick={onStay}>
           Stay
