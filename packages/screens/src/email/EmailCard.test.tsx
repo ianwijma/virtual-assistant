@@ -11,6 +11,8 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { ChatScreen } from "../chat/ChatScreen";
+import { fakeCore } from "../quiet/fakeCore";
+import { QuietProvider } from "../quiet/QuietProvider";
 import { EmailCard, EmailSheetLayer } from "./EmailCard";
 import { goneNotice, useEmailWords } from "./useEmailWords";
 
@@ -171,6 +173,30 @@ test("an email that is gone says so, with no buttons", async () => {
   );
   expect(await screen.findByText("This email is no longer kept")).toBeTruthy();
   expect(screen.queryByRole("button")).toBeNull();
+});
+
+test("an email that is opened while home is away does not load forever", async () => {
+  const core = fakeCore();
+  const { request } = core.bridge;
+  // The core drops it: no answer comes.
+  core.bridge.request = (type, body) =>
+    type === "email.get" ? new Promise(() => {}) : request(type, body);
+  render(
+    <QuietProvider bridge={core.bridge}>
+      <EmailCard
+        bridge={core.bridge}
+        email={reference}
+        copyCode={() => null}
+        onReply={nothing}
+        onAsk={nothing}
+        onSummarise={nothing}
+        onOpen={nothing}
+      />
+    </QuietProvider>,
+  );
+  expect(screen.getByText("Loading the email…")).toBeTruthy();
+  await core.stop();
+  expect(screen.getByText("Cannot reach home right now")).toBeTruthy();
 });
 
 test("the row above the bar goes with the words or its cross, and refused words stay", () => {
