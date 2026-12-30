@@ -262,3 +262,7 @@ is used.
   in [harness memory](../harness/memory.md#open-questions).
 - Is the silence that ends a person's turn set per assistant too, as
   decision 160 said? Reading: no, per household and per device only.
+- Does a new assistant of the household help guests from the start? (from
+  feedback 93)
+  Suggested answer: no. Its page gets a switch "Answers guests", which an
+  admin turns on.

@@ -296,6 +296,25 @@ Its repository name is hard-coded. Here it is a setting with a default.
   owner thinks of a relay server that creates the issues, so that a
   household needs no GitHub token. Does it come, where does it run, and
   how does it keep out spam?
+- What happens to a report that an admin rejects? (from feedback 90)
+  Suggested answer: it leaves the list and can be brought back for 30
+  days. Then it is deleted with its pictures.
+- How much of the chat goes with a report that was made in it? (from
+  feedback 82)
+  Suggested answer: the last 10 lines. The assistant says so, and the
+  person and the admin can each take lines out before it is sent.
+- A report is about an earlier day. Does the server keep its log lines on
+  disk, so that the lines of that day can go along? (from feedback 79)
+  Suggested answer: the report gets a date now, and the lines get a time.
+  Keeping them on disk comes later.
+- A person adds something to a report that is already an issue on GitHub.
+  Where does it go? (from feedback 78)
+  Suggested answer: an admin reviews it like a report, and it becomes a
+  comment on that issue.
+- Does the review by an admin go too, now that nobody is asked to approve
+  their own report? (from feedback 73 and 74)
+  Reading: no. Only the question to the person who makes the report goes.
+  An admin still reviews it before it leaves the house.
 
-Two readings are listed under "To confirm": how the pictures get into the
+Two more readings are listed under "To confirm": how the pictures get into the
 repository, and the server's version in a report.

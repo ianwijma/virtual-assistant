@@ -502,3 +502,6 @@ The defaults of the enrolment recorder are not; they are in
 
 - Which default strictness replaces 0.6 after a test in a real room?
   Set during the build, after that test.
+- "Voice recognition doesn't work on all of my devices": is it who speaks
+  that is not recognised, or what is said? (from feedback 80)
+  Suggested answer: who speaks.

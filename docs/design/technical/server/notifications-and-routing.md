@@ -694,4 +694,7 @@ row, and never changes the `notifications` table.
   Reading: when it is not connected, or did not confirm within 10 seconds. It
   cannot tell a closed page from one that is open without home. That page
   may ring by itself and get the notification too.
-
+- Does "my phone" also mean an iPhone that uses the web app? (from
+  feedback 87 and 88)
+  Suggested answer: yes. With more than one phone the assistant asks which
+  one.

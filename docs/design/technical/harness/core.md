@@ -263,4 +263,7 @@ What a person says while the assistant thinks is kept (see
 
 ## Open questions
 
-None at the moment.
+- May an assistant know where a device is? (from feedback 84)
+  Suggested answer: only when its owner turns it on for that device. It is
+  the town, not the exact place, and is asked for only when a question
+  needs it.

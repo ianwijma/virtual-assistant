@@ -218,3 +218,6 @@ The keyword detector planned for later does not use this training.
 - Which default wake word sensitivity replaces the interim one after a
   test in a real room? Until then it is 0.8. Set during the build, after
   that test.
+- Where does a person train a device on their voice? The design has it in
+  the phone app only (decision 191). (from feedback 77)
+  Suggested answer: on the device itself too.

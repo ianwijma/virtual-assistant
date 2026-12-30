@@ -377,3 +377,8 @@ requires Modern Authentication (OAuth2) for IMAP.
   through a `mid:` link; when the handler is a browser, the message is
   opened in Gmail by a search on its Message-ID. When nothing can open it,
   one line says so.
+- To whom may an assistant send a new email? (from feedback 75)
+  Suggested answer: to the people of the household only, and it reads the
+  email back for approval first.
+- Which emails are "new or recent"? (from feedback 76)
+  Reading: those of the past 24 hours, read or not.

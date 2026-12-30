@@ -119,5 +119,10 @@ Prices and terms are from each service's own pages, read on
 
 ## Open questions
 
-None at the moment. The readings are under "To confirm" in
+- May an assistant show pictures from the web? A card may not show web
+  addresses after a search now. (from feedback 89)
+  Suggested answer: yes. The home server fetches the pictures, so no
+  device contacts an outside website, and safe search is on.
+
+The readings are under "To confirm" in
 [the open questions](../../../open-questions.md#live-information).

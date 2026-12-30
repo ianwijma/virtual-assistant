@@ -464,3 +464,6 @@ How a held key is handled, as the bullet above says.
 - Push-to-talk, pressing during a call started with a button.
   Reading: the press is ignored, since a call listens without a wake
   word until End. The call still answers at each pause.
+- May a goodbye end a call that was started with a button? (from feedback
+  81)
+  Suggested answer: yes, once the farewell is spoken to the end.
