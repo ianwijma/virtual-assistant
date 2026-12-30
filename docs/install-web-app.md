@@ -7,8 +7,9 @@ install guide, for a server that is installed and set up.
 Status: a part for the install guide, which takes it from here. The steps for
 an iPhone and an iPad are not tried on a real one yet.
 
-The addresses below are for a server on its usual ports. Whoever changed those
-types the port behind the address, such as `http://192.168.1.20:8080`.
+The addresses below are for a server on its usual ports. When those were changed,
+type the port behind the address. `http` and `https` each have their own, such as
+`http://192.168.1.20:8080` and `https://192.168.1.20:8443/app`.
 
 ## 1. Trust your server, once on each device
 
@@ -29,6 +30,12 @@ home.
    has steps of its own, also when Chrome on that computer trusts Heem already.
 6. Close the browser and open it again.
 
+**On Android** use Chrome: Firefox there is not tried. Android may show the
+fingerprint only after you installed the certificate. Then do step 5 first, and
+compare before you open Heem or anything else: search the settings for the
+trusted certificates, and look under "User". Remove the certificate when the
+fingerprint differs.
+
 ## 2. Open it and set it up
 
 Touch **Open web app** on the same page, or in the menu of the admin panel. Make
@@ -46,13 +53,15 @@ a bookmark of the page that opens.
   it, and anyone who uses that browser can open it.
 - **When you are done there,** sign out in the settings, at each address where
   you set Heem up. Signing out needs home. Without home, use **Reset this app**:
-  it clears this browser too, with changes that were not sent.
+  it clears this browser too, with changes that were not sent. An admin then
+  removes the device from the list in the admin panel.
 
 ## 3. Talk to it
 
 1. On a household screen, touch the idle screen first.
 2. In the Overview, touch **Talk to Heem**, or your assistant's own name.
-3. Allow the microphone.
+3. Touch the figure. That starts the call.
+4. Allow the microphone.
 
 Heem only listens while its page is in view.
 
