@@ -21,6 +21,14 @@ export const test = playwrightTest.extend<{ browserType: BrowserType }>({
 const SERVER_ADDRESS = `${PAGE_ORIGIN.replace(/^https/, "wss")}/connection`;
 /** Asked before every connection. Its error names it only as its source. */
 const VERSION_ADDRESS = `${PAGE_ORIGIN}/app/version.json`;
+/**
+ * A machine without a graphics card gives Firefox no WebGL. The page then shows
+ * the still picture in place of the moving figure, and three.js says why.
+ */
+const NO_WEBGL_IN_FIREFOX = [
+  "error: THREE.WebGLRenderer: A WebGL context could not be created. Reason:  WebGL creation failed:",
+  "error: THREE.WebGLRenderer: THREE.WebGLRenderer: Error creating WebGL context.",
+];
 
 export function profilePath(profileName = "profile") {
   return test.info().outputPath(profileName);
@@ -70,6 +78,8 @@ export async function inBrowser<T>(
       const isKnown =
         line.includes(SERVER_ADDRESS) ||
         message.location().url === VERSION_ADDRESS ||
+        (browserType.name() === "firefox" &&
+          NO_WEBGL_IN_FIREFOX.some((start) => line.startsWith(start))) ||
         isExpected(line);
       if (message.type() === "error" && !isKnown) errors.push(line);
     });
