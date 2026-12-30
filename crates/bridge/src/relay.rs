@@ -50,7 +50,7 @@ use heem_protocol::session::{
 use heem_protocol::signin::{
     Granted, Register, SignInCode, SignInEmail, SignInInvite, SignInNotSaved, WaitingForApproval,
 };
-use heem_protocol::sync::{Change, Events, Push, PushResult, RefusedChange};
+use heem_protocol::sync::{Change, Events, Followed, Push, PushResult, RefusedChange};
 use heem_protocol::voice::Closed;
 use heem_protocol::{Envelope, Message, MessageId, MessageIds};
 
@@ -153,17 +153,35 @@ pub trait DeviceCopyHost: SendOutsideWasm + SyncOutsideWasm {
 
     /// The device's sync has handled one message of the server (`sync.events`
     /// or `sync.push_result`): its events are saved and its outbox is settled.
+    /// Also `sync.followed`, when every page before it was saved.
     /// `refused` holds the changes a push result refused, as they were in the
     /// outbox before it removed them.
     async fn sync_handled(&self, _message: &Envelope, _refused: &[(Change, RefusedChange)]) {}
+
+    /// Events of this connection could not be saved or read: the copy misses
+    /// them, and does not follow home until the next connection.
+    fn events_missed(&self) {}
 }
 
 #[derive(Default)]
 struct SyncRun {
     /// Sync has started on this connection (it is signed in).
     started: bool,
-    /// Saving events failed: sync handles nothing more on this connection.
+    /// The sign-in was forgotten: sync handles nothing more on this connection.
     stopped: bool,
+    /// A page of events could not be read or saved. No later one is saved on
+    /// this connection, so the read position never passes the gap and the next
+    /// connection fetches from it on. The outbox goes on.
+    has_gap: bool,
+    /// A page is being saved: set still when the connection ended in between.
+    saving_events: bool,
+    /// Outbox checks that have passed with the gap.
+    gap_steps: u32,
+    /// `sync.followed` has come.
+    is_followed: bool,
+    /// Outbox checks since the follow or the last page, while no
+    /// `sync.followed` has come.
+    quiet_steps: u32,
     /// The sign-in generation when the connection began. A later
     /// `ForgetSignIn` changes it, and sync then handles nothing more.
     generation: u64,
@@ -211,6 +229,11 @@ const PUSH_ANSWER_WAIT_STEPS: u32 = 10;
 /// How many outbox checks (about 10 s) the relay waits after the server
 /// denied a whole push before it sends the outbox again.
 const PUSH_RETRY_WAIT_STEPS: u32 = 10;
+
+/// How many outbox checks (about a minute) a connection with a gap goes on
+/// before the relay ends it, to follow again from the saved position. So a
+/// storage that stays broken gives one new connection a minute at most.
+const GAP_RECONNECT_WAIT_STEPS: u32 = 60;
 
 #[derive(Default)]
 struct State {
@@ -1589,6 +1612,11 @@ impl RelayCore {
                     match next {
                         Either::Right(_) => {
                             outbox_check.reset(self.outbox_interval);
+                            // As a lost connection: the next one gets what is
+                            // missing.
+                            if self.should_fill_gap(&mut sync_run) {
+                                break Interrupt::Ended;
+                            }
                             let work = async {
                                 // Before that, one that is there can be of the
                                 // connection before.
@@ -1644,6 +1672,10 @@ impl RelayCore {
                     observer(&text);
                 }
                 let Ok(mut envelope) = Envelope::from_json(&text) else {
+                    // It may have been events. None come before the follow.
+                    if sync_run.started {
+                        self.miss_events(&mut sync_run);
+                    }
                     return;
                 };
                 let welcome_or_grant = matches!(envelope.decode::<Welcome>(), Some(Ok(_)))
@@ -1808,6 +1840,19 @@ impl RelayCore {
                 break interrupt;
             }
         };
+        // Before the host hears of the end, which may keep the time of the
+        // copy: a page that was cut off, or still waits, goes with the
+        // connection.
+        let may_be_events = |frame: &Frame| match frame {
+            Frame::Text(text) => match Envelope::from_json(text) {
+                Ok(envelope) => envelope.is::<Events>(),
+                Err(_) => true,
+            },
+            Frame::Binary(_) => false,
+        };
+        if sync_run.saving_events || (sync_run.started && arrived.iter().any(may_be_events)) {
+            self.tell_events_missed();
+        }
         if matches!(interrupt, Interrupt::Halted) {
             // The UI hears nothing: the app restarts.
             self.tell_host(SessionEvent::Ended(session_id));
@@ -2098,6 +2143,48 @@ impl RelayCore {
         GrantCheck::Halted
     }
 
+    fn tell_events_missed(&self) {
+        if let Some(host) = &self.device_copy {
+            host.events_missed();
+        }
+    }
+
+    /// Events that came on this connection are not saved.
+    fn miss_events(&self, run: &mut SyncRun) {
+        run.has_gap = true;
+        self.tell_events_missed();
+    }
+
+    /// At each outbox check: whether this connection ends now, to fill its
+    /// gap. Not while a push waits for its answer, which would send it twice.
+    fn should_fill_gap(&self, run: &mut SyncRun) -> bool {
+        if run.has_gap {
+            run.gap_steps = run.gap_steps.saturating_add(1);
+        }
+        if run.started && !run.is_followed {
+            run.quiet_steps = run.quiet_steps.saturating_add(1);
+        }
+        self.is_gap_due(run) && run.pushes.is_empty()
+    }
+
+    /// Whether the connection has gone on long enough with a gap, or with a
+    /// follow that home does not finish, and may be ended: not during a call
+    /// of this app or while a voice is recorded.
+    fn is_gap_due(&self, run: &SyncRun) -> bool {
+        let waited_steps = if run.has_gap {
+            run.gap_steps
+        } else if run.started && !run.is_followed {
+            run.quiet_steps
+        } else {
+            return false;
+        };
+        // The first check may come right after the count began.
+        waited_steps > GAP_RECONNECT_WAIT_STEPS
+            && !run.stopped
+            && lock(&self.state).own_call.is_none()
+            && !crate::enrolment_run::is_recording_a_voice()
+    }
+
     /// Tell the device copy that sync handled `message`.
     async fn tell_sync_handled(&self, message: &Envelope, refused: &[(Change, RefusedChange)]) {
         if let Some(host) = &self.device_copy {
@@ -2109,8 +2196,8 @@ impl RelayCore {
     /// once the connection is signed in: on a welcome that names the device,
     /// or on the sign-in grant. Then it sends the follow and the push, saves
     /// new events and answers with the read-to, and settles the outbox on a
-    /// push result. If saving events fails, the step stops for this
-    /// connection, so no later page moves the position past unsaved events.
+    /// push result. If a page of events cannot be read or saved, no later one
+    /// is saved on this connection, so none moves the position past it.
     /// Errors are otherwise ignored. Does nothing without a sync client.
     async fn sync_step(&self, connection: &dyn Connection, envelope: &Envelope, run: &mut SyncRun) {
         let Some(sync) = &self.sync else { return };
@@ -2121,6 +2208,10 @@ impl RelayCore {
             // The sign-in was forgotten: sync handles nothing more here.
             run.stopped = true;
             return;
+        }
+        if envelope.is::<Events>() {
+            // A long backlog that keeps coming in is no fault.
+            run.quiet_steps = 0;
         }
         if signed_in_device(envelope).is_some() {
             if run.started {
@@ -2142,8 +2233,12 @@ impl RelayCore {
         } else if !run.started {
             // Not signed in: nothing of sync is sent or handled.
         } else if let Some(Ok(events)) = envelope.decode::<Events>() {
+            if run.has_gap {
+                return;
+            }
             // The check and the write are one step against a forget: the
             // forget takes the same gate before it bumps the generation.
+            run.saving_events = true;
             let saved = {
                 let _gate = self.sync_writes.lock().await;
                 if lock(&self.state).sign_in_generation != run.generation {
@@ -2152,13 +2247,21 @@ impl RelayCore {
                 }
                 sync.on_events(events).await
             };
+            run.saving_events = false;
             match saved {
                 Ok(Some(read_to)) => {
                     self.send_new(connection, &read_to).await;
                     self.tell_sync_handled(envelope, &[]).await;
                 }
                 Ok(None) => self.tell_sync_handled(envelope, &[]).await,
-                Err(_) => run.stopped = true,
+                Err(_) => self.miss_events(run),
+            }
+        } else if envelope.is::<Events>() {
+            self.miss_events(run);
+        } else if envelope.is::<Followed>() {
+            run.is_followed = true;
+            if !run.has_gap {
+                self.tell_sync_handled(envelope, &[]).await;
             }
         } else if let Some(Ok(result)) = envelope.decode::<PushResult>() {
             if let Some(re) = envelope.re {
@@ -2211,6 +2314,11 @@ impl RelayCore {
         }
         run.pushes
             .retain(|_, push| push.waited_steps < PUSH_ANSWER_WAIT_STEPS);
+        // The connection ends once what is out is answered or given up: a new
+        // push would hold that up again.
+        if self.is_gap_due(run) {
+            return;
+        }
         if run.retry_wait_steps > 0 {
             run.retry_wait_steps -= 1;
             return;
@@ -4623,6 +4731,268 @@ mod tests {
         let mut run = SyncRun::default();
         relay.sync_step(connection, &welcome, &mut run).await;
         (relay, run)
+    }
+
+    #[test]
+    fn the_host_hears_of_missed_events_and_of_no_follow_after_them() {
+        use heem_core::fakes::memory_sync_stores;
+        use heem_core::ports::PortError;
+        use heem_core::ports::storage::SavedEventStore;
+        use heem_protocol::ids::{LogId, Seq};
+        use heem_protocol::sync::{Change, LogEvent};
+
+        /// A store that saves no event: it says so, or never answers.
+        #[derive(Default)]
+        struct Full {
+            never_answers: bool,
+            was_asked: AtomicBool,
+        }
+        #[async_trait::async_trait]
+        impl SavedEventStore for Full {
+            async fn save(&self, _: &LogId, _: Vec<LogEvent>) -> Result<(), PortError> {
+                self.was_asked.store(true, Ordering::SeqCst);
+                if self.never_answers {
+                    std::future::pending::<()>().await;
+                }
+                Err(PortError::other("full"))
+            }
+            async fn after(&self, _: &LogId, _: Seq) -> Result<Vec<LogEvent>, PortError> {
+                Ok(Vec::new())
+            }
+            async fn drop_record(&self, _: &LogId, _: &str) -> Result<(), PortError> {
+                Ok(())
+            }
+        }
+        #[derive(Default)]
+        struct Hearing(Mutex<Vec<String>>);
+        #[async_trait::async_trait]
+        impl DeviceCopyHost for Hearing {
+            async fn answer(&self, _: &Envelope) -> Option<DeviceCopyReply> {
+                None
+            }
+            async fn sync_handled(&self, message: &Envelope, _: &[(Change, RefusedChange)]) {
+                self.0.lock().unwrap().push(message.kind.clone());
+            }
+            fn events_missed(&self) {
+                self.0.lock().unwrap().push("missed".to_owned());
+            }
+        }
+        let server_text = |kind: &str, body: &str| {
+            let text = format!(r#"{{"type":"{kind}","id":2,"body":{body}}}"#);
+            Envelope::from_json(&text).unwrap()
+        };
+        let welcome = server_text(
+            "session.welcome",
+            r#"{"version":{"major":1,"minor":0},"server_version":"x","household_name":"h","device":"d1"}"#,
+        );
+        let followed = server_text("sync.followed", "{}");
+        let page = server_text(
+            "sync.events",
+            r#"{"log":"household","events":[{"seq":1,"kind":"note.added","at":0,"data":{}}]}"#,
+        );
+        let unreadable = server_text("sync.events", "{}");
+        let change = Change {
+            change: ChangeId("c1".to_owned()),
+            log: LogId::Household,
+            record_key: None,
+            based_on: None,
+            creates_record: false,
+            kind: "timer.rang_on_device".to_owned(),
+            data: serde_json::json!({}),
+        };
+        let accepted = server_text(
+            "sync.push_result",
+            r#"{"accepted":[{"change":"c1","seq":2}],"refused":[]}"#,
+        );
+
+        // A page that is not saved or not read: the outbox still goes on.
+        for bad_page in [&page, &unreadable] {
+            let connection = StepConnection::default();
+            let host = Arc::new(Hearing::default());
+            let mut stores = memory_sync_stores();
+            stores.saved_events = Arc::new(Full::default());
+            block_on(stores.outbox.add(change.clone())).unwrap();
+            let relay = RelayCore::new(Arc::new(FakeNetwork::new()), "wss://example/connection")
+                .with_sync(SyncClient::new(stores.clone()))
+                .with_device_copy(host.clone());
+            let mut run = SyncRun::default();
+            // The last page is not saved, so the full store is not asked.
+            for message in [&welcome, &followed, bad_page, &page, &followed, &accepted] {
+                block_on(relay.sync_step(&connection, message, &mut run));
+            }
+            assert_eq!(
+                *host.0.lock().unwrap(),
+                ["sync.followed", "missed", "sync.push_result"]
+            );
+            assert!(block_on(stores.outbox.waiting()).unwrap().is_empty());
+        }
+
+        // A connection that ends while a page is being saved: the host hears
+        // of that before it hears of the end.
+        let store = Arc::new(Full {
+            never_answers: true,
+            ..Full::default()
+        });
+        let host = Arc::new(Hearing::default());
+        let mut stores = memory_sync_stores();
+        stores.saved_events = store.clone();
+        let network = Arc::new(FakeNetwork::new());
+        let relay = Arc::new(
+            RelayCore::new(network.clone(), "wss://example/connection")
+                .with_sync(SyncClient::new(stores))
+                .with_device_copy(host.clone())
+                .with_session_observer({
+                    let host = host.clone();
+                    move |event| {
+                        if matches!(event, SessionEvent::Ended(_)) {
+                            host.0.lock().unwrap().push("ended".to_owned());
+                        }
+                    }
+                }),
+        );
+        let bridge = Bridge::new(relay.clone());
+        block_on(async {
+            let script = async {
+                let mut server = network.take_server_end().unwrap();
+                assert_eq!(text(server.recv().await).kind, "session.hello");
+                for message in [&welcome, &page] {
+                    let message = message.to_json().unwrap();
+                    server.send(Frame::Text(message)).unwrap();
+                }
+                wait_until(|| store.was_asked.load(Ordering::SeqCst)).await;
+                network.cut();
+                wait_until(|| host.0.lock().unwrap().len() == 2).await;
+                assert_eq!(*host.0.lock().unwrap(), ["missed", "ended"]);
+            };
+            run_until_done(relay.run(bridge.ui()), script).await;
+        });
+    }
+
+    #[test]
+    fn a_connection_with_a_gap_is_renewed_and_gets_what_is_missing() {
+        use heem_core::fakes::memory_sync_stores;
+        use heem_core::ports::PortError;
+        use heem_core::ports::storage::SavedEventStore;
+        use heem_protocol::ids::{LogId, Seq};
+        use heem_protocol::sync::{Change, Follow, LogEvent, Push};
+
+        /// Saves no event the first time, and then works again.
+        struct FullOnce {
+            was_full: AtomicBool,
+            events: Arc<dyn SavedEventStore>,
+        }
+        #[async_trait::async_trait]
+        impl SavedEventStore for FullOnce {
+            async fn save(&self, log: &LogId, events: Vec<LogEvent>) -> Result<(), PortError> {
+                if !self.was_full.swap(true, Ordering::SeqCst) {
+                    return Err(PortError::other("full"));
+                }
+                self.events.save(log, events).await
+            }
+            async fn after(&self, log: &LogId, after: Seq) -> Result<Vec<LogEvent>, PortError> {
+                self.events.after(log, after).await
+            }
+            async fn drop_record(&self, log: &LogId, key: &str) -> Result<(), PortError> {
+                self.events.drop_record(log, key).await
+            }
+        }
+        #[derive(Default)]
+        struct Hearing(Mutex<Vec<String>>);
+        #[async_trait::async_trait]
+        impl DeviceCopyHost for Hearing {
+            async fn answer(&self, _: &Envelope) -> Option<DeviceCopyReply> {
+                None
+            }
+            async fn sync_handled(&self, message: &Envelope, _: &[(Change, RefusedChange)]) {
+                self.0.lock().unwrap().push(message.kind.clone());
+            }
+            fn events_missed(&self) {
+                self.0.lock().unwrap().push("missed".to_owned());
+            }
+        }
+
+        let mut stores = memory_sync_stores();
+        let saved = stores.saved_events.clone();
+        stores.saved_events = Arc::new(FullOnce {
+            was_full: AtomicBool::new(false),
+            events: saved.clone(),
+        });
+        let change = Change {
+            change: ChangeId("c1".to_owned()),
+            log: LogId::Household,
+            record_key: None,
+            based_on: None,
+            creates_record: false,
+            kind: "timer.rang_on_device".to_owned(),
+            data: serde_json::json!({}),
+        };
+        let host = Arc::new(Hearing::default());
+        let network = Arc::new(FakeNetwork::new());
+        let mut relay = RelayCore::new(network.clone(), "wss://example/connection")
+            .with_sync(SyncClient::new(stores.clone()))
+            .with_device_copy(host.clone());
+        relay.outbox_interval = Duration::from_millis(5);
+        let relay = Arc::new(relay);
+        let bridge = Bridge::new(relay.clone());
+        let server_text = |kind: &str, body: &str| {
+            Frame::Text(format!(r#"{{"type":"{kind}","id":2,"body":{body}}}"#))
+        };
+        let welcome = r#"{"version":{"major":1,"minor":0},"server_version":"x","household_name":"h","device":"d1"}"#;
+        let page =
+            r#"{"log":"household","events":[{"seq":1,"kind":"note.added","at":0,"data":{}}]}"#;
+
+        block_on(async {
+            stores.outbox.add(change).await.unwrap();
+            let script = async {
+                let mut server = network.take_server_end().unwrap();
+                assert_eq!(text(server.recv().await).kind, "session.hello");
+                server
+                    .send(server_text("session.welcome", welcome))
+                    .unwrap();
+                assert!(text(server.recv().await).is::<Follow>());
+                assert!(text(server.recv().await).is::<Push>());
+                // The push is never answered.
+                server.send(server_text("sync.events", page)).unwrap();
+                server.send(server_text("sync.followed", "{}")).unwrap();
+
+                // The relay ends that connection by itself and makes another.
+                let next_connection = async || {
+                    let mut next = loop {
+                        if let Some(next) = network.take_server_end() {
+                            break next;
+                        }
+                        Delay::new(Duration::from_millis(10)).await;
+                    };
+                    assert_eq!(text(next.recv().await).kind, "session.hello");
+                    next.send(server_text("session.welcome", welcome)).unwrap();
+                    // Nothing of the gap was stored: it follows from the start.
+                    let follow = text(next.recv().await).decode::<Follow>();
+                    let from = follow.unwrap().unwrap().from;
+                    assert!(from.iter().all(|at| at.after == Seq(0)));
+                    assert!(text(next.recv().await).is::<Push>());
+                    next
+                };
+                // Here home never finishes the follow, so that one ends too.
+                let _unfinished = next_connection().await;
+                let mut third = next_connection().await;
+                for message in [
+                    server_text(
+                        "sync.push_result",
+                        r#"{"accepted":[{"change":"c1","seq":1}],"refused":[]}"#,
+                    ),
+                    server_text("sync.events", page),
+                    server_text("sync.followed", "{}"),
+                ] {
+                    third.send(message).unwrap();
+                }
+                wait_until(|| host.0.lock().unwrap().contains(&"sync.followed".to_owned())).await;
+                let events = saved.after(&LogId::Household, Seq(0)).await.unwrap();
+                assert_eq!(events.len(), 1);
+                assert_eq!(text(third.recv().await).kind, "sync.read_to");
+                assert!(stores.outbox.waiting().await.unwrap().is_empty());
+            };
+            run_until_done(relay.run(bridge.ui()), script).await;
+        });
     }
 
     #[test]

@@ -46,9 +46,12 @@ home cannot be reached.
 
 **That time is kept in the device store,** in the table
 `saved_copy_freshness` (`id INTEGER PRIMARY KEY CHECK (id = 1)`,
-`up_to_date_at_ms INTEGER NOT NULL`), which holds at most one row. It is
-written when the connection ends, and once a minute while connected, for
-an app that is killed. It is emptied together with the sync state.
+`up_to_date_at_ms INTEGER NOT NULL`), which holds at most one row. The
+copy is up to date on a connection from its `sync.followed` on, not from
+the sign-in. The time is written then, once a minute while it is up to
+date, for an app that is killed, and when such a connection ends. A
+connection that ends before leaves the time as it was. It is emptied
+together with the sync state.
 
 **The outbox keeps when each change was made,** in the column
 `outbox_changes.made_at_ms INTEGER NOT NULL`. Rows from before the column
@@ -356,6 +359,13 @@ Sync uses these messages, in the envelope of
   `sync.events`, the new events of one log in order.
 - The device answers each `sync.events` with one `sync.read_to` when it
   has stored them, in the order they came.
+- After the last page of the events there were at the follow, the server
+  answers the follow with `sync.followed`, also when there were none. A
+  device that handles it has everything from before it stored.
+- A device that could not save or read a page ends that connection after
+  about a minute, but not during a call or a voice recording, and follows
+  again from what it stored. It does the same when a follow is not
+  finished: no `sync.followed` and no page for about a minute.
 - A change from the outbox travels in `sync.push`. Each change carries:
   - a random id the device made (a UUID), so that a change sent twice is
     applied once;
