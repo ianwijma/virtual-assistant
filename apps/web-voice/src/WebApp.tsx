@@ -366,8 +366,9 @@ export function WebApp({
           setIsHomeOlder(isOlder);
           if (!isReached) {
             setConnection("away");
-            // It took a step back since: now this page is the newer one.
-            if (isOlder) setIsUpdateNeeded(false);
+            // This attempt never got to home's version, or home is the older one
+            // now. A lost connection comes right after home said it: that stays.
+            if (failure) setIsUpdateNeeded(false);
             resetRules.onNoConnection(failure);
             return;
           }

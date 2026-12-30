@@ -1,7 +1,8 @@
+import type { PageLeave } from "@heem/app-frame";
 import type { Bridge } from "@heem/bridge";
 import { useQuietState } from "@heem/screens";
 import { Banner, Button } from "@heem/ui";
-import { useState, useSyncExternalStore } from "react";
+import { type RefObject, useState, useSyncExternalStore } from "react";
 import { readyNoticeAnswer } from "../browserPlatform";
 import type { BrowserSound } from "../sound/browserSound";
 import type { KeptPage } from "./keptPage";
@@ -15,6 +16,7 @@ export function usePageNotices(
   bridge: Bridge,
   keptPage: KeptPage,
   sound: BrowserSound,
+  pageLeave: RefObject<PageLeave | null>,
 ) {
   const { isWhole, newerVersion } = useSyncExternalStore(
     keptPage.subscribe,
@@ -31,12 +33,18 @@ export function usePageNotices(
   // The page and the first copy: the time is there once that one is stored.
   const opensWithoutHome = isWhole && copyUpToDateAt !== undefined;
 
-  const load = () => {
+  // A call may start, or somebody may type, while the newer page still comes in.
+  const mayLoad = () => !sound.isInUse() && !pageLeave.current?.holdsInput();
+  const load = async () => {
     setIsLoading(true);
-    // It comes back only when the page stays: the browser asked about words that
-    // are not saved.
-    void keptPage.loadNewest().finally(() => setIsLoading(false));
+    // What was just discarded is gone once the page is drawn without it.
+    await new Promise((resolve) => setTimeout(resolve));
+    // It comes back only when the page stays.
+    await keptPage.loadNewest({ mayLoad });
+    setIsLoading(false);
   };
+  // Nothing takes over before the answer: after it the files of this page are gone.
+  const askAndLoad = () => pageLeave.current?.askFirst(() => void load());
   const acknowledge = () => {
     readyNoticeAnswer.keep("ok");
     setIsReadyTold(true);
@@ -53,7 +61,7 @@ export function usePageNotices(
               kind="primary"
               size="small"
               waiting={isLoading}
-              onClick={load}
+              onClick={askAndLoad}
             >
               Load
             </Button>

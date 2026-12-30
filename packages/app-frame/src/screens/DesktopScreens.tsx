@@ -252,8 +252,11 @@ export type DesktopScreensProps = {
    */
   coveredCallPlace?: HTMLElement | null;
   onLiveChange?: (live: boolean) => void;
-  /** Words that were not sent wait in the bar of Chat, or not any more. */
-  onHoldsWordsChange?: (holds: boolean) => void;
+  /**
+   * Words that were not sent wait in the bar of Chat: with what drops them. Or not
+   * any more: with nothing.
+   */
+  onHoldsWordsChange?: (dropWords: (() => void) | undefined) => void;
   /** The call was unfolded on that page: the page makes way. */
   onUncover?: () => void;
 };
@@ -714,11 +717,11 @@ export function DesktopScreens({
     onLiveChange?.(talking && !assistantWindow);
     return () => onLiveChange?.(false);
   }, [talking, assistantWindow, onLiveChange]);
-  const { holdsWords } = emailWords;
+  const { holdsWords, dropWords } = emailWords;
   useEffect(() => {
-    onHoldsWordsChange?.(holdsWords);
-    return () => onHoldsWordsChange?.(false);
-  }, [holdsWords, onHoldsWordsChange]);
+    onHoldsWordsChange?.(holdsWords ? dropWords : undefined);
+    return () => onHoldsWordsChange?.(undefined);
+  }, [holdsWords, dropWords, onHoldsWordsChange]);
   // To talk to another assistant a person ends the call first: the name has no
   // menu while a call or a spoken conversation is on.
   const assistantChoice = {

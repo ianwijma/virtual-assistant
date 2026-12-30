@@ -8,6 +8,7 @@ import {
 import {
   type AllAreasLink,
   dropSheets,
+  LeaveSheetLayer,
   leaveSheets,
   PlayingRow,
   sheetsHoldInput,
@@ -16,8 +17,10 @@ import {
 } from "@heem/ui";
 import {
   type ReactNode,
+  type Ref,
   useCallback,
   useEffect,
+  useImperativeHandle,
   useMemo,
   useRef,
   useState,
@@ -201,6 +204,17 @@ function startScreen(onlySettings: boolean): Screen {
   return view === "settings" || view === "main" ? view : "setup";
 }
 
+/**
+ * For the app around the frame, before it takes the whole page away. Not every
+ * browser asks by itself then: Safari on an iPhone or iPad does not.
+ */
+export type PageLeave = {
+  /** Something is typed or changed, and not saved or sent. */
+  holdsInput: () => boolean;
+  /** `go` runs at once, or once nothing is held any more. With Stay it does not. */
+  askFirst: (go: () => void) => void;
+};
+
 export type AppFrameProps = Pick<
   DesktopScreensProps,
   | "assistantWindow"
@@ -230,6 +244,8 @@ export type AppFrameProps = Pick<
   ringNotice?: ReactNode;
   /** See `TabletRoot`. */
   idleNotice?: ReactNode;
+  /** Filled for as long as the frame is there. */
+  pageLeave?: Ref<PageLeave>;
   /** Goes through the set-up by itself. */
   walk?: boolean;
   /** What `startAppFrame` gave: the same object as long as the page lives. */
@@ -246,6 +262,7 @@ export function AppFrame({
   setUpAs,
   isOtherVersion,
   opensWithoutHome,
+  pageLeave,
   wiring,
   feed,
   onReachHome,
@@ -530,10 +547,32 @@ export function AppFrame({
   const callLiveNow = useRef(callLive);
   callLiveNow.current = callLive;
   // Words in the bar of Chat go with the page.
-  const chatHoldsWords = useRef(false);
-  const noteChatWords = useCallback((holds: boolean) => {
-    chatHoldsWords.current = holds;
+  const dropChatWords = useRef<() => void>(undefined);
+  const noteChatWords = useCallback((dropWords: (() => void) | undefined) => {
+    dropChatWords.current = dropWords;
   }, []);
+  // What goes on once somebody lets the words in Chat go.
+  const [afterChatWords, setAfterChatWords] = useState<{ go: () => void }>();
+  const holdsInput = () =>
+    unsaved.current || sheetsHoldInput() || dropChatWords.current !== undefined;
+  const holdsInputNow = useRef(holdsInput);
+  holdsInputNow.current = holdsInput;
+  useImperativeHandle(pageLeave, () => ({
+    holdsInput: () => holdsInputNow.current(),
+    askFirst: (go) => {
+      const askAboutChat = () => {
+        if (dropChatWords.current) setAfterChatWords({ go });
+        else go();
+      };
+      leaveSettingsThenNow.current(() =>
+        leaveSheets(() => {
+          if (screenNow.current === "settings" && unsaved.current) {
+            askToLeaveNow.current(askAboutChat);
+          } else askAboutChat();
+        }),
+      );
+    },
+  }));
   const [callPlace, setCallPlace] = useState<HTMLElement | null>(null);
 
   // The phone and the web app: open the screen the person chose, once, when it is
@@ -685,8 +724,7 @@ export function AppFrame({
   useEffect(
     () =>
       addresses?.onChange({
-        holdsInput: () =>
-          unsaved.current || sheetsHoldInput() || chatHoldsWords.current,
+        holdsInput: () => holdsInputNow.current(),
         leave: (address, go) => addressNow.current.leaveForAddress(address, go),
         goTo: (address) => addressNow.current.goToAddress(address),
       }),
@@ -698,7 +736,7 @@ export function AppFrame({
   useEffect(() => {
     if (!asksBeforeUnload) return;
     const ask = (event: BeforeUnloadEvent) => {
-      if (sheetsHoldInput() || chatHoldsWords.current) event.preventDefault();
+      if (holdsInputNow.current()) event.preventDefault();
     };
     window.addEventListener("beforeunload", ask);
     return () => window.removeEventListener("beforeunload", ask);
@@ -834,7 +872,7 @@ export function AppFrame({
       (screenNow.current === "main" &&
         openKeyNow.current === "overview" &&
         !callLiveNow.current &&
-        !chatHoldsWords.current),
+        !dropChatWords.current),
     [isWebApp],
   );
   // Read again at each change of these.
@@ -1143,6 +1181,19 @@ export function AppFrame({
           if (open) openCardList({ setListOpen, holdCards }, leaveSettingsThen);
           else setListOpen(false);
         }}
+      />
+      {/* Words in Chat cannot be saved: they stay, or they go. */}
+      <LeaveSheetLayer
+        className="fixed!"
+        open={afterChatWords !== undefined}
+        changes={["Chat"]}
+        canSave={false}
+        onDiscard={() => {
+          dropChatWords.current?.();
+          setAfterChatWords(undefined);
+          afterChatWords?.go();
+        }}
+        onStay={() => setAfterChatWords(undefined)}
       />
     </>
   );

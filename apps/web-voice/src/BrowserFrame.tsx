@@ -1,10 +1,11 @@
-import { AppFrame, type startAppFrame } from "@heem/app-frame";
+import { AppFrame, type PageLeave, type startAppFrame } from "@heem/app-frame";
 import { PlatformProvider } from "@heem/app-frame/platform";
 import { type MediaRelay, usePlayback } from "@heem/screens";
 import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
 } from "react";
@@ -117,7 +118,8 @@ export function BrowserFrame({
     webAppListening.isUnread,
   );
   const screen = useScreenKeptOn(isHousehold);
-  const page = usePageNotices(bridge, keptPage, sound);
+  const pageLeave = useRef<PageLeave>(null);
+  const page = usePageNotices(bridge, keptPage, sound, pageLeave);
   useEffect(() => {
     if (!isHousehold) return;
     // The address may still name a page of a person.
@@ -164,6 +166,7 @@ export function BrowserFrame({
             <ScreenNotice onOk={screen.acknowledge} />
           ) : undefined
         }
+        pageLeave={pageLeave}
         newerPageNotice={page.newerPageNotice}
         readyNotice={page.readyNotice}
         listeningNow={

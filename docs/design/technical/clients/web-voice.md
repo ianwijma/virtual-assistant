@@ -197,8 +197,12 @@ voice need home, as on every client.
   the idle screen too, until somebody touches it. When every tab with Heem was
   closed, the newer page opens without a question (decision 2789). It is not
   offered during a call or while a voice is recorded, since loading would end
-  that: it comes after. The browser asks first about typed words that are not
-  saved, on a household page too. Whoever stays keeps the bar.
+  that: it comes after. The same holds for one that starts while the newer page
+  still comes in. The page itself asks first about typed words that are not saved,
+  on a household page too, since Safari on an iPhone or iPad asks nothing. It asks
+  as it does before every other way out, and nothing changes before the answer.
+  Words in Chat cannot be saved, so there the choice is Discard or Stay. Whoever
+  stays keeps the bar.
 - **While home is the older one a bar says so** (decision 2788): "Home runs an
   older version. Your changes wait here until home is updated.", with "Try
   again", which tries at once. It follows the last attempt: when home is really
