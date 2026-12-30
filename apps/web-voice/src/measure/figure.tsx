@@ -30,10 +30,10 @@ function Times({ title, times }: { title: string; times: FrameTimes }) {
   return (
     <section>
       <h2 className="type-title">{title}</h2>
-      <p className="m-[0] text-[2.5rem] leading-tight font-semibold">
+      <p className="m-[0] text-[2.5rem] leading-[1.2] font-semibold">
         {times.framesDrawnPerSecond.toFixed(1)} frames drawn a second
       </p>
-      <p className="m-[0] text-[2.5rem] leading-tight font-semibold">
+      <p className="m-[0] text-[2.5rem] leading-[1.2] font-semibold">
         {times.slowWorkMs.toFixed(1)} ms of work a frame
       </p>
       <p className="type-body m-[0] text-text-2">
