@@ -19,6 +19,11 @@ on:
     paths:
       - packaging/server/**
       - packages/bridge/e2e/package/**
+      # What those tests stand on. The other browser tests do not run it on a
+      # package.
+      - packages/bridge/e2e/without-home-steps.ts
+      - packages/bridge/e2e/measure/talking-home.ts
+      - apps/web-admin/src/pages/member/e2e/testServer.ts
       - .github/workflows/server.yml
   workflow_call:
     inputs:
