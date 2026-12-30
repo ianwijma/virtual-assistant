@@ -47,8 +47,21 @@ export const inWebAppBrowser = <T>(
     {
       "network.dns.localDomains": HOUSEHOLD_HOST,
       "media.autoplay.default": 0,
+      ...lighterDrawing(),
     },
   );
+
+/**
+ * CI has no graphics card, and Firefox then takes about four seconds for each
+ * screen that changes. Without the blur behind glass, and in one of the two files
+ * also without WebGL, the times of the steps tell which of them it is.
+ */
+const lighterDrawing = (): Record<string, boolean> => ({
+  "layout.css.backdrop-filter.enabled": false,
+  ...(test.info().file.endsWith("web-app-without-home.e2e.ts")
+    ? { "webgl.disabled": true }
+    : {}),
+});
 
 /** Each page that is whole in the browser: its version, and how many files. */
 export const keptPages = (tab: Page) =>

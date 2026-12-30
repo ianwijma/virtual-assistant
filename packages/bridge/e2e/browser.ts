@@ -39,7 +39,7 @@ export async function inBrowser<T>(
   /** Only for Chromium. */
   chromiumArguments: string[] = [],
   /** Only for Firefox. */
-  firefoxUserPrefs: Record<string, string | number> = {},
+  firefoxUserPrefs: Record<string, string | number | boolean> = {},
 ): Promise<T> {
   const isExpected = (line: string) => expectedError?.test(line) ?? false;
   const profile = profilePath(profileName);
