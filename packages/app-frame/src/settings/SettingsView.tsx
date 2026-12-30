@@ -1436,19 +1436,15 @@ export function SettingsView({
                         : "flex min-h-[0] flex-1 flex-col"
                     }
                   >
-                    {yourVoiceOnPhone ? (
-                      <TopRoom extra="var(--safe-top, 0px)">
-                        <YourVoicePage
-                          setup={yourVoice}
-                          kind={yourVoiceKind}
-                          onScreenKind={setYourVoiceKind}
-                          active={yourVoiceActive}
-                          leaveRequest={voiceLeaveRequest}
-                          onLeaveAllowed={onVoiceLeaveAllowed}
-                          onLeaveDropped={onVoiceLeaveDropped}
-                        />
-                      </TopRoom>
-                    ) : (
+                    {/* One tree at every width: a phone that is turned keeps
+                    what was recorded. */}
+                    <TopRoom
+                      extra="var(--safe-top, 0px)"
+                      className={`box-border flex min-w-[0] flex-col ${
+                        yourVoiceOnPhone ? "min-h-full" : "min-h-[0] flex-1"
+                      }`}
+                      style={yourVoiceOnPhone ? undefined : { paddingTop: 0 }}
+                    >
                       <YourVoicePage
                         setup={yourVoice}
                         kind={yourVoiceKind}
@@ -1458,7 +1454,7 @@ export function SettingsView({
                         onLeaveAllowed={onVoiceLeaveAllowed}
                         onLeaveDropped={onVoiceLeaveDropped}
                         mutedNotice={
-                          listening.saved?.muted ? (
+                          !yourVoiceOnPhone && listening.saved?.muted ? (
                             <MutedBanner onUnmute={listening.unmute}>
                               The microphone is muted, so nothing can be
                               recorded.
@@ -1471,7 +1467,7 @@ export function SettingsView({
                           ) : undefined
                         }
                       />
-                    )}
+                    </TopRoom>
                   </div>
                 </div>
               ) : null}

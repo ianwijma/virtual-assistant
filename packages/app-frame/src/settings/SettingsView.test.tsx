@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import type { Bridge } from "@heem/bridge";
+import type { EnrolmentRecorder, RecordedTake } from "@heem/screens";
 import { ReducedMotionProvider } from "@heem/ui";
 import {
   act,
@@ -141,6 +142,80 @@ test("a report that is not sent is asked about before the settings close", async
   fireEvent.click(look());
   pressEsc();
   expect(onLeave).toHaveBeenCalledOnce();
+});
+
+test("a phone that is turned keeps what was recorded", async () => {
+  const kept = { recordings_kept: 0, to_record: true };
+  const parts = ["One.", "Two.", "Three."].map((text, at) => ({
+    part: { kind: "sentence", index: at + 1, text },
+    recordings_needed: 1,
+    ...kept,
+  }));
+  const bridge = {
+    send: () => 0,
+    on: () => () => {},
+    request: async () => ({
+      type: "device_copy.enrolment",
+      body: { state: { parts } },
+    }),
+  } as unknown as Bridge;
+  let take: (take: RecordedTake) => void = () => {};
+  const cancel = vi.fn();
+  const finish = vi.fn(async () => {});
+  const recorder: EnrolmentRecorder = {
+    start: async () => {},
+    pause: () => {},
+    cancel,
+    finish,
+    onLevel: () => () => {},
+    onTake: (listener) => {
+      take = listener;
+      return () => {};
+    },
+    onFailed: () => () => {},
+  };
+  const widthBefore = window.innerWidth;
+  const turn = (width: number) => {
+    window.innerWidth = width;
+    act(() => {
+      window.dispatchEvent(new Event("resize"));
+    });
+    setWide(width >= 768);
+  };
+  const record = () =>
+    act(() =>
+      take({ frames: [{ samples: [1] }], veryQuiet: false, cutAtLimit: false }),
+    );
+  try {
+    turn(390);
+    render(
+      <ReducedMotionProvider reduced>
+        <SettingsView
+          ownWindow={{}}
+          store={fakeSettingsStore()}
+          hideListening
+          openYourVoiceRequest={1}
+          yourVoice={{ bridge, recorder, app: "browser" }}
+        />
+      </ReducedMotionProvider>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Start" }));
+    record();
+    expect(screen.getByText("Two.")).toBeTruthy();
+    turn(844);
+    expect(screen.getByText("Two.")).toBeTruthy();
+    record();
+    fireEvent.click(screen.getByRole("button", { name: "Pause" }));
+    turn(390);
+    expect(screen.getByText("Paused")).toBeTruthy();
+    turn(844);
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(screen.getByText("Three.")).toBeTruthy();
+    expect(cancel).not.toHaveBeenCalled();
+    expect(finish).not.toHaveBeenCalled();
+  } finally {
+    window.innerWidth = widthBefore;
+  }
 });
 
 test.each([

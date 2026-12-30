@@ -39,10 +39,12 @@ const TOUCHES = ["click", "touchend", "keydown"] as const;
 
 export interface RecordingEvents {
   onRecorded(recorded: Recorded): void;
-  /** The page went out of view: the recording is over until the next take. */
+  /** The page went out of view: the recording waits for the next take. */
   onPaused(): void;
-  /** The recording is over, since nothing can be heard. */
+  /** The take is dropped, since nothing can be heard. */
   onFailed(problem: SoundProblem): void;
+  /** The person did allow the microphone, after `onFailed` said `refused`. */
+  onAllowed(): void;
 }
 
 export interface BrowserSound {
@@ -71,6 +73,8 @@ export interface BrowserSound {
    * call, which is muted meanwhile.
    */
   startTake(kind: TakeKind, events: RecordingEvents): void;
+  /** Drops a take that runs. A call that is on stays muted. */
+  pauseRecording(): void;
   /** Drops a take that runs. A call that is on is heard again. */
   endRecording(): void;
   close(): void;
@@ -104,7 +108,9 @@ export function createBrowserSound({
   /** The person muted this call. */
   let isMuted = false;
   /** The recording that is on, with the take it is at. */
-  let recording: { kind: TakeKind; events: RecordingEvents } | undefined;
+  let recording:
+    | { kind: TakeKind; events: RecordingEvents; isPaused: boolean }
+    | undefined;
 
   /** The person switched on that the wake word is heard. */
   let isWakeWordOn = false;
@@ -129,6 +135,10 @@ export function createBrowserSound({
   let openings = 0;
   let isOpening = false;
   let allowingCheck: ReturnType<typeof setTimeout> | undefined;
+  /** The opening of a recording that the browser still asked about at a hiding. */
+  let lateOpening: number | undefined;
+  /** The person did allow that one. */
+  let isAllowedLate = false;
 
   let output: SoundOutput | undefined;
   let isOutputReady = false;
@@ -161,8 +171,11 @@ export function createBrowserSound({
   const wantsWakeWord = () => isWakeWordOn && isConnected && isStarted;
 
   /** Something needs the browser's sound. A muted call does too. */
-  const isWanted = () =>
-    recording !== undefined || call !== undefined || wantsWakeWord();
+  const isWanted = () => isRecording() || call !== undefined || wantsWakeWord();
+  const isRecording = () => recording !== undefined && !recording.isPaused;
+
+  /** The page said that it has to be allowed, and the browser still asks. */
+  const isAnswerLate = () => isOpening && microphoneProblem !== undefined;
 
   /**
    * What the microphone has to go to. None while the whole way from it to the
@@ -170,8 +183,9 @@ export function createBrowserSound({
    */
   const purpose = (): Purpose | undefined => {
     if (!hasMicrophone() || !isJoined) return undefined;
-    // First: no word of a recording may be heard in the call.
-    if (recording) return "recording";
+    // First: no word of a recording may be heard at home, also not while it is
+    // paused.
+    if (recording) return recording.isPaused ? undefined : "recording";
     if (call !== undefined) return isMuted ? undefined : "call";
     return wantsWakeWord() && !isTurnMuted ? "wake_word" : undefined;
   };
@@ -265,10 +279,11 @@ export function createBrowserSound({
       tellMute(!isHeard);
     }
     const wrong = whatIsWrong();
-    if (recording && wrong) {
+    if (recording && !recording.isPaused && wrong) {
       const { events } = recording;
-      // It comes back here, for the call that may go on.
-      endRecording();
+      // Not its end: the page still shows it, so nobody else hears the person. It
+      // comes back here, for the call that may go on.
+      pauseRecording();
       events.onFailed(wrong);
       return;
     }
@@ -412,6 +427,7 @@ export function createBrowserSound({
     isOpening = true;
     const opening = openings;
     const isOvertaken = () => opening !== openings;
+    let isLate = false;
     allowingCheck = setTimeout(() => {
       microphoneProblem = "refused";
       update();
@@ -433,8 +449,13 @@ export function createBrowserSound({
       });
       if (isOvertaken()) {
         opened.close();
+        if (opening === lateOpening) {
+          isAllowedLate = true;
+          tellAllowedLate();
+        }
         return;
       }
+      isLate = isAnswerLate();
       microphoneProblem = undefined;
       // The browser cannot play, so there is no way to the core.
       if (output) microphone = opened;
@@ -454,6 +475,7 @@ export function createBrowserSound({
       checkPlaying();
     }
     update();
+    if (isLate && recording?.isPaused) recording.events.onAllowed();
   };
 
   /** Everything that a purpose needs. It opens what is not open. */
@@ -472,6 +494,8 @@ export function createBrowserSound({
    */
   const startByItself = async () => {
     if (isClosed || !isWakeWordOn || !isConnected || !isVisible()) return;
+    // Nobody listens while a recording is paused. Its end comes back here.
+    if (recording?.isPaused) return;
     const look = ++looks;
     const isAtHand =
       call !== undefined || recording !== undefined || hasMicrophone();
@@ -534,13 +558,36 @@ export function createBrowserSound({
     update();
   };
 
+  const pauseRecording = () => {
+    if (!recording || recording.isPaused) return;
+    recording.isPaused = true;
+    if (hearing === "recording") stopListening();
+    if (!isAnswerLate()) releaseSound();
+    update();
+  };
+
   const endRecording = () => {
     if (!recording) return;
     recording = undefined;
+    forgetLateAnswer();
     // Also with nothing else to hear: the take ends before the way to the core.
     if (hearing === "recording") stopListening();
     releaseSound();
     update();
+    // A pause may have left the wake word without a microphone.
+    void startByItself();
+  };
+
+  const forgetLateAnswer = () => {
+    lateOpening = undefined;
+    isAllowedLate = false;
+  };
+
+  /** Once the page is seen: until then nothing may open the microphone again. */
+  const tellAllowedLate = () => {
+    if (!isAllowedLate || !isVisible() || !recording?.isPaused) return;
+    forgetLateAnswer();
+    recording.events.onAllowed();
   };
 
   const send: Bridge["send"] = (type, body, options) => {
@@ -572,7 +619,7 @@ export function createBrowserSound({
     if (type === "call.end") {
       isTurnMuted = false;
       // The microphone stays, and the assistant stops at once.
-      if (wantsWakeWord() && !recording) {
+      if (wantsWakeWord() && !isRecording()) {
         isEnding = true;
         leaveCore();
       }
@@ -584,17 +631,21 @@ export function createBrowserSound({
 
   const onVisibility = () => {
     if (!isVisible()) {
-      const paused = recording;
-      endRecording();
+      const paused = isRecording() ? recording : undefined;
+      pauseRecording();
+      if (recording && isAnswerLate()) lateOpening = openings;
       // What the assistant says goes on: only the microphone is let go of.
       closeMicrophone();
       update();
       paused?.events.onPaused();
-    } else if (call !== undefined) openSound();
+      return;
+    }
+    if (call !== undefined) openSound();
     else {
       if (output) openOutput();
       void startByItself();
     }
+    tellAllowedLate();
   };
   page.addEventListener("visibilitychange", onVisibility);
 
@@ -667,20 +718,25 @@ export function createBrowserSound({
     tryAgain,
     startTake(kind, events) {
       if (isClosed) return;
-      if (!isVisible()) return events.onPaused();
+      if (!isVisible()) {
+        recording = { kind, events, isPaused: true };
+        return events.onPaused();
+      }
       // Known at once, so that nothing else is told as what is wrong.
       if (!devices.mayOpenMicrophone()) {
         return events.onFailed("no_certificate");
       }
       // What was wrong before, such as in the call, is tried anew.
-      if (!recording && microphoneProblem) closeMicrophone();
-      recording = { kind, events };
+      if (!isRecording() && microphoneProblem) closeMicrophone();
+      recording = { kind, events, isPaused: false };
+      forgetLateAnswer();
       isStarted = true;
       // The next take of the same recording.
       if (hearing === "recording") return core.startTake(listening, kind);
       if (hasNoSound) closeOutput();
       openSound();
     },
+    pauseRecording,
     endRecording,
     close() {
       isClosed = true;

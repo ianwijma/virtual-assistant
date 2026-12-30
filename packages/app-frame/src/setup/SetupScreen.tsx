@@ -457,9 +457,10 @@ export function SetupScreen(props: {
   }
   if (pane === "recording" && enrolment) {
     return (
-      <Backdrop className="flex min-h-screen flex-col">
+      // The height that is in view: the button is at the bottom of it.
+      <Backdrop className="flex min-h-dvh flex-col">
         <SetupTop stepCount={steps} step={steps - 1} />
-        <div className="mx-auto flex min-h-0 w-full max-w-[480px] flex-1 flex-col p-3">
+        <div className="mx-auto box-border flex w-full max-w-[480px] flex-1 flex-col p-3 pb-[calc(var(--s-3)+var(--safe-bottom,0px))]">
           <EnrolmentArea
             bridge={bridge}
             recorder={enrolment.recorder}

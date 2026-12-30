@@ -198,8 +198,9 @@ export function EnrolmentView({
 
   const root = (children: ReactNode) => (
     <div
-      // Not positioned: a sheet fills the page the app puts this area in.
-      className={`flex h-full flex-col ${phone ? "gap-2" : "gap-3"} [&>*]:min-w-0`}
+      // Not positioned: a sheet fills the page the app puts this area in. It
+      // grows with a page that has only a least height, where `h-full` is none.
+      className={`flex h-full flex-1 flex-col ${phone ? "gap-2" : "gap-3"} [&>*]:min-w-0`}
     >
       {children}
     </div>

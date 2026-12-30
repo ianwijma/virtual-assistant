@@ -31,6 +31,8 @@ export interface EnrolmentRecorder {
   onFailed(listener: (reason: RecorderFailure) => void): () => void;
   /** The device itself dropped the running take, such as a page out of view. */
   onPaused?(listener: () => void): () => void;
+  /** The person allowed the microphone after `onFailed` had said that it is not. */
+  onAllowed?(listener: () => void): () => void;
 }
 
 /** The cards a person put away on this device. */

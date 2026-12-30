@@ -47,6 +47,8 @@ function setUp({ keepsMicrophone = false } = {}) {
     isAsking: false,
     /** It opens the microphone without asking the person. */
     isAllowed: false,
+    /** The person answers after all. */
+    allow: () => {},
     outputFails: false,
     hasNoAudio: false,
     portFails: false,
@@ -66,7 +68,11 @@ function setUp({ keepsMicrophone = false } = {}) {
   const devices: SoundDevices = {
     async openMicrophone({ onLost, onBack }) {
       browser.openCount++;
-      if (browser.isAsking) return new Promise<never>(() => {});
+      if (browser.isAsking) {
+        await new Promise<void>((resolve) => {
+          browser.allow = resolve;
+        });
+      }
       if (browser.failure) throw new MicrophoneError(browser.failure);
       browser.openMicrophones++;
       browser.lose = onLost;
@@ -153,6 +159,7 @@ function setUp({ keepsMicrophone = false } = {}) {
         onRecorded: (what) => recorded.push(what),
         onPaused: () => recorded.push("paused"),
         onFailed: (problem) => recorded.push(problem),
+        onAllowed: () => recorded.push("allowed"),
       });
       await settle();
     },
@@ -589,6 +596,101 @@ test("a recording that cannot be heard says why, and can be tried again", async 
     expect(recorded).toEqual([failure, "taken"]);
     expect(browser.openMicrophones).toBe(0);
   }
+});
+
+test("a call stays muted while the recording is paused, until it is over", async () => {
+  const { sound, browser, allNews, startCall, startTake, show } = setUp();
+  await startCall();
+  await startTake();
+  allNews();
+  sound.pauseRecording();
+  sound.bridge.send("call.mute", { muted: false });
+  // Also after the page was out of view.
+  await show("hidden");
+  await show("visible");
+  expect(browser.isHeard).toBe(false);
+  expect(allNews()).toEqual(["recording over", "call.mute true"]);
+  await startTake();
+  expect(allNews()).toEqual(["take 3 sentence"]);
+  sound.pauseRecording();
+  sound.endRecording();
+  expect(allNews()).toEqual(["recording over", "listen 4", "call.mute false"]);
+});
+
+test("a person who allows the microphone late goes on by themselves", async () => {
+  const { sound, browser, recorded, startTake } = setUp();
+  browser.isAsking = true;
+  await startTake();
+  await vi.advanceTimersByTimeAsync(ALLOWING_WAIT_MS);
+  // The screens drop the take that failed.
+  sound.pauseRecording();
+  browser.allow();
+  await settle();
+  expect(recorded).toEqual(["refused", "allowed"]);
+  await startTake();
+  expect(browser.isHeard).toBe(true);
+  expect(browser.openCount).toBe(1);
+  sound.endRecording();
+
+  // Who left the page meanwhile gets no open microphone.
+  await startTake();
+  await vi.advanceTimersByTimeAsync(ALLOWING_WAIT_MS);
+  sound.endRecording();
+  browser.allow();
+  await settle();
+  expect(recorded).toEqual(["refused", "allowed", "refused"]);
+  expect(browser.openMicrophones).toBe(0);
+});
+
+test("a take that another app cut off leaves the call muted until the recording is over", async () => {
+  const { sound, browser, recorded, news, startCall, startTake } = setUp();
+  await startCall();
+  await startTake();
+  news();
+  browser.lose();
+  browser.bringBack();
+  await settle();
+  expect(recorded).toEqual(["taken"]);
+  expect(browser.isHeard).toBe(false);
+  expect(news()).toEqual(["recording over"]);
+  sound.endRecording();
+  expect(news()).toEqual(["call.mute false"]);
+});
+
+test("an answer that came while the page was out of view is told once it is seen", async () => {
+  for (const isAnsweredHidden of [true, false]) {
+    const { browser, recorded, startTake, show } = setUp();
+    browser.isAsking = true;
+    await startTake();
+    await vi.advanceTimersByTimeAsync(ALLOWING_WAIT_MS);
+    await show("hidden");
+    const answer = () => {
+      browser.allow();
+      return settle();
+    };
+    if (isAnsweredHidden) await answer();
+    expect(recorded).toEqual(["refused"]);
+    await show("visible");
+    if (!isAnsweredHidden) await answer();
+    expect(recorded).toEqual(["refused", "allowed"]);
+    expect(browser.openMicrophones).toBe(0);
+  }
+});
+
+test("the wake word waits until a recording that is paused is over", async () => {
+  const { sound, browser, allNews, startTake, show } =
+    await setUpListening(true);
+  await startTake();
+  allNews();
+  sound.pauseRecording();
+  expect(allNews()).toEqual(["recording over"]);
+  await show("hidden");
+  await show("visible");
+  expect(sound.hearsWakeWord()).toBe(false);
+  expect(browser.openMicrophones).toBe(0);
+  sound.endRecording();
+  await settle();
+  expect(sound.hearsWakeWord()).toBe(true);
 });
 
 test("a recording waits for the browser to play, also while it asks the person", async () => {
