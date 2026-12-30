@@ -204,8 +204,10 @@ voice need home, as on every client.
   again", which tries at once. It follows the last attempt: when home is really
   away, the usual words come back. A household page offers no reset meanwhile,
   since home is in reach and no admin can confirm there.
-- **When home stays on the older version,** the browser is reset and then loads
-  the older page from home. (A reading, to confirm.)
+- **When home stays on the older version,** a personal browser is reset and then
+  loads the older page from home. For a household page somebody removes the data
+  of this website in the settings of the browser, as nobody can confirm a reset
+  there. (A reading, to confirm.)
 - **There is one bar at a time.** Home that is away or older goes first, then a
   call and what belongs to it, also one that was lost, then a newer page. After
   that comes what else is there now (the wake word, a ring, the screen), and last
@@ -485,8 +487,9 @@ Assumed, needing a build to confirm:
 
 - Home stays on the older version. How does a browser with the newer page work
   with it again?
-  Reading: it is reset, and then loads the older page from home. Changes that
-  waited are lost, as the reset says.
+  Reading: a personal one is reset, and then loads the older page from home. For
+  a household page the data of this website is removed in the settings of the
+  browser. Changes that waited are lost both times.
 - A ring covers the whole screen of a personal page, and a card says that one
   was missed. What shows on a personal page while the browser makes no sound
   yet?

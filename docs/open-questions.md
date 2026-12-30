@@ -841,8 +841,9 @@ All of these are in [the digest email](design/technical/server/digest-email.md).
      (from the reviews of slice 12) [web app]
 202. Home stays on the older version. How does a browser with the newer page
      work with it again?
-     Reading: it is reset, and then loads the older page from home. Changes
-     that waited are lost, as the reset says.
+     Reading: a personal one is reset, and then loads the older page from
+     home. For a household page the data of this website is removed in the
+     settings of the browser. Changes that waited are lost both times.
      (from slice 13) [web app]
 
 ## 1. Now
