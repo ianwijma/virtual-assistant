@@ -287,7 +287,7 @@ name = "own"
 label = "Own colours"
 show = ["wings-clear"]
 textures = { body = "textures/body-own.png", wing = "textures/wing-own.png" }
-preview = "previews/kind-own.png"
+preview = "previews/kind-own.webp"
 
 [[option.choice]]
 name = "honey"
@@ -295,6 +295,7 @@ label = "Honey bee"
 show = ["wings-long"]
 textures = { body = "textures/body-honey.png", wing = "textures/wing-honey.png" }
 expressions = { bodySlim = 1.0 }
+preview = "previews/kind-honey.webp"
 
 [[option.choice]]
 name = "bumble"
@@ -302,6 +303,7 @@ label = "Bumblebee"
 show = ["wings-short"]
 textures = { body = "textures/body-bumble.png", wing = "textures/wing-bumble.png" }
 expressions = { bodyRound = 1.0, bodyRuff = 1.0, bodyNoStinger = 1.0 }
+preview = "previews/kind-bumble.webp"
 
 [[option.choice]]
 name = "redtail"
@@ -309,6 +311,7 @@ label = "Red-tailed bumblebee"
 show = ["wings-short"]
 textures = { body = "textures/body-redtail.png", wing = "textures/wing-redtail.png" }
 expressions = { bodyRound = 1.0, bodyRuff = 1.0, bodyNoStinger = 1.0 }
+preview = "previews/kind-redtail.webp"
 
 [[option.choice]]
 name = "carpenter"
@@ -316,6 +319,7 @@ label = "Carpenter bee"
 show = ["wings-clear"]
 textures = { body = "textures/body-carpenter.png", wing = "textures/wing-carpenter.png" }
 expressions = { bodySlim = 0.43 }
+preview = "previews/kind-carpenter.webp"
 
 [[option.choice]]
 name = "orchid"
@@ -323,6 +327,7 @@ label = "Orchid bee"
 show = ["wings-clear"]
 textures = { body = "textures/body-orchid.png", wing = "textures/wing-orchid.png" }
 expressions = { bodySlim = 0.71 }
+preview = "previews/kind-orchid.webp"
 
 [[option.choice]]
 name = "blueband"
@@ -330,6 +335,7 @@ label = "Blue-banded bee"
 show = ["wings-clear"]
 textures = { body = "textures/body-blueband.png", wing = "textures/wing-blueband.png" }
 expressions = { bodySlim = 0.57 }
+preview = "previews/kind-blueband.webp"
 
 [[option]]
 name = "accessory"

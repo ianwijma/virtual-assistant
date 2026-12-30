@@ -214,7 +214,7 @@ still talk, and the controls on the screen still show the state.
 | The figure is over the budget for this device | It is drawn more cheaply: lower resolution, no outline, a lower frame rate. Far over it, the still picture | A warning on the figure's page in the admin panel |
 | WebGL 2 cannot start in the web view | The still picture alone, in the chosen look (decision 2728) | The device reports its "Character" capability as a still view, so the model is offered fewer tags. It tries again the next time the view is opened |
 | WebGL falls back to drawing in software, as can happen in WebKitGTK on Linux | The same figure, drawn more cheaply as in the row on the budget above, and then the still picture | The measured frame time decides; there is no setting for it |
-| The WebGL context is lost, such as when Android takes the graphics back in the background | Nothing, until the view is shown again | The figure is loaded again from the kept package |
+| The WebGL context is lost, such as when Android takes the graphics back in the background | The still picture | The figure is loaded again from the kept package when the context comes back, at most once in ten seconds, or when the view is shown again |
 
 - **The app ships no figures.** A figure is fetched once from the server
   by its hash and kept, and a newer version is fetched by its hash, as in

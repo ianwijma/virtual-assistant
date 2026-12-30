@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use heem_bridge::relay::{ConnectCheck, GrantGate, OwnRemoval, RelayCore};
+use heem_bridge::relay::{ConnectCheck, GrantGate, OwnRemoval, RelayCore, SessionEvent};
 use heem_core::sync::SyncClient;
 use heem_device_copy::{DeviceCopy, tell_page_of_changes};
 use heem_device_store::{DeviceStore, StoreError, eprintln, now};
@@ -110,6 +110,7 @@ fn relay_with_copy(
 ) -> (Arc<RelayCore>, Arc<DeviceCopy>) {
     let host = Arc::new(BrowserHost::new((**store).clone()));
     let copy = Arc::new(DeviceCopy::new(store.clone(), host));
+    let figures = crate::figures::start(store, &copy);
     let relay = RelayCore::new(Arc::new(BrowserNetwork), connection_address())
         .with_capabilities(capabilities)
         .with_sync(SyncClient::new(store.sync_stores()))
@@ -118,10 +119,12 @@ fn relay_with_copy(
         .with_server_message_observer({
             let copy = copy.clone();
             let voice = voice.clone();
+            let figures = figures.clone();
             // The copy confirms a notification itself, once it is stored.
             move |text| {
                 copy.on_server_text(text);
                 voice.on_server_text(text);
+                figures.on_server_text(text);
             }
         })
         .with_binary_observer({
@@ -134,6 +137,9 @@ fn relay_with_copy(
             move |event| {
                 copy.on_session_event(&event);
                 voice.on_session_event(&event);
+                if matches!(event, SessionEvent::Ended(_)) {
+                    figures.on_session_ended();
+                }
             }
         })
         .with_grant_gate(grant_gate(store.clone(), notices.clone()))

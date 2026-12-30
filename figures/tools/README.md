@@ -103,6 +103,24 @@ The Khronos glTF Validator on every file, and three.js with three-vrm
 loading the model and binding every clip, at the versions in
 `docs/design/technical/figure/standards.md`.
 
+## The still pictures
+
+```sh
+bun run --filter @heem/figure-view wasm:build    # once, and after a change to the figure crate
+bun figures/tools/stills/make.mjs                # every figure, or name them: bee butterfly
+bun figures/tools/stills/make.mjs --sheet /tmp/stills.png    # also one sheet of them all
+```
+
+Draws the still picture of every choice that has a `preview` in
+`figure.toml`, writes it to `figures/<id>/previews/` and packs the figure
+again; the other files in the package stay as they are. The pictures come
+from the committed package, so pack a new build with `figure-pack` first.
+For a new choice, add its `preview` line after that first pack: a named
+picture that is missing stops the pack. It uses the live figure's renderer
+in Playwright's headless Chromium, drawing in software. The same package
+and the same Chromium give the same files. `STILLS_CHROMIUM=<path>` uses
+another Chromium.
+
 ## The review film
 
 ```sh

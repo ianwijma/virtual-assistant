@@ -5,15 +5,99 @@ import type {
 } from "@heem/bridge";
 import type { DrivePlayer, FigureRest } from "@heem/figure-view";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { type SeenCards, whereFrom } from "../chat/seenCards";
 import { followVoiceState } from "./lastVoiceState";
 
 /** The size the figure and its stand-in are drawn at. */
 const figureSize = { height: "min(40dvh, 320px)", aspectRatio: "1" };
 
+/**
+ * The head on a still picture, for the face circle: this square of the
+ * picture, as shares of its width. It holds the head of every figure.
+ */
+const headOnPicture = { left: 0.24, top: 0.14, size: 0.54 };
+
+/**
+ * The shortest time between two tries to draw the figure when the browser
+ * takes the graphics away and gives them back.
+ */
+const RETRY_GAP_MS = 10_000;
+
 /** A soft shape for an assistant without a figure, or while it loads. */
 function FigureFallback({ style }: { style: CSSProperties }) {
   return <div className="rounded-full bg-accent-soft" style={style} />;
+}
+
+/**
+ * The still picture from the figure's package, until the figure is drawn and
+ * where it cannot be. A package without one gives the soft shape. It lies over
+ * the canvas, which keeps its place in the layout, so nothing moves when it
+ * goes. Its mark is its own: scripts wait for the marks of the canvas.
+ */
+function StillFigure({
+  shown,
+  face,
+  style: size,
+  afterShape,
+}: {
+  shown: LoadedFigure;
+  face: boolean;
+  style: CSSProperties;
+  /** The soft shape stood here: it stays until the picture is read. */
+  afterShape: boolean;
+}) {
+  const style: CSSProperties = { ...size, position: "absolute" };
+  // `undefined` while it is read, `null` when there is none.
+  const [pictureUrl, setPictureUrl] = useState<string | null>();
+  useEffect(() => {
+    let stopped = false;
+    let made: string | undefined;
+    import("@heem/figure-view")
+      .then(({ readStillPicture }) =>
+        readStillPicture(shown.url, shown.figure.choices),
+      )
+      .catch(() => null)
+      .then((picture) => {
+        if (stopped) return;
+        if (picture) made = URL.createObjectURL(picture);
+        setPictureUrl(made ?? null);
+      });
+    return () => {
+      stopped = true;
+      if (made !== undefined) URL.revokeObjectURL(made);
+    };
+  }, [shown]);
+
+  if (pictureUrl === null || (pictureUrl === undefined && afterShape))
+    return <FigureFallback style={style} />;
+  if (pictureUrl === undefined) return null;
+  if (!face)
+    return (
+      <img
+        alt=""
+        src={pictureUrl}
+        style={{ ...style, maxWidth: "none" }}
+        data-figure-still
+      />
+    );
+  const { left, top, size: share } = headOnPicture;
+  return (
+    <div className="overflow-hidden rounded-full bg-accent-soft" style={style}>
+      <img
+        alt=""
+        src={pictureUrl}
+        style={{
+          position: "absolute",
+          maxWidth: "none",
+          width: `${100 / share}%`,
+          left: `${(-100 * left) / share}%`,
+          top: `${(-100 * top) / share}%`,
+        }}
+        data-figure-still
+      />
+    </div>
+  );
 }
 
 /** The figure of an assistant: which one, the choices made, and its package. */
@@ -106,8 +190,11 @@ function useLoadedFigure(
 /**
  * The assistant's figure, driven by the server: `voice.state` sets what it
  * is doing, `voice.closed` ends that, and `character.tag` plays the tags of
- * the reply. Its mouth follows the speech the device plays. Without a package,
- * or when it cannot be drawn, a soft shape stands in.
+ * the reply. Its mouth follows the speech the device plays. Until its first
+ * frame, and when it cannot be drawn, its still picture stands in; without a
+ * package a soft shape. A figure that could not be drawn is
+ * tried again when the browser gives the graphics back, and each time the page
+ * or the screen is shown again.
  */
 export function AssistantFigure({
   bridge,
@@ -144,7 +231,15 @@ export function AssistantFigure({
         ? { ...figureSize, height: wholeHeight }
         : figureSize;
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  // Set when the figure cannot be drawn, until the next try.
   const [failed, setFailed] = useState(false);
+  // Each try and each package has a canvas of its own: a canvas keeps its lost
+  // context.
+  const [attempt, setAttempt] = useState(0);
+  const canvasKey = `${shownFigure?.url} ${attempt}`;
+  // The canvas that has its figure on it. Over any other lies the still picture.
+  const [drawnKey, setDrawnKey] = useState<string | null>(null);
+  const cameAfterShape = useRef(shownFigure === null).current;
   const shownRef = useRef(shownReply);
   const reportRef = useRef<(() => void) | null>(null);
   const shownId = shownReply?.id;
@@ -163,6 +258,22 @@ export function AssistantFigure({
     playerRef.current?.setRest(rest);
   }, [rest]);
 
+  // The page or the screen is shown again: try again.
+  const screenDark = rest === "hidden";
+  const wasDarkRef = useRef(screenDark);
+  useEffect(() => {
+    const wasDark = wasDarkRef.current;
+    wasDarkRef.current = screenDark;
+    if (!failed || screenDark) return;
+    const tryAgain = () => setAttempt((count) => count + 1);
+    if (wasDark) tryAgain();
+    const onVisibility = () => {
+      if (!document.hidden) tryAgain();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, [failed, screenDark]);
+
   // A new choice of the same package, such as a colour, goes on the figure that
   // stands there. What it does goes on, also a flight.
   const shownFigureRef = useRef(shownFigure);
@@ -178,11 +289,41 @@ export function AssistantFigure({
     const shown = shownFigureRef.current;
     if (packageUrl === undefined || !shown || !canvas) return;
     const { figure, url } = shown;
-    setFailed(false);
     canvas.removeAttribute("data-figure-drawn");
+    setFailed(false);
     let stopped = false;
     let player: DrivePlayer | null = null;
     const stops: (() => void)[] = [];
+    const stopPlayer = () => {
+      if (stopped) return;
+      stopped = true;
+      for (const stop of stops) stop();
+      reportRef.current = null;
+      playerRef.current = null;
+      player?.dispose();
+    };
+    const showStill = () => {
+      setDrawnKey(null);
+      setFailed(true);
+    };
+    const startedAtMs = performance.now();
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    const onContextLost = (event: Event) => {
+      // Without this the browser never gives the context back.
+      event.preventDefault();
+      stopPlayer();
+      canvas.removeAttribute("data-figure-drawn");
+      showStill();
+    };
+    const onContextRestored = () => {
+      clearTimeout(retryTimer);
+      retryTimer = setTimeout(
+        () => setAttempt((count) => count + 1),
+        Math.max(0, startedAtMs + RETRY_GAP_MS - performance.now()),
+      );
+    };
+    canvas.addEventListener("webglcontextlost", onContextLost);
+    canvas.addEventListener("webglcontextrestored", onContextRestored);
     // The mark is set by the player's render path, after a frame was drawn
     // without an error. The joined run reads it.
     const reference = {
@@ -197,7 +338,11 @@ export function AssistantFigure({
       .then(({ createDrivePlayer, VOICE_SAMPLE_RATE_HZ }) => {
         speechRateHz = VOICE_SAMPLE_RATE_HZ;
         return createDrivePlayer(canvas, url, reference, { framing }, () => {
-          if (!stopped) canvas.setAttribute("data-figure-drawn", "true");
+          if (stopped) return;
+          canvas.setAttribute("data-figure-drawn", "true");
+          // At once, so that the browser paints the frame and the picture's
+          // going together.
+          flushSync(() => setDrawnKey(canvasKey));
         });
       })
       .then((made) => {
@@ -254,26 +399,42 @@ export function AssistantFigure({
         }
       })
       .catch(() => {
-        if (!stopped) setFailed(true);
+        if (!stopped) showStill();
       });
     return () => {
-      stopped = true;
-      for (const stop of stops) stop();
-      reportRef.current = null;
-      playerRef.current = null;
-      player?.dispose();
+      stopPlayer();
+      clearTimeout(retryTimer);
+      canvas.removeEventListener("webglcontextlost", onContextLost);
+      canvas.removeEventListener("webglcontextrestored", onContextRestored);
     };
-  }, [bridge, packageUrl, framing, seenCards]);
+  }, [bridge, packageUrl, framing, seenCards, canvasKey]);
 
-  if (!shownFigure || failed) return <FigureFallback style={style} />;
-  // The assistant and the package the canvas draws, for the joined run to read.
+  if (!shownFigure) return <FigureFallback style={style} />;
+  const drawn = drawnKey === canvasKey;
+  // The picture comes first: out of the layout, it then stands where the canvas
+  // does, in any box.
   return (
-    <canvas
-      ref={canvasRef}
-      className={framing === "face" ? "rounded-full bg-accent-soft" : undefined}
-      style={style}
-      data-assistant-id={assistantId}
-      data-figure-package={shownFigure.url}
-    />
+    <>
+      {!drawn && (
+        <StillFigure
+          shown={shownFigure}
+          face={framing === "face"}
+          style={style}
+          afterShape={cameAfterShape}
+        />
+      )}
+      <canvas
+        key={canvasKey}
+        ref={canvasRef}
+        className={
+          framing === "face" ? "rounded-full bg-accent-soft" : undefined
+        }
+        style={drawn ? style : { ...style, visibility: "hidden" }}
+        // The assistant and the package the canvas draws, for the joined run
+        // to read.
+        data-assistant-id={assistantId}
+        data-figure-package={shownFigure.url}
+      />
+    </>
   );
 }

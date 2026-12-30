@@ -18,6 +18,7 @@ mod device_list_writes;
 mod device_lists;
 mod device_refused_changes;
 mod device_timer_writes;
+mod figure_updates;
 mod home_file_routes;
 mod host;
 mod page_notices;
@@ -29,8 +30,10 @@ use heem_device_store::{self as storage, DeviceStore, refused_values, system_cal
 
 pub use clipboard::{fetch_clipboard_content, sha256_hex};
 pub use device_copy::{DeviceCopy, Notice, Tell, TellTimers, TimersNotice};
+pub use figure_updates::{FigureQueue, figure_updates};
 pub use home_file_routes::{
-    HomeFileRoute, clipboard_content_route, person_photo_route, wallpaper_picture_route,
+    HomeFileRoute, clipboard_content_route, figure_package_route, person_photo_route,
+    wallpaper_picture_route,
 };
 pub use host::{HomeFiles, Host, Task};
 pub use page_notices::tell_page_of_changes;

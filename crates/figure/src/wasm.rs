@@ -3,11 +3,21 @@
 use wasm_bindgen::prelude::*;
 
 use crate::error::FigureError;
-use crate::package::FigurePackage;
+use crate::package::{self, FigurePackage};
 use crate::runtime::FigureRuntime;
 
 fn to_js(error: FigureError) -> JsError {
     JsError::new(&error.to_string())
+}
+
+/// The still picture in a package for these choices, `undefined` when it holds none.
+/// `choices_json` is option name to choice name; an unknown or missing choice falls back to
+/// the first.
+#[wasm_bindgen(js_name = stillPicture)]
+pub fn still_picture(package_bytes: &[u8], choices_json: &str) -> Result<Option<Vec<u8>>, JsError> {
+    let choices =
+        serde_json::from_str(choices_json).map_err(|error| JsError::new(&error.to_string()))?;
+    package::still_picture(package_bytes, &choices).map_err(to_js)
 }
 
 /// One running figure.

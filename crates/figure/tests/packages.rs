@@ -1,6 +1,7 @@
 //! Every committed figure package gives finite poses for its idle state.
 
 use heem_figure::glb::Glb;
+use heem_figure::package::still_picture;
 use heem_figure::{FigurePackage, FigureRuntime};
 
 #[test]
@@ -43,6 +44,25 @@ fn committed_packages_give_finite_idle_poses() {
                     path.display()
                 );
             }
+            // every choice has a still picture of its own, and it is in the package
+            assert_eq!(
+                manifest.choices_without_picture(),
+                Vec::<String>::new(),
+                "{}",
+                path.display()
+            );
+            let mut pictures = std::collections::BTreeSet::new();
+            let mut choice_count = 0;
+            for option in &manifest.options {
+                for choice in &option.choices {
+                    let choices = [(option.name.clone(), choice.name.clone())].into();
+                    let picture = still_picture(&bytes, &choices).unwrap().unwrap();
+                    assert_eq!(&picture[8..12], b"WEBP", "{}", path.display());
+                    pictures.insert(picture);
+                    choice_count += 1;
+                }
+            }
+            assert_eq!(pictures.len(), choice_count, "{}", path.display());
             let mut runtime = FigureRuntime::new(package, 1).unwrap();
             for _ in 0..90 {
                 let pose = runtime.step(1.0 / 30.0, None);

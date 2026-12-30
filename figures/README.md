@@ -95,6 +95,10 @@ cargo run --release -p heem-figure --bin figure-pack -- \
     figures/out/bee figures/bee/figure.toml figures/bee/package/bee.zip
 ```
 
+It also packs the still picture of every choice, from `figures/<id>/previews/`.
+After a change to a figure's look, make those again: see "The still pictures"
+in [tools/README.md](tools/README.md).
+
 ## Conventions
 
 **Units and axes.** Parts are written in kit units: x to the figure's

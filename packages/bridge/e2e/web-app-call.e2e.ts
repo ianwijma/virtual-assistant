@@ -36,6 +36,12 @@ async function openWebApp(context: BrowserContext, origin: string) {
 const button = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });
 
+/** The figure is drawn. Without a graphics card that takes Chromium long. */
+const expectFigure = (page: Page) =>
+  expect(page.locator('canvas[data-figure-drawn="true"]')).toBeVisible({
+    timeout: TURN_WAIT_MS,
+  });
+
 /** Kept in the folder of the test, under target/e2e-saved-copy. */
 async function keepShot(page: Page, name: string) {
   const path = test.info().outputPath(`${name}.png`);
@@ -50,7 +56,7 @@ test("a person holds a call in the web app, also after the microphone was refuse
     browserType.name() !== "chromium",
     "only Chromium plays a file as its microphone",
   );
-  test.setTimeout(SET_UP_WAIT_MS + 8 * TURN_WAIT_MS);
+  test.setTimeout(SET_UP_WAIT_MS + 10 * TURN_WAIT_MS);
   const home = await startTalkingHome(browserType);
   const { server } = home;
   const browserArguments = [
@@ -92,6 +98,11 @@ test("a person holds a call in the web app, also after the microphone was refuse
           await page.setViewportSize(PHONE);
         });
 
+        await test.step("the moving figure is in the call", async () => {
+          await expectFigure(page);
+          await keepShot(page, "call-figure-390x844");
+        });
+
         await test.step("the question was heard", async () => {
           // The call's own button comes before that of the tab bar.
           await button(page, "Chat").first().click();
@@ -109,6 +120,13 @@ test("a person holds a call in the web app, also after the microphone was refuse
           await expect(button(page, "Mute")).toHaveCount(0);
           await button(page, "Assistant").click();
           await expect(button(page, TALK)).toBeVisible();
+        });
+
+        await test.step("the figure moves again after loading the page anew", async () => {
+          await page.reload();
+          await button(page, TALK).click();
+          await expectFigure(page);
+          await button(page, "End").click();
         });
       },
       "talking",
