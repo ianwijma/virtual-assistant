@@ -1,10 +1,11 @@
-import { Setting, Toggle } from "@heem/ui";
+import { Banner, Setting, Toggle } from "@heem/ui";
 import { useSyncExternalStore } from "react";
 import { usePlatform } from "../platform/PlatformProvider";
 import {
   IN_VIEW,
   listeningSwitch,
   useHearsInView,
+  useIsNotKept,
 } from "../settings/WebAppListeningPage";
 
 const FULL_SCREEN = "Full screen";
@@ -24,9 +25,13 @@ export function BrowserSwitches() {
     fullScreenSwitch?.isOn ?? none,
   );
   const hears = useHearsInView(webAppListening);
+  const isNotKept = useIsNotKept(webAppListening);
   if (isFullScreen === undefined && hears === undefined) return null;
   return (
     <div>
+      {isNotKept ? (
+        <Banner kind="error">Your changes were not saved. Try again.</Banner>
+      ) : null}
       {isFullScreen === undefined ? null : (
         <Setting title={FULL_SCREEN}>
           <Toggle

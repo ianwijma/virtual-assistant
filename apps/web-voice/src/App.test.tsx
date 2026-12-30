@@ -747,7 +747,7 @@ test("the page Listening has its own address, and its switches act at once", asy
   });
   expect(isOn(inView())).toBe("false");
   expect(devices.openMicrophones).toBe(0);
-  expect(screen.getAllByText("Your changes were not saved.")).not.toEqual([]);
+  expect(screen.getByText(/Your changes were not saved/)).toBeTruthy();
 });
 
 test("the page Listening says what is missing: a recorded voice, and the certificate", async () => {

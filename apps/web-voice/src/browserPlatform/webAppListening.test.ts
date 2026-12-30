@@ -1,3 +1,5 @@
+// @vitest-environment jsdom
+
 import type { Bridge } from "@heem/bridge";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import {
@@ -14,6 +16,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
+  localStorage.clear();
 });
 
 const kept = (isOn: boolean) =>
@@ -35,18 +38,18 @@ test("a read that hangs is told, and read again until it answers", async () => {
   request.mockImplementation(hangs);
   listening.subscribe(() => {});
   await vi.advanceTimersByTimeAsync(ANSWER_WAIT_MS);
-  expect(listening.fault()).toBe("unread");
+  expect(listening.isUnread()).toBe(true);
   expect(listening.isOn()).toBeUndefined();
 
   // Also after a touch whose read hangs.
-  listening.tryAgain();
+  listening.readAtTouch();
   await vi.advanceTimersByTimeAsync(ANSWER_WAIT_MS);
-  expect(listening.fault()).toBe("unread");
+  expect(listening.isUnread()).toBe(true);
   expect(sound.setWakeWord).not.toHaveBeenCalledWith(true, expect.anything());
 
   request.mockImplementation(() => kept(true));
   await vi.advanceTimersByTimeAsync(TRY_AGAIN_MS);
-  expect(listening.fault()).toBeUndefined();
+  expect(listening.isUnread()).toBe(false);
   expect(listening.isOn()).toBe(true);
   expect(sound.setWakeWord).toHaveBeenLastCalledWith(true, false);
 });
@@ -65,26 +68,51 @@ test("what was chosen last holds, is saved last, and until it is kept", async ()
     kept(while_page_in_view),
   );
   const saved = () => request.mock.calls.map(([, body]) => body);
-  listening.choose(false);
   listening.choose(true);
   listening.choose(false);
-  expect(saved()).toEqual([{ while_page_in_view: false }]);
-  expect(sound.setWakeWord).toHaveBeenLastCalledWith(false, true);
-
-  expect(listening.fault()).toBeUndefined();
+  expect(saved()).toEqual([{ while_page_in_view: true }]);
+  expect(listening.isNotKept()).toBe(false);
   await vi.advanceTimersByTimeAsync(SLOW_SAVE_MS);
-  expect(listening.fault()).toBe("not_kept");
-  await vi.advanceTimersByTimeAsync(ANSWER_WAIT_MS - SLOW_SAVE_MS);
-  expect(listening.fault()).toBe("not_kept");
-  listening.tryAgain();
-  await vi.advanceTimersByTimeAsync(0);
-  expect(listening.fault()).toBe("not_kept");
-  expect(listening.isOn()).toBe(false);
+  expect(listening.isNotKept()).toBe(true);
 
+  await vi.advanceTimersByTimeAsync(ANSWER_WAIT_MS);
+  expect(listening.isNotKept()).toBe(true);
+  expect(listening.isOn()).toBe(false);
   await vi.advanceTimersByTimeAsync(TRY_AGAIN_MS);
-  expect(listening.fault()).toBeUndefined();
-  expect(saved()).toEqual(Array(3).fill({ while_page_in_view: false }));
+  expect(listening.isNotKept()).toBe(false);
+  expect(saved()).toEqual([
+    { while_page_in_view: true },
+    { while_page_in_view: false },
+    { while_page_in_view: false },
+  ]);
   expect(sound.setWakeWord).toHaveBeenLastCalledWith(false, true);
   await vi.advanceTimersByTimeAsync(10 * TRY_AGAIN_MS);
   expect(request).toHaveBeenCalledTimes(3);
+});
+
+test("a page that begins before off was kept is off too, and saves it", async () => {
+  const before = setUp();
+  before.request.mockImplementation(hangs);
+  before.listening.choose(true);
+  before.listening.choose(false);
+
+  const next = setUp();
+  next.request.mockImplementation(() => kept(false));
+  next.listening.subscribe(() => {});
+  await vi.advanceTimersByTimeAsync(0);
+  expect(next.listening.isOn()).toBe(false);
+  expect(next.request.mock.calls).toEqual([
+    ["device_copy.web_app_listening_choose", { while_page_in_view: false }],
+  ]);
+  expect(next.sound.setWakeWord).not.toHaveBeenCalledWith(
+    true,
+    expect.anything(),
+  );
+
+  // Kept: from now on the copy says what holds.
+  const last = setUp();
+  last.request.mockImplementation(() => kept(true));
+  last.listening.subscribe(() => {});
+  await vi.advanceTimersByTimeAsync(0);
+  expect(last.listening.isOn()).toBe(true);
 });

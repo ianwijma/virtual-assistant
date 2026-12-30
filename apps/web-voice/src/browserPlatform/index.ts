@@ -17,6 +17,7 @@ import { createTappedNotifications } from "./tappedNotifications";
 import {
   type BrowserListening,
   createWebAppListening,
+  pendingOff,
 } from "./webAppListening";
 
 const loadAnew = () => window.location.reload();
@@ -38,6 +39,7 @@ async function forgetPerson() {
   tapped.forget();
   browserFullScreen.forget();
   screenNoticeAnswer.keep(undefined);
+  pendingOff.keep(undefined);
   let timer: ReturnType<typeof setTimeout> | undefined;
   await Promise.race([
     systemNotifications.takeDownAll(),

@@ -21,19 +21,18 @@ export interface WebAppListeningApi {
   isOn: () => boolean | undefined;
   /**
    * Call it in the touch itself: the browser may ask for the microphone. It holds
-   * at once. When the browser does not keep it, the app around the frame says so.
+   * at once, and is saved until the browser has kept it.
    */
   choose: (isOn: boolean) => void;
+  /** What was chosen last is not kept yet. The page of the switch says so. */
+  isNotKept: () => boolean;
 }
 
 /** What the page Listening of a web app needs. */
 export type WebAppListeningSetup = {
   api: WebAppListeningApi;
   bridge: Bridge;
-  /**
-   * Why the wake word is not heard now, or that the switch was not saved, with
-   * what the person can do.
-   */
+  /** Why the wake word is not heard now, with what the person can do. */
   notice?: ReactNode;
 };
 
@@ -44,6 +43,15 @@ export function useHearsInView(api: WebAppListeningApi | undefined) {
   return useSyncExternalStore(
     api?.subscribe ?? subscribeNothing,
     api?.isOn ?? notKnown,
+  );
+}
+
+const kept = () => false;
+
+export function useIsNotKept(api: WebAppListeningApi | undefined) {
+  return useSyncExternalStore(
+    api?.subscribe ?? subscribeNothing,
+    api?.isNotKept ?? kept,
   );
 }
 
@@ -121,9 +129,10 @@ export function WebAppListeningPage({
 }) {
   const hearsInView = useHearsInView(api);
   const listensOn = useListensOn(bridge);
+  const isNotKept = useIsNotKept(api);
   return (
     <div className="flex flex-col gap-4 py-3">
-      {listensOn.isRefused ? (
+      {isNotKept || listensOn.isRefused ? (
         <Banner kind="error">Your changes were not saved. Try again.</Banner>
       ) : null}
       {notice}
