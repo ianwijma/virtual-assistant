@@ -21,6 +21,9 @@ import { START_WAIT_MS } from "./WebApp";
 /** The microphone and speaker of the browser, which jsdom has none of. */
 const devices = vi.hoisted(() => ({
   openMicrophones: 0,
+  /** What the microphone hears goes to the core. */
+  isHeard: false,
+  isAllowed: false,
   isRefused: false,
   hasCertificate: true,
 }));
@@ -28,7 +31,7 @@ vi.mock("./sound/soundDevices", async (original) => {
   const real = await original<typeof import("./sound/soundDevices")>();
   const browserSoundDevices: typeof real.browserSoundDevices = {
     mayOpenMicrophone: () => devices.hasCertificate,
-    isMicrophoneAllowed: async () => false,
+    isMicrophoneAllowed: async () => devices.isAllowed,
     async openMicrophone() {
       if (!devices.hasCertificate) {
         throw new real.MicrophoneError("no_certificate");
@@ -46,7 +49,9 @@ vi.mock("./sound/soundDevices", async (original) => {
       closeCorePort() {},
       resume() {},
       isPlaying: () => true,
-      hear() {},
+      hear(heard) {
+        devices.isHeard = heard !== undefined;
+      },
       close() {},
     }),
   };
@@ -57,6 +62,8 @@ afterEach(() => {
   // Before the count: it closes a microphone that is still open.
   cleanup();
   devices.openMicrophones = 0;
+  devices.isHeard = false;
+  devices.isAllowed = false;
   devices.isRefused = false;
   devices.hasCertificate = true;
   localStorage.clear();
@@ -566,6 +573,79 @@ test("a page that was loaded anew says that it needs a touch, and any touch will
   expect(devices.openMicrophones).toBe(1);
   await say("session.connect_failed", {});
   expect(devices.openMicrophones).toBe(0);
+});
+
+test("the strip says Muted exactly while home does not hear the person", async () => {
+  devices.isAllowed = true;
+  const { say, answers, bodiesOf } = await openPage({
+    "device_copy.identity_read": signedInAs,
+    "device_copy.web_app_listening_read": listening(true),
+    "call.start": ["permission.denied", { action: "call.start" }],
+  });
+  const connect = async () => {
+    await say(...welcome("d1", "ada"));
+    await say("assistants.assigned", {
+      assistants: [{ assistant: "juno", name: "Juno", wake_phrases: [] }],
+    });
+  };
+  /** The wake word started a conversation, which is folded on this page. */
+  const speak = () =>
+    say("voice.text", {
+      line: 1,
+      from: "heard",
+      append: "Hey Juno",
+      done: true,
+      assistant: "juno",
+    });
+  const isHeard = () => {
+    // One of the two always shows, and says the same as the microphone does.
+    expect(button("Mute") !== null).toBe(devices.isHeard);
+    expect(button("Muted") !== null).toBe(!devices.isHeard);
+    return devices.isHeard;
+  };
+  await connect();
+  await press("Timeline");
+  await speak();
+  expect(isHeard()).toBe(true);
+
+  // The connection drops and returns, or only the return is heard of.
+  for (const isDropTold of [true, false]) {
+    await press("Mute");
+    expect(isHeard()).toBe(false);
+    if (isDropTold) await say("session.connect_failed", {});
+    await connect();
+    await speak();
+    expect(isHeard()).toBe(true);
+  }
+
+  // A call that home refuses.
+  await press("Mute");
+  await press("Assistant");
+  await press("Talk to Juno");
+  expect(bodiesOf("call.mute").at(-1)).toEqual({ muted: false });
+  await press("Timeline");
+  expect(isHeard()).toBe(true);
+
+  // The switch off and on: the conversation is still the muted one.
+  await press("Mute");
+  await press("Settings");
+  await press("Voice");
+  await press("Listening");
+  const inView = screen.getByRole("switch", {
+    name: "While Heem is open and in view",
+  });
+  for (const isOn of [false, true]) {
+    answers["device_copy.web_app_listening_choose"] = listening(isOn);
+    await act(async () => {
+      fireEvent.click(inView);
+    });
+    expect(devices.openMicrophones).toBe(isOn ? 1 : 0);
+    expect(isHeard()).toBe(false);
+  }
+  await say("voice.closed", {});
+  expect(devices.isHeard).toBe(true);
+  await speak();
+  expect(isHeard()).toBe(true);
 });
 
 test("the page Listening has its own address, and its switches act at once", async () => {

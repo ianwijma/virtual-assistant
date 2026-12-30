@@ -65,10 +65,17 @@ export function useTalking(
   const lostBefore = useRef<ShownAssistant>(undefined);
   /** The assistant of the call that starts. */
   const startWith = useRef("");
+  // The mute of a conversation this page did not start. Each begins unmuted.
+  const [turnMuted, setTurnMuted] = useState(false);
   const call = useCall({
     onStart: () => {
       lostBefore.current = lostCall;
       setLostCall(undefined);
+      // The call begins unmuted, and so does what goes on when it is refused.
+      if (turnMuted) {
+        setTurnMuted(false);
+        bridge.send("call.mute", { muted: false });
+      }
       startId.current = bridge.send("call.start", {
         assistant: startWith.current,
       });
@@ -92,8 +99,6 @@ export function useTalking(
   // The server listened for the assistant and is not done with it, whether
   // words came or not.
   const [serverHears, setServerHears] = useState(false);
-  // The mute of a conversation this page did not start. Each begins unmuted.
-  const [turnMuted, setTurnMuted] = useState(false);
   useEffect(() => {
     if (conversationOpen) setTurnMuted(false);
   }, [conversationOpen]);
@@ -168,6 +173,8 @@ export function useTalking(
       if (onCall.current) setLostCall(onCall.current);
       resetCall();
       setSpokenOpen(false);
+      // Home knows of no mute on the next connection.
+      setTurnMuted(false);
     };
     const stops = [
       bridge.on("permission.denied", (_, envelope) => {

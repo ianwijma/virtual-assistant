@@ -677,6 +677,35 @@ test("an answer that came while the page was out of view is told once it is seen
   }
 });
 
+test("a page that goes out of view while it looks at the permission opens nothing", async () => {
+  const { sound, browser, connect, show } = setUp();
+  browser.isAllowed = true;
+  sound.setWakeWord(true, false);
+  const connected = connect();
+  // The browser has not answered yet.
+  const hidden = show("hidden");
+  await Promise.all([connected, hidden]);
+  expect(browser.openCount).toBe(0);
+  await show("visible");
+  expect(sound.hearsWakeWord()).toBe(true);
+});
+
+test("on an iPhone a paused recording keeps the microphone, and nobody hears it", async () => {
+  const { sound, browser, connect, startTake } = setUp({
+    keepsMicrophone: true,
+  });
+  sound.setWakeWord(true, false);
+  await connect();
+  await startTake();
+  sound.pauseRecording();
+  expect(browser.openMicrophones).toBe(1);
+  expect(browser.isHeard).toBe(false);
+  sound.endRecording();
+  await settle();
+  expect(sound.hearsWakeWord()).toBe(true);
+  expect(browser.openCount).toBe(1);
+});
+
 test("the wake word waits until a recording that is paused is over", async () => {
   const { sound, browser, allNews, startTake, show } =
     await setUpListening(true);
@@ -684,6 +713,13 @@ test("the wake word waits until a recording that is paused is over", async () =>
   allNews();
   sound.pauseRecording();
   expect(allNews()).toEqual(["recording over"]);
+  expect(browser.openMicrophones).toBe(0);
+  sound.endRecording();
+  await settle();
+  expect(sound.hearsWakeWord()).toBe(true);
+
+  await startTake();
+  sound.pauseRecording();
   await show("hidden");
   await show("visible");
   expect(sound.hearsWakeWord()).toBe(false);

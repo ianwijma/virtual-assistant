@@ -457,6 +457,8 @@ export function createBrowserSound({
       }
       isLate = isAnswerLate();
       microphoneProblem = undefined;
+      // The person just allowed it: the wake word may use it too.
+      isStarted = true;
       // The browser cannot play, so there is no way to the core.
       if (output) microphone = opened;
       else opened.close();
@@ -530,6 +532,10 @@ export function createBrowserSound({
     playingCheck = undefined;
     // What the assistant was saying stops now, not once home has heard of it.
     leaveCore();
+    releaseMicrophone();
+  };
+
+  const releaseMicrophone = () => {
     if (!keepsMicrophone || !hasMicrophone()) closeMicrophone();
   };
 
@@ -562,7 +568,11 @@ export function createBrowserSound({
     if (!recording || recording.isPaused) return;
     recording.isPaused = true;
     if (hearing === "recording") stopListening();
-    if (!isAnswerLate()) releaseSound();
+    if (!isAnswerLate()) {
+      releaseSound();
+      // Also when the wake word wants it after this: now nobody listens.
+      if (call === undefined) releaseMicrophone();
+    }
     update();
   };
 
@@ -609,8 +619,6 @@ export function createBrowserSound({
       call = id;
       isMuted = false;
       isMutedAtHome = false;
-      // The mute of the conversation before it may still hold at home.
-      if (isTurnMuted) tellMute(false);
       isTurnMuted = false;
       isEnding = false;
       isStarted = true;
@@ -631,6 +639,8 @@ export function createBrowserSound({
 
   const onVisibility = () => {
     if (!isVisible()) {
+      // A look that is under way must not open it on a page out of view.
+      looks++;
       const paused = isRecording() ? recording : undefined;
       pauseRecording();
       if (recording && isAnswerLate()) lateOpening = openings;
@@ -708,8 +718,8 @@ export function createBrowserSound({
       }
       isStarted = false;
       needsTouch = false;
-      isTurnMuted = false;
       isEnding = false;
+      // A mute stays: its conversation goes on at home, and the page shows it.
       releaseSound();
       // Also where one is kept after a call: the person wants nobody to listen.
       if (!isWanted()) closeMicrophone();
