@@ -197,9 +197,11 @@ export const inWebApp = (
       try {
         await work(page);
       } catch (error) {
+        // A page that is gone must not hide why the test failed.
+        const found = await describe(page).catch((reason) => `${reason}`);
         console.log(
           "The web app, when it failed:",
-          JSON.stringify(await describe(page), undefined, 2),
+          JSON.stringify(found, undefined, 2),
         );
         throw error;
       }

@@ -82,19 +82,28 @@ export const microphoneFrom = (questionFile: string, isRepeated = false) => [
   `--use-file-for-fake-audio-capture=${questionFile}${isRepeated ? "" : "%noloop"}`,
 ];
 
+declare global {
+  interface Window {
+    /** While `refuseMicrophone` holds. */
+    askedMicrophone: MediaDevices["getUserMedia"];
+  }
+}
+
 // The small Chromium of Playwright knows no permission for a microphone: it has
 // none or always gives it. So the page gets here what a browser says when the
 // person refuses.
 export const refuseMicrophone = (tab: Page) =>
   tab.evaluate(() => {
-    navigator.mediaDevices.getUserMedia = () =>
+    const devices = navigator.mediaDevices;
+    window.askedMicrophone = devices.getUserMedia;
+    devices.getUserMedia = () =>
       Promise.reject(new DOMException("refused", "NotAllowedError"));
   });
 
-/** Back to the browser's own. */
+/** Back to what the page asked before, which may be that of a trace. */
 export const allowMicrophone = (tab: Page) =>
   tab.evaluate(() => {
-    Reflect.deleteProperty(navigator.mediaDevices, "getUserMedia");
+    navigator.mediaDevices.getUserMedia = window.askedMicrophone;
   });
 
 /**
