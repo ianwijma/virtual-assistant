@@ -7,7 +7,6 @@ import type {
 } from "@heem/app-frame/platform";
 import type { Notification, NotificationDelivered } from "@heem/bridge";
 import {
-  SERVICE_WORKER_FILE,
   shownIdOfRing,
   shownOptions,
   tagOf,
@@ -21,8 +20,8 @@ type Choice = "on" | "off" | "on_told";
 export type NotifyingBrowser = {
   permission(): NotificationPermission;
   requestPermission(): Promise<unknown>;
-  /** Registers the service worker, and gives it once it runs. */
-  register(): Promise<ServiceWorkerRegistration>;
+  /** The service worker of the kept page, once it runs. */
+  whenRunning(): Promise<ServiceWorkerRegistration>;
   /** The one that this page or an earlier one registered. */
   registration(): Promise<ServiceWorkerRegistration | undefined>;
   /** Calls the listener when the person may have changed the permission. */
@@ -31,7 +30,9 @@ export type NotifyingBrowser = {
 };
 
 /** None where the browser cannot show them. */
-function thisBrowser(): NotifyingBrowser | undefined {
+export function notifyingBrowser(
+  whenRunning: NotifyingBrowser["whenRunning"],
+): NotifyingBrowser | undefined {
   // The dev server has no service worker.
   if (import.meta.env.DEV) return undefined;
   if (typeof Notification === "undefined" || !navigator.serviceWorker) {
@@ -41,11 +42,7 @@ function thisBrowser(): NotifyingBrowser | undefined {
   return {
     permission: () => Notification.permission,
     requestPermission: async () => Notification.requestPermission(),
-    register: async () => {
-      const path = `${import.meta.env.BASE_URL}${SERVICE_WORKER_FILE}`;
-      await serviceWorker.register(path, { updateViaCache: "none" });
-      return serviceWorker.ready;
-    },
+    whenRunning,
     registration: () => serviceWorker.getRegistration(),
     watchPermission(listener) {
       document.addEventListener("visibilitychange", listener);
@@ -139,7 +136,7 @@ export type BrowserSystemNotifications = SystemNotifications & {
 };
 
 export function createSystemNotifications(
-  browser: NotifyingBrowser | undefined = thisBrowser(),
+  browser: NotifyingBrowser | undefined,
 ): BrowserSystemNotifications {
   const listeners = new Set<() => void>();
   const changed = () => {
@@ -169,10 +166,10 @@ export function createSystemNotifications(
   // What an earlier page did not finish goes before anything new is shown.
   let queue = isTakeDownNoted() ? closeAll() : Promise.resolve();
 
-  /** Registers the service worker, once. */
+  /** Asks for the service worker, once. */
   const start = () => {
     worker ??=
-      browser?.register().then(
+      browser?.whenRunning().then(
         (registration) => {
           isUsable = true;
           browser.watchPermission(changed);

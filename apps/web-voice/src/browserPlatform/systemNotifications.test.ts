@@ -19,7 +19,7 @@ function fakeBrowser() {
     requestPermission: async () => {
       browser.now = browser.answer;
     },
-    register: async () => browser.worker,
+    whenRunning: async () => browser.worker,
     registration: async () => browser.worker,
     watchPermission: () => {},
     isInView: () => !browser.isHidden,
