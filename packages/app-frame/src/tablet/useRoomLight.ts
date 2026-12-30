@@ -53,6 +53,7 @@ export function useRoomLight(bridge: Bridge): IdleDarkness | undefined {
   const { currentLux } = usePlatform();
   const [step, setStep] = useState<IdleDarkness | undefined>();
   useEffect(() => {
+    if (!currentLux) return;
     let stopped = false;
     let latest: RoomLightReading | undefined;
     const work = (stored: DeviceRoomLightReadings) => {
@@ -60,7 +61,7 @@ export function useRoomLight(bridge: Bridge): IdleDarkness | undefined {
       setStep(roomLightStep(readingsOf(stored, latest), latest.measured_at_ms));
     };
     const read = () => {
-      const lux = currentLux?.();
+      const lux = currentLux();
       if (lux === undefined || !Number.isFinite(lux)) return;
       latest = { measured_at_ms: Date.now(), lux };
       bridge
@@ -72,7 +73,7 @@ export function useRoomLight(bridge: Bridge): IdleDarkness | undefined {
     bridge
       .request("device_copy.room_light_readings_read", {})
       .then((answer) => {
-        const lux = currentLux?.();
+        const lux = currentLux();
         if (lux === undefined || !Number.isFinite(lux)) return;
         latest = { measured_at_ms: Date.now(), lux };
         work(answer.body as DeviceRoomLightReadings);

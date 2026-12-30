@@ -8,10 +8,11 @@ import type {
 } from "@heem/bridge/saved-copy-worker";
 import { OutOfReachBanner } from "@heem/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { BrowserFrame } from "./BrowserFrame";
 import type { CoreEvents } from "./bridge";
 import { type BrowserPlatform, platformOfFrame } from "./browserPlatform";
 import { capabilities } from "./browserPlatform/capabilities";
-import { type Connection, FirstScreen } from "./FirstScreen";
+import { FirstScreen } from "./FirstScreen";
 import {
   CouldNotStart,
   Damaged,
@@ -21,7 +22,6 @@ import {
   NotSaved,
   OutOfReach,
 } from "./messages";
-import { PersonalApp } from "./PersonalApp";
 import { clearBrowser, isResetNoted, noteReset } from "./reset/clearBrowser";
 import { createResetRules } from "./reset/resetRules";
 import { SettingsPage } from "./SettingsPage";
@@ -33,6 +33,15 @@ import type { TabPlace } from "./tabPlace";
 
 /** How long the first welcome may take, as in the admin panel. */
 export const START_WAIT_MS = 15_000;
+
+/** How far this page is with its server. */
+type Connection =
+  | "connecting"
+  | "connected"
+  /** Lost, or not made. The core tries again by itself. */
+  | "away"
+  /** The server takes the connection and says nothing. */
+  | "silent";
 
 /** The core of the web app, and what clears its copy without one. */
 export type WebAppCore = {
@@ -73,7 +82,6 @@ export function WebApp({
   platform: BrowserPlatform;
 }) {
   const { loadAnew, forgetPerson } = platform;
-  const [householdName, setHouseholdName] = useState<string>();
   const [connection, setConnection] = useState<Connection>("connecting");
   const [view, setView] = useState<View>({ at: "starting" });
   const [isUpdateNeeded, setIsUpdateNeeded] = useState(false);
@@ -86,11 +94,9 @@ export function WebApp({
     sound: BrowserSound;
   }>();
   // Set while home has this browser signed in on the open connection.
-  const [signedInDevice, setSignedInDevice] = useState<string>();
-  // As the first screen last had it, for a clearing that outlives that screen.
+  const [isSignedIn, setIsSignedIn] = useState(false);
+  // As the frame last had it, for a clearing that outlives the frame.
   const [setUpAs, setSetUpAs] = useState<SetUpAs>();
-  // Of a household browser: the frame has its own.
-  const [isInSettings, setIsInSettings] = useState(false);
   // The core is closed for a reset or a sign-out.
   const [isClearing, setIsClearing] = useState(false);
   const session = useRef<Session>(undefined);
@@ -228,14 +234,13 @@ export function WebApp({
           }
           setView(next);
         },
-        onConnection: (name) => {
-          setSignedInDevice(undefined);
-          if (name === undefined) {
+        onConnection: (isReached) => {
+          setIsSignedIn(false);
+          if (!isReached) {
             setConnection("away");
             resetRules.onNoConnection();
             return;
           }
-          setHouseholdName(name);
           setConnection("connected");
           setIsUpdateNeeded(false);
           core.prepareClearing();
@@ -243,12 +248,12 @@ export function WebApp({
         onUpdateNeeded: () => {
           setConnection("away");
           setIsUpdateNeeded(true);
-          setSignedInDevice(undefined);
+          setIsSignedIn(false);
           resetRules.onNoConnection();
           resetRules.onUpdateNeeded();
         },
-        onSignedIn: (deviceId) => {
-          setSignedInDevice(deviceId);
+        onSignedIn: () => {
+          setIsSignedIn(true);
           resetRules.onSignedIn();
         },
         isResetUnderWay: resetRules.isNoted,
@@ -295,40 +300,25 @@ export function WebApp({
   };
   const isAway = connection === "away" || connection === "silent";
 
-  const canSet = opened !== undefined && setUpAs !== undefined;
   // Whatever home said last, a clearing stays in view until it has worked.
-  if (canSet && (isClearing || (isInSettings && view.at === "first"))) {
+  if (isClearing && opened && setUpAs) {
     return (
       <SettingsPage
-        bridge={opened.bridge}
         runner={opened.wiring.resetRunner}
         isHousehold={setUpAs === "household"}
-        signedInDevice={signedInDevice}
-        isClearing={isClearing}
-        onUpdate={isUpdateNeeded ? loadAnew : undefined}
-        onBack={() => setIsInSettings(false)}
       />
     );
   }
 
-  if (view.at === "first" && view.setUpAs === "personal" && opened) {
+  if (view.at === "first" && view.setUpAs && opened) {
     return (
-      <PersonalApp
+      <BrowserFrame
+        setUpAs={view.setUpAs}
         wiring={opened.wiring}
         platform={opened.framePlatform}
         sound={opened.sound}
         onReachHome={needsNewPage ? loadAnew : undefined}
-      />
-    );
-  }
-  if (view.at === "first") {
-    return (
-      <FirstScreen
-        householdName={householdName}
-        connection={connection}
-        isHousehold={view.setUpAs === "household"}
-        onTryAgain={tryAgain}
-        onOpenSettings={canSet ? () => setIsInSettings(true) : undefined}
+        isPageOutdated={isUpdateNeeded}
       />
     );
   }
@@ -388,7 +378,7 @@ export function WebApp({
         bridge={opened.bridge}
         platform={opened.framePlatform}
         isAtVoiceStep={view.at === "voice_step"}
-        isSignedIn={signedInDevice !== undefined}
+        isSignedIn={isSignedIn}
         onWaiting={(registration, steps) =>
           session.current?.keepWaiting(registration, steps)
         }
@@ -399,7 +389,7 @@ export function WebApp({
     );
   }
   if (connection === "silent") return <OutOfReach onTryAgain={tryAgain} />;
-  return <FirstScreen connection="connecting" onTryAgain={tryAgain} />;
+  return <FirstScreen />;
 }
 
 /**

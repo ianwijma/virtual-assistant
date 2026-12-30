@@ -159,6 +159,19 @@ const emberSave = {
   ],
 };
 
+test("settings that cannot be read leave the way back and to an admin", async () => {
+  const { bridge, request } = fakeBridge();
+  const answer = request.getMockImplementation();
+  request.mockImplementation(async (type, body) => {
+    if (type === "device_copy.settings_read") throw new Error("unreadable");
+    return answer?.(type, body) as never;
+  });
+  render(settings(bridge));
+  await screen.findByRole("button", { name: "For an admin" });
+  expect(screen.queryByRole("button", { name: "Back" })).not.toBeNull();
+  expect(screen.queryByText("Night screen")).toBeNull();
+});
+
 test("the Accent row shows without a code, and out of reach too", async () => {
   const { bridge } = fakeBridge();
   render(settings(bridge));

@@ -250,7 +250,8 @@ export function TabletSettings({
     [save],
   );
 
-  if (!comfort) return null;
+  // Until they are read, or when they cannot be, there still is a way back and the
+  // way to a reset.
   const page = (
     // Hidden, not gone, under the accent's page: the confirmation stays.
     <div
@@ -265,7 +266,7 @@ export function TabletSettings({
         computerComfort ? (
           <ComputerComfortRows api={computerComfort} />
         ) : null
-      ) : tabletComfort ? (
+      ) : tabletComfort && comfort ? (
         <>
           <SettingsField label="Volume">
             <Slider
@@ -289,57 +290,64 @@ export function TabletSettings({
           </SettingsField>
         </>
       ) : null}
-      <SettingsField label="Chat text size">
-        <Segmented
-          aria-label="Chat text size"
-          block
-          options={[
-            { value: "small", label: "Small" },
-            { value: "medium", label: "Medium" },
-            { value: "large", label: "Large" },
-          ]}
-          value={comfort.chatTextSize}
-          onValueChange={(next) => {
-            setComfort({ ...comfort, chatTextSize: next });
-            save("chat_text_size", next);
-          }}
-        />
-      </SettingsField>
-      <SettingsField label="Night screen">
-        <Segmented
-          aria-label="Night screen"
-          block
-          options={[
-            { value: "clock", label: "Clock" },
-            { value: "figure_asleep", label: "Figure asleep" },
-          ]}
-          value={comfort.nightScreen}
-          onValueChange={(next) => {
-            setComfort({
-              ...comfort,
-              nightScreen: next as Comfort["nightScreen"],
-            });
-            nightHours.current = { ...nightHours.current, night_screen: next };
-            save("night_screen", nightHours.current);
-          }}
-        />
-      </SettingsField>
-      {comfort.darkByTime ? (
+      {comfort ? (
         <>
-          <SettingsField label="Dark from">
-            <TimeField
-              label="Dark from"
-              value={comfort.nightStartsAt}
-              onValueChange={(next) => saveHours("night_starts_at", next)}
+          <SettingsField label="Chat text size">
+            <Segmented
+              aria-label="Chat text size"
+              block
+              options={[
+                { value: "small", label: "Small" },
+                { value: "medium", label: "Medium" },
+                { value: "large", label: "Large" },
+              ]}
+              value={comfort.chatTextSize}
+              onValueChange={(next) => {
+                setComfort({ ...comfort, chatTextSize: next });
+                save("chat_text_size", next);
+              }}
             />
           </SettingsField>
-          <SettingsField label="Light from">
-            <TimeField
-              label="Light from"
-              value={comfort.nightEndsAt}
-              onValueChange={(next) => saveHours("night_ends_at", next)}
+          <SettingsField label="Night screen">
+            <Segmented
+              aria-label="Night screen"
+              block
+              options={[
+                { value: "clock", label: "Clock" },
+                { value: "figure_asleep", label: "Figure asleep" },
+              ]}
+              value={comfort.nightScreen}
+              onValueChange={(next) => {
+                setComfort({
+                  ...comfort,
+                  nightScreen: next as Comfort["nightScreen"],
+                });
+                nightHours.current = {
+                  ...nightHours.current,
+                  night_screen: next,
+                };
+                save("night_screen", nightHours.current);
+              }}
             />
           </SettingsField>
+          {comfort.darkByTime ? (
+            <>
+              <SettingsField label="Dark from">
+                <TimeField
+                  label="Dark from"
+                  value={comfort.nightStartsAt}
+                  onValueChange={(next) => saveHours("night_starts_at", next)}
+                />
+              </SettingsField>
+              <SettingsField label="Light from">
+                <TimeField
+                  label="Light from"
+                  value={comfort.nightEndsAt}
+                  onValueChange={(next) => saveHours("night_ends_at", next)}
+                />
+              </SettingsField>
+            </>
+          ) : null}
         </>
       ) : null}
       <TabletAdminSection

@@ -93,6 +93,9 @@ test("a personal browser shows notifications while it is out of view", async ({
     const row = webApp.getByText(/^Bug report from /).first();
     await expect(row).toBeVisible();
     await expect
+      .poll(() => steps.filter((step) => step.startsWith("shown:")).length)
+      .toBe(1);
+    await expect
       .poll(() => shown(webApp))
       .toEqual(reported("The list does not scroll"));
 
@@ -101,6 +104,11 @@ test("a personal browser shows notifications while it is out of view", async ({
     await expect.poll(() => shown(webApp)).toEqual([]);
 
     await reportBug(panel, "The clock is wrong");
+    // Only then the browser is asked: one that is asked while it still puts up a
+    // notification may lose it.
+    await expect
+      .poll(() => steps.filter((step) => step.startsWith("shown:")).length)
+      .toBe(2);
     await expect
       .poll(() => shown(webApp))
       .toEqual(reported("The clock is wrong"));

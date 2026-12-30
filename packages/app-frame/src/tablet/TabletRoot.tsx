@@ -4,7 +4,10 @@ import { type MediaPlayback, sheetsHoldInput } from "@heem/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePlatform } from "../platform/PlatformProvider";
 import { AssistantFigure } from "../screens/AssistantFigure";
-import { DesktopScreens } from "../screens/DesktopScreens";
+import {
+  DesktopScreens,
+  type DesktopScreensProps,
+} from "../screens/DesktopScreens";
 import { useShownAssistant } from "../screens/useShownAssistant";
 import { type ListeningStatus, microphoneMissingWords } from "../settings";
 import { deviceForm } from "../setup/device-form";
@@ -55,10 +58,15 @@ export function TabletRoot({
   reset,
   accent,
   listeningNow,
-}: {
+  soundOfCall,
+  callNotice,
+  onReachHome,
+}: Pick<DesktopScreensProps, "callNotice" | "onReachHome"> & {
   bridge: Bridge;
   /** Whether a household computer hears. A tablet does not tell the page. */
   listeningNow?: ListeningStatus;
+  /** What of the sound does not work in a call, where the app around it knows. */
+  soundOfCall?: DesktopScreensProps["listeningNow"];
   /** What "Reset this app" and "Sign out" in the settings need. */
   reset: TabletReset;
   /** What the accent's page in the settings needs. */
@@ -231,7 +239,9 @@ export function TabletRoot({
         bridge={bridge}
         wakeHintShown={false}
         householdDevice
-        listeningNow={listeningNow}
+        listeningNow={soundOfCall ?? listeningNow}
+        callNotice={callNotice}
+        onReachHome={onReachHome}
         onButtonCallChange={setButtonCall}
         chatTextSize={comfort.chatTextSize}
         conversationOpen={conversationOpen}
@@ -265,7 +275,7 @@ export function TabletRoot({
       : undefined;
   return (
     // While home cannot be reached its bar lies across the top of everything.
-    <AwayFrame bridge={bridge}>
+    <AwayFrame bridge={bridge} onReachHome={onReachHome}>
       <div
         className={`relative h-full w-full ${personAccent ? `accent-${personAccent}` : ""}`}
         style={ownAccentStyle}

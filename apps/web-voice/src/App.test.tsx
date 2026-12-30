@@ -96,6 +96,10 @@ const registration = {
 };
 const ofAda = { device_id: "d1", person_id: "ada" };
 const signedInAs: Message = ["device_copy.identity", ofAda];
+const ofHousehold: Message = [
+  "device_copy.identity",
+  { device_id: "d1", household: true },
+];
 const waits: Message = ["device_copy.waiting_registration", { registration }];
 
 /** What home knows of Ada's voice, with one sentence and one wake word. */
@@ -238,10 +242,16 @@ const button = (name: string | RegExp) =>
   screen.queryByRole("button", { name });
 /** The frame of the app shows, with its areas. */
 const isInApp = () => button("Overview") !== null;
+/** The idle screen of a household browser shows, and no area. */
+const isIdle = () => button("Show the areas") !== null && !isInApp();
 const press = (name: string) =>
   act(async () => {
     fireEvent.click(screen.getByRole("button", { name }));
   });
+const openHouseholdSettings = async () => {
+  await press("Show the areas");
+  await press("Settings");
+};
 
 test("the set-up shows once home has nothing left to set up itself", async () => {
   const { say, answers } = await openPage();
@@ -877,12 +887,134 @@ test("a device that waits announces itself on each connection", async () => {
     { ...registration, waiting_token: "t2" },
   ]);
 
-  answers["device_copy.identity_read"] = [
-    "device_copy.identity",
-    { device_id: "d1", household: true },
-  ];
+  answers["device_copy.identity_read"] = ofHousehold;
   await say("signin.granted", { credential: "c", device: "d1" });
-  expect(screen.getByText("Set up as a household device.")).toBeTruthy();
+  expect(isIdle()).toBe(true);
+});
+
+test("a household browser that is loaded anew shows the idle screen, and never what is a person's", async () => {
+  vi.useFakeTimers();
+  // An address that a person's page would open.
+  history.replaceState(null, "", "/app/settings/look");
+  let hasShownPersonal = false;
+  const watch = new MutationObserver(() => {
+    if (isInApp() || button("Look")) hasShownPersonal = true;
+  });
+  watch.observe(document.body, { childList: true, subtree: true });
+  try {
+    const { say, bodiesOf, loadAnew } = await openPage({
+      "device_copy.identity_read": ofHousehold,
+    });
+    expect(isIdle()).toBe(true);
+    expect(window.location.pathname).toBe("/app/");
+    // Without home too.
+    await say("session.connect_failed", {});
+    expect(isIdle()).toBe(true);
+    expect(button("Try again")).toBeTruthy();
+    await say(...welcome("d1"));
+    expect(isIdle()).toBe(true);
+    expect(hasShownPersonal).toBe(false);
+
+    // A touch opens the areas, which go by themselves.
+    watch.disconnect();
+    await openHouseholdSettings();
+    expect(screen.getByText("Chat text size")).toBeTruthy();
+    expect(screen.queryByText("Volume")).toBeNull();
+    expect(screen.queryByText("Brightness")).toBeNull();
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    expect(isIdle()).toBe(true);
+    // The wake word is only for a personal page so far.
+    expect(bodiesOf("device_copy.web_app_listening_read")).toEqual([]);
+
+    watch.observe(document.body, { childList: true, subtree: true });
+    await say(...welcome());
+    expect(loadAnew).toHaveBeenCalledOnce();
+    expect(hasShownPersonal).toBe(false);
+  } finally {
+    watch.disconnect();
+    vi.useRealTimers();
+  }
+});
+
+test("a refused microphone is told in a call of a household browser too", async () => {
+  devices.isRefused = true;
+  const { say } = await openPage({ "device_copy.identity_read": ofHousehold });
+  await say(...welcome("d1"));
+  await say("assistants.assigned", {
+    assistants: [{ assistant: "juno", name: "Juno", wake_phrases: [] }],
+  });
+  await press("Show the areas");
+  await press("Assistant");
+  await press("Talk to Juno");
+  expect(screen.getAllByText(/^Heem may not use the microphone/)).toHaveLength(
+    1,
+  );
+  expect(screen.getByText("No microphone")).toBeTruthy();
+});
+
+test("only a household browser plays the sound of a notification itself", async () => {
+  const play = vi
+    .spyOn(HTMLMediaElement.prototype, "play")
+    .mockRejectedValue(new DOMException("", "NotAllowedError"));
+  const soundOff: Message = [
+    "device_copy.settings",
+    {
+      settings: [
+        {
+          owner: { type: "device", device: "d1" },
+          setting_key: "other_sounds",
+          value: false,
+          version: 1,
+        },
+      ],
+      waiting_changes: [],
+    },
+  ];
+  const delivery = (id: string, arrival: string): Message => [
+    "notifications.delivered",
+    {
+      delivery_id: id,
+      arrival,
+      notification: {
+        notification_id: id,
+        owner: { type: "household" },
+        kind: "notification",
+        source_name: "Juno",
+        arrived_at: Date.now(),
+        section: "needs_attention",
+        needs_answer: false,
+        seen_by: [],
+        waiting_for_source: false,
+        title: "Bins go out tonight",
+      },
+    },
+  ];
+  try {
+    const page = await openPage({ "device_copy.identity_read": ofHousehold });
+    await page.say(...welcome("d1"));
+    const deliver = (id: string, arrival: string) =>
+      page.say(...delivery(id, arrival));
+    await deliver("one", "silent");
+    await deliver("two", "spoken");
+    expect(play).not.toHaveBeenCalled();
+    await deliver("three", "sound");
+    expect(play).toHaveBeenCalledOnce();
+    // Home sends it again until it is confirmed.
+    await deliver("three", "sound");
+    page.answers["device_copy.settings_read"] = soundOff;
+    await deliver("four", "sound");
+    expect(play).toHaveBeenCalledOnce();
+    cleanup();
+
+    const personal = await openPage({
+      "device_copy.identity_read": signedInAs,
+    });
+    await personal.say(...welcome("d1", "ada"));
+    await personal.say(...delivery("five", "sound"));
+    expect(play).toHaveBeenCalledOnce();
+  } finally {
+    play.mockRestore();
+  }
 });
 
 test("a device that is not approved forgets that it waits", async () => {
@@ -1254,12 +1386,9 @@ test("a reset of a household browser replaces an attempt that hangs", async () =
   try {
     // The core's first attempt says nothing at all, and home is in reach.
     const { say, clearCopy, bodiesOf } = await openPage({
-      "device_copy.identity_read": [
-        "device_copy.identity",
-        { device_id: "d1", household: true },
-      ],
+      "device_copy.identity_read": ofHousehold,
     });
-    await press("Settings");
+    await openHouseholdSettings();
     await act(() => vi.advanceTimersByTimeAsync(10_000));
     await confirm("Reset this app", "Reset");
     expect(bodiesOf("session.connect")).toEqual([
@@ -1285,14 +1414,11 @@ test("a household browser on an outdated page is not reset, but loaded anew", as
   vi.useFakeTimers();
   try {
     const { say, clearCopy, loadAnew } = await openPage({
-      "device_copy.identity_read": [
-        "device_copy.identity",
-        { device_id: "d1", household: true },
-      ],
+      "device_copy.identity_read": ofHousehold,
       "session.connect": ["session.connect_failed", {}],
     });
     await say("session.connect_failed", {});
-    await press("Settings");
+    await openHouseholdSettings();
     await act(() => vi.advanceTimersByTimeAsync(10_000));
     expect(screen.queryByText("Reset this app")).not.toBeNull();
 
@@ -1311,13 +1437,10 @@ test("a household browser on an outdated page is not reset, but loaded anew", as
 
 test("a household browser within reach of home asks for an admin first", async () => {
   const { say } = await openPage({
-    "device_copy.identity_read": [
-      "device_copy.identity",
-      { device_id: "d1", household: true },
-    ],
+    "device_copy.identity_read": ofHousehold,
   });
   await say(...welcome("d1"));
-  await press("Settings");
+  await openHouseholdSettings();
   expect(screen.queryByText("Reset this app")).toBeNull();
   expect(screen.getByRole("button", { name: "For an admin" })).toBeTruthy();
 });

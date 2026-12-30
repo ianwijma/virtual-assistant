@@ -2,6 +2,9 @@ import { AppFrame, type startAppFrame } from "@heem/app-frame";
 import { type AppPlatform, PlatformProvider } from "@heem/app-frame/platform";
 import { type MediaRelay, usePlayback } from "@heem/screens";
 import { useEffect, useSyncExternalStore } from "react";
+import { forgetAddress } from "./browserPlatform/pageAddresses";
+import { createScreenLock } from "./screenLock";
+import type { SetUpAs } from "./session";
 import type { BrowserSound } from "./sound/browserSound";
 import { SoundNotice } from "./sound/SoundNotice";
 
@@ -21,18 +24,26 @@ const onCard = () => {};
 /** So the call does not say that it listens beside a microphone that fails. */
 const noMicrophone = { microphoneMissing: true, speakerMissing: false };
 
-/** The frame of the app, in a browser that is set up as personal. */
-export function PersonalApp({
+/**
+ * The frame of the app, in a browser that is set up: the pages of a person, or
+ * the screens of the household tablet.
+ */
+export function BrowserFrame({
+  setUpAs,
   wiring,
   platform,
   sound,
   onReachHome,
+  isPageOutdated,
 }: {
+  setUpAs: SetUpAs;
   wiring: ReturnType<typeof startAppFrame>;
   platform: AppPlatform;
   sound: BrowserSound;
   /** Given while only another page can reach home. */
   onReachHome?: () => void;
+  /** This page and the server are of versions that do not work together. */
+  isPageOutdated: boolean;
 }) {
   const { bridge, feed } = wiring.notificationHub;
   const { playback } = usePlayback(bridge, mediaRelay);
@@ -41,8 +52,16 @@ export function PersonalApp({
     sound.subscribe,
     sound.wakeWordProblem,
   );
-  // From the start, not only once the settings show the switch.
-  useEffect(() => platform.webAppListening?.subscribe(() => {}), [platform]);
+  useEffect(() => {
+    // From the start, not only once the settings show the switch. Only a
+    // personal page has it.
+    if (setUpAs === "personal") {
+      return platform.webAppListening?.subscribe(() => {});
+    }
+    // The address may still name a page of a person.
+    forgetAddress();
+    return createScreenLock(document, navigator.wakeLock).close;
+  }, [setUpAs, platform]);
   const noticeOf = (what: typeof problem | typeof wakeWordProblem) =>
     what && (
       <SoundNotice
@@ -54,7 +73,8 @@ export function PersonalApp({
   return (
     <PlatformProvider platform={platform}>
       <AppFrame
-        isSetUp
+        setUpAs={setUpAs}
+        isPageOutdated={isPageOutdated}
         wiring={wiring}
         feed={feed}
         playback={playback}

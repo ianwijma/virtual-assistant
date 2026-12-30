@@ -40,14 +40,17 @@ export function useWallpaper(bridge: Bridge): Wallpaper {
 
   useEffect(() => {
     let stopped = false;
-    const read = async () => {
-      const answer = await bridge.request("device_copy.wallpaper_read", {});
-      if (!stopped) setGallery((answer.body as DeviceWallpaper).gallery);
+    // It rejects when the bridge is closed.
+    const read = () => {
+      bridge
+        .request("device_copy.wallpaper_read", {})
+        .then((answer) => {
+          if (!stopped) setGallery((answer.body as DeviceWallpaper).gallery);
+        })
+        .catch((error) => console.warn("wallpaper: could not read", error));
     };
-    void read();
-    const stop = bridge.on("device_copy.wallpaper_changed", () => {
-      void read();
-    });
+    read();
+    const stop = bridge.on("device_copy.wallpaper_changed", read);
     return () => {
       stopped = true;
       stop();
@@ -106,7 +109,7 @@ export function useWallpaper(bridge: Bridge): Wallpaper {
       }
       made = next;
       setUrl(next);
-    })();
+    })().catch((error) => console.warn("wallpaper: no picture", error));
     return () => {
       stopped = true;
       if (made) URL.revokeObjectURL(made);

@@ -21,6 +21,7 @@ import { enrolmentAppOf } from "./enrolment/enrolmentApp";
 import { useVoiceRecorded } from "./enrolment/useVoiceRecorded";
 import { createNotificationHub } from "./notificationHub";
 import {
+  hasDeliverySound,
   NotificationCards,
   type NotificationFeed,
   openCardList,
@@ -69,6 +70,7 @@ import { closedWindow } from "./settings/closedWindow";
 import { deviceForm } from "./setup/device-form";
 import { followSession, voiceStepDoneLocation } from "./setup/followSession";
 import { SetupScreen } from "./setup/SetupScreen";
+import { watchGlanceBars } from "./tablet/lastGlanceBars";
 import { TabletRoot } from "./tablet/TabletRoot";
 
 type Screen = "setup" | "main" | "settings";
@@ -106,6 +108,7 @@ export function startAppFrame(bridge: Bridge, platform: AppPlatform) {
   const session = watchSession(notificationHub.bridge);
   watchVoiceState(notificationHub.bridge);
   watchQuietState(notificationHub.bridge);
+  watchGlanceBars(notificationHub.bridge);
   /** Opens the admin panel, or a page of it, and gives why that failed. */
   const openPanelPage = async (page?: string, mayOpen?: () => boolean) => {
     // Nobody would answer: a browser would show an empty tab until then.
@@ -202,10 +205,13 @@ export type AppFrameProps = Pick<
   | "listeningNow"
 > & {
   /**
-   * The app around the frame has the set-up itself: the frame shows the main
-   * screens from the start, also without home, and never its own set-up.
+   * The app around the frame has the set-up itself, and knows whose device this
+   * is: the frame shows the main screens from the start, also without home, and
+   * never its own set-up. A household device never shows those of a person.
    */
-  isSetUp?: boolean;
+  setUpAs?: "personal" | "household";
+  /** See `HouseholdReset`. */
+  isPageOutdated?: boolean;
   /** Goes through the set-up by itself. */
   walk?: boolean;
   /** What `startAppFrame` gave: the same object as long as the page lives. */
@@ -219,7 +225,8 @@ export type AppFrameProps = Pick<
 /** The set-up (five panes), then the shared screens. */
 export function AppFrame({
   walk = false,
-  isSetUp = false,
+  setUpAs,
+  isPageOutdated,
   wiring,
   feed,
   onReachHome,
@@ -249,9 +256,12 @@ export function AppFrame({
     watchTappedNotification,
     mainWindow,
     launcher,
-    pageAddresses: addresses,
     systemNotifications,
   } = platform;
+  const isSetUp = setUpAs !== undefined;
+  // The pages of a household device have no address: none opens one.
+  const addresses =
+    setUpAs === "household" ? undefined : platform.pageAddresses;
   const form = platform.registrationForm();
   const isWebApp = form === "web_app";
   // The installed app on a computer.
@@ -373,8 +383,17 @@ export function AppFrame({
       // The desktop's own sound, for a delivery shown for the first time. The
       // phone plays its own in Kotlin.
       if (!phone) platform.cards?.playNotificationSound(delivered.arrival);
-      // A browser makes the sound with its own notification.
+      // A browser makes the sound with its own notification, which a household
+      // page has none of.
       ownSystemNotifications()?.show(delivered);
+      if (isKioskNow.current && platform.playHouseholdNotificationSound) {
+        void hasDeliverySound(bridge, delivered.arrival).then((hasSound) => {
+          // Not for who is leaving: a reset or a sign-out runs.
+          if (hasSound && !resetRunner.getSnapshot().working) {
+            platform.playHouseholdNotificationSound?.();
+          }
+        });
+      }
     },
     {
       changed: (notification) => ownSystemNotifications()?.update(notification),
@@ -586,16 +605,18 @@ export function AppFrame({
     signedIn,
   };
   // The kiosk is asked for only once the server or the stored identity says
-  // that this is a household device.
-  const awaitingIdentity =
-    screen !== "setup" && form !== "desktop" && !identityKnown;
+  // that this is a household device, or the app around the frame does. That one
+  // also holds once home removed the device, until the page begins again.
   // Every household device does all that a household tablet does (decision
   // 2182).
   const kiosk =
-    screen !== "setup" &&
-    identityKnown &&
-    !unauthenticated &&
-    household === true;
+    setUpAs === "household" ||
+    (screen !== "setup" &&
+      identityKnown &&
+      !unauthenticated &&
+      household === true);
+  const awaitingIdentity =
+    !kiosk && screen !== "setup" && form !== "desktop" && !identityKnown;
   isKioskNow.current = kiosk;
   // The browser gets its service worker as soon as a person's page starts.
   useEffect(() => {
@@ -883,9 +904,12 @@ export function AppFrame({
             <TabletRoot
               bridge={notificationHub.bridge}
               listeningNow={listeningNow}
+              soundOfCall={soundOfCall}
+              callNotice={callNotice}
+              onReachHome={onReachHome}
               playback={playback}
               onCard={onCard}
-              reset={dangerous}
+              reset={{ ...dangerous, isPageOutdated }}
               accent={{
                 store: settingsStore,
                 householdAccent,
