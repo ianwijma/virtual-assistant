@@ -442,6 +442,22 @@ Assumed, needing a build to confirm:
 
 ## Open questions
 
+- Where does a web app say that it works without home?
+  Suggested answer: a line "Opens without home" under the version in the
+  settings, and once a bar "Heem now opens without home too." with OK.
+- A newer version of the page is ready. Does a household page ask first?
+  Suggested answer: no. It loads it by itself when nobody uses it. A personal
+  page asks with a bar "Heem 0.0.2 is ready" and "Load".
+- What does the page say while home runs an older version than the page?
+  Suggested answer: "Home runs an older version. Your changes wait here until
+  home is updated.", with "Try again".
+- A person did not touch "Load" and closed every tab with Heem. Which version
+  opens next?
+  Suggested answer: the newer one, without a question.
+- Home stays on the older version. How does a browser with the newer page work
+  with it again?
+  Reading: it is reset, and then loads the older page from home. Changes that
+  waited are lost, as the reset says.
 - A ring covers the whole screen of a personal page, and a card says that one
   was missed. What shows on a personal page while the browser makes no sound
   yet?

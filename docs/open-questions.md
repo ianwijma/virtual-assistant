@@ -839,6 +839,27 @@ All of these are in [the digest email](design/technical/server/digest-email.md).
      home. Without a connection it waits 15 seconds, and never longer than a
      minute.
      (from the reviews of slice 12) [web app]
+198. Where does a web app say that it works without home?
+     Suggested answer: a line "Opens without home" under the version in the
+     settings, and once a bar "Heem now opens without home too." with OK.
+     (from slice 13) [web app]
+199. A newer version of the page is ready. Does a household page ask first?
+     Suggested answer: no. It loads it by itself when nobody uses it. A
+     personal page asks with a bar "Heem 0.0.2 is ready" and "Load".
+     (from slice 13) [web app]
+200. What does the page say while home runs an older version than the page?
+     Suggested answer: "Home runs an older version. Your changes wait here
+     until home is updated.", with "Try again".
+     (from slice 13) [web app]
+201. A person did not touch "Load" and closed every tab with Heem. Which
+     version opens next?
+     Suggested answer: the newer one, without a question.
+     (from slice 13) [web app]
+202. Home stays on the older version. How does a browser with the newer page
+     work with it again?
+     Reading: it is reset, and then loads the older page from home. Changes
+     that waited are lost, as the reset says.
+     (from slice 13) [web app]
 
 ## 1. Now
 
