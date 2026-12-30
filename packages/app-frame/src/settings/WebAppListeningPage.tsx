@@ -20,8 +20,9 @@ export interface WebAppListeningApi {
   /** While the page is open and in view. Undefined until it is read. */
   isOn: () => boolean | undefined;
   /**
-   * Call it in the touch itself: the browser may ask for the microphone. Rejects,
-   * with the switch back as it was, when the browser did not keep it.
+   * Call it in the touch itself: the browser may ask for the microphone. Rejects
+   * when the browser did not keep it. "On" then goes back to what is kept. "Off"
+   * stays off, and is saved again by itself.
    */
   choose: (isOn: boolean) => Promise<void>;
 }

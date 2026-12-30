@@ -126,8 +126,8 @@ export function BrowserFrame({
         onReachHome={onReachHome}
         callNotice={noticeOf(problem)}
         wakeWordNotice={
-          // A household page is never deaf without a word.
-          isHousehold && isListeningUnread
+          // No page is deaf without a word: somebody may have switched it on.
+          isListeningUnread
             ? noticeOf("needs_touch", webAppListening.readAtTouch)
             : noticeOf(wakeWordProblem)
         }

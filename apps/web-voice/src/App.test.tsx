@@ -720,7 +720,7 @@ test("the page Listening has its own address, and its switches act at once", asy
     },
   ]);
 
-  // Not kept: it goes back, and the microphone with it.
+  // Not kept: it says so, and the person is not heard all the same.
   answers["device_copy.web_app_listening_choose"] = [
     "device_copy.read_failed",
     { reason: "full" },
@@ -728,7 +728,8 @@ test("the page Listening has its own address, and its switches act at once", asy
   await act(async () => {
     fireEvent.click(inView());
   });
-  expect(isOn(inView())).toBe("true");
+  expect(isOn(inView())).toBe("false");
+  expect(devices.openMicrophones).toBe(0);
   expect(screen.getByText(/Your changes were not saved/)).toBeTruthy();
 });
 

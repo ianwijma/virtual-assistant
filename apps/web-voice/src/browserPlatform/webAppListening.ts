@@ -5,6 +5,9 @@ import type { BrowserSound } from "../sound/browserSound";
 /** How long after a read that failed the switch is read again. */
 export const READ_AGAIN_MS = 5000;
 
+/** How long after "off" was not kept it is saved again. */
+export const SAVE_AGAIN_MS = 5000;
+
 /** A read that takes longer has failed. */
 export const READ_WAIT_MS = 5000;
 
@@ -31,7 +34,11 @@ export function createWebAppListening(
   sound: Pick<BrowserSound, "setWakeWord" | "takeTouch">,
 ): BrowserListening {
   const listeners = new Set<() => void>();
+  /** What the page does now. */
   let isOn: boolean | undefined;
+  /** What the copy said last. Undefined until it said something. */
+  let stored: boolean | undefined;
+  let savingAgain: ReturnType<typeof setTimeout> | undefined;
   let isAsked = false;
   let isUnread = false;
   let readingAgain: ReturnType<typeof setTimeout> | undefined;
@@ -52,6 +59,22 @@ export function createWebAppListening(
     isUnread = next === undefined;
     sound.setWakeWord(next ?? false, isTouched);
     for (const listener of listeners) listener();
+  };
+  const keep = async (next: boolean) => {
+    stored = await listeningIn(
+      bridge.request("device_copy.web_app_listening_choose", {
+        while_page_in_view: next,
+      }),
+    );
+  };
+  /** Until it is kept, or somebody chooses anew: a new page must know it too. */
+  const keepOffLater = (choice: number) => {
+    savingAgain = setTimeout(() => {
+      if (choice !== choices || listeners.size === 0) return;
+      keep(false).catch(() => {
+        if (choice === choices) keepOffLater(choice);
+      });
+    }, SAVE_AGAIN_MS);
   };
   /** Nobody listens, and nobody is told that it is switched off. */
   const followUnread = () => {
@@ -79,8 +102,9 @@ export function createWebAppListening(
     }
     clearTimeout(deadline);
     if (thisRead !== reads) return;
-    if (kept === undefined) followUnread();
-    else follow(kept, isTouched);
+    if (kept === undefined) return followUnread();
+    stored = kept;
+    follow(kept, isTouched);
   };
   const readAgain = () => {
     // The page is gone, or it is another one's. Who follows it next asks anew.
@@ -105,22 +129,20 @@ export function createWebAppListening(
       void read(true);
     },
     async choose(next) {
-      const before = isOn;
       const choice = ++choices;
       reads++;
       clearTimeout(readingAgain);
+      clearTimeout(savingAgain);
       // First: the touch is over once the copy has answered.
       follow(next, true);
       try {
-        await listeningIn(
-          bridge.request("device_copy.web_app_listening_choose", {
-            while_page_in_view: next,
-          }),
-        );
+        await keep(next);
       } catch (error) {
         if (choice === choices) {
-          if (before === undefined) followUnread();
-          else follow(before, false);
+          // Whoever switched it off is never heard again because of a failure.
+          if (!next) keepOffLater(choice);
+          else if (stored === undefined) followUnread();
+          else follow(stored, false);
         }
         throw error;
       }
