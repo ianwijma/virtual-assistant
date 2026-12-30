@@ -10,11 +10,11 @@ use heem_protocol::calendar_date::CalendarDate;
 use heem_protocol::ids::{ChangeId, DeviceId, LogId, PersonId, Timestamp, Version};
 use heem_protocol::sync::{Change, LogEvent};
 use heem_protocol::timers::{
-    TIMER_CANCELLED, TIMER_CHANGED, TIMER_EXTENDED, TIMER_PAUSED, TIMER_RANG, TIMER_RANG_ON_DEVICE,
-    TIMER_RESTARTED, TIMER_RESUMED, TIMER_SET, TIMER_SNOOZED_ON_DEVICE, TIMER_STOPPED,
-    TimerCancelled, TimerChanged, TimerExtended, TimerMadeOn, TimerPaused, TimerRang,
-    TimerRangOnDevice, TimerRestarted, TimerResumed, TimerRingPlace, TimerSet,
-    TimerSnoozedOnDevice, TimerStopped,
+    TIMER_CANCELLED, TIMER_CHANGED, TIMER_EXTENDED, TIMER_PAUSED, TIMER_RANG,
+    TIMER_RANG_AFTER_SNOOZE, TIMER_RANG_ON_DEVICE, TIMER_RESTARTED, TIMER_RESUMED, TIMER_SET,
+    TIMER_SNOOZED_ON_DEVICE, TIMER_STOPPED, TimerCancelled, TimerChanged, TimerExtended,
+    TimerMadeOn, TimerPaused, TimerRang, TimerRangAfterSnooze, TimerRangOnDevice, TimerRestarted,
+    TimerResumed, TimerRingPlace, TimerSet, TimerSnoozedOnDevice, TimerStopped,
 };
 
 use crate::notifications::schedule::{LocalCalendar, Weekday};
@@ -29,8 +29,8 @@ use super::model::{NewTimer, Timer, TimerEdit, TimerId, TimerKind, TimerState};
 use super::schedule::{first_due, kept_date, repeat_after_ring};
 use super::sync::{
     cancel_timer_change, change_timer_change, extend_timer_change, pause_timer_change,
-    rang_on_device_change, restart_timer_change, resume_timer_change, set_timer_change,
-    snoozed_on_device_change, stop_timer_change,
+    rang_after_snooze_change, rang_on_device_change, restart_timer_change, resume_timer_change,
+    set_timer_change, snoozed_on_device_change, stop_timer_change,
 };
 
 /// How long a snooze on the device lasts, in milliseconds: 10 minutes.
@@ -488,7 +488,7 @@ pub struct LocalStop {
 }
 
 /// A local change that is worked out but not yet written: a new timer, an
-/// edit, or a snooze.
+/// edit, a snooze, or the ring after one.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LocalEdit {
     /// The timer as it must be saved after the change.
@@ -578,7 +578,17 @@ impl DeviceTimers {
                     rang.due_at,
                     rang.next_due_at,
                     version,
-                )
+                )?;
+                // The server's own ring ends no snooze, but for one: that of a web
+                // app that stayed silent, for which the server rang the others.
+                if rang.in_place_of.as_ref() != Some(&self.device) {
+                    return Ok(());
+                }
+                self.fold(&rang.timer_id.0, version, |timer| {
+                    timer.snoozed = timer.snoozed.filter(|snooze| {
+                        snooze.due_at != rang.due_at || snooze.snoozed_until > rang.rang_at
+                    });
+                })
             }
             TIMER_STOPPED => {
                 let Ok(stopped) = serde_json::from_value::<TimerStopped>(event.data.clone()) else {
@@ -646,6 +656,14 @@ impl DeviceTimers {
                         timer.ringing = None;
                     }
                 })
+            }
+            // The occurrence rang before: only the version moves on.
+            TIMER_RANG_AFTER_SNOOZE => {
+                let Ok(rang) = serde_json::from_value::<TimerRangAfterSnooze>(event.data.clone())
+                else {
+                    return Ok(());
+                };
+                self.fold(&rang.timer_id.0, version, |_| ())
             }
             TIMER_RANG_ON_DEVICE => {
                 let Ok(rang) = serde_json::from_value::<TimerRangOnDevice>(event.data.clone())
@@ -773,7 +791,8 @@ impl DeviceTimers {
     /// Work out what ringing a snoozed occurrence again does, and write nothing.
     /// The snooze ends, so it rings once. The occurrence stays the one the
     /// device rang (`last_rang_due_at`), so a stop still works. No change goes
-    /// to the server: it knows the snooze.
+    /// to the server: it knows the snooze. A web app says that it rang, with
+    /// [`Self::plan_reported_snooze_return`].
     pub fn plan_snooze_return(
         &self,
         timer_id: &TimerId,
@@ -791,6 +810,31 @@ impl DeviceTimers {
         });
         timer.snoozed = None;
         Ok(timer)
+    }
+
+    /// [`Self::plan_snooze_return`], with the change that tells the server that it
+    /// rang again. For a web app: without that change the server rings the other
+    /// devices.
+    pub fn plan_reported_snooze_return(
+        &self,
+        timer_id: &TimerId,
+        now: Timestamp,
+        change: ChangeId,
+    ) -> Result<LocalEdit, PortError> {
+        let timer_after = self.plan_snooze_return(timer_id, now)?;
+        let ring = timer_after
+            .ringing
+            .ok_or_else(|| PortError::refused("that timer does not ring"))?;
+        let rang = TimerRangAfterSnooze {
+            timer_id: heem_protocol::ids::TimerId(timer_id.0.clone()),
+            due_at: ring.due_at,
+            device: self.device.clone(),
+            rang_at: ring.rang_at,
+        };
+        Ok(LocalEdit {
+            change: rang_after_snooze_change(change, LogId::Household, &rang),
+            timer_after,
+        })
     }
 
     /// Work out a snooze of the occurrence due at `due_at`, which this device
@@ -1300,6 +1344,7 @@ mod tests {
             notification_id: heem_protocol::notifications::NotificationId("n1".into()),
             rang_at: Timestamp(DAY_MS + EIGHT_MS),
             next_due_at: Some(Timestamp(2 * DAY_MS + EIGHT_MS)),
+            in_place_of: None,
         };
         let event = LogEvent {
             seq: Seq(2),
@@ -1427,6 +1472,7 @@ mod tests {
             notification_id: heem_protocol::notifications::NotificationId("n1".into()),
             rang_at: first,
             next_due_at: Some(Timestamp(2 * DAY_MS + EIGHT_MS)),
+            in_place_of: None,
         };
         let changed = TimerChanged {
             timer_id: heem_protocol::ids::TimerId("a".into()),
@@ -2235,6 +2281,7 @@ mod tests {
             notification_id: heem_protocol::notifications::NotificationId("n1".into()),
             rang_at: Timestamp(60_001),
             next_due_at: None,
+            in_place_of: None,
         };
         let event = LogEvent {
             seq: Seq(2),
@@ -2246,5 +2293,54 @@ mod tests {
         };
         timers.apply(&event, Timestamp(60_002), &CAL).unwrap();
         assert!(timers.due(Timestamp(70_000)).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_ring_in_place_of_this_device_ends_its_snooze_and_no_other_ring_does() {
+        let store = Arc::new(MemoryDeviceTimerStore::new());
+        let timers = DeviceTimers::new(store.clone(), device());
+        let id = TimerId("a".into());
+        let due = Timestamp(60_000);
+        let change = || ChangeId("c".into());
+        timers.apply(&set_event("a"), Timestamp(0), &CAL).unwrap();
+        timers.rang_locally(&id, due, due, change(), &CAL).unwrap();
+        let snooze = timers.plan_local_snooze(&id, due, due, change()).unwrap();
+        store.save_timer(&snooze.timer_after).unwrap();
+        let end = due.0 + SNOOZE_MS;
+
+        // When it can sound, it tells the server that it rang again.
+        let returned = timers
+            .plan_reported_snooze_return(&id, Timestamp(end), change())
+            .unwrap();
+        assert_eq!(returned.change.kind, TIMER_RANG_AFTER_SNOOZE);
+        assert_eq!(returned.change.data["rang_at"], end);
+        assert_eq!(returned.timer_after.snoozed, None);
+
+        let snoozed_after = |rang_at: i64, in_place_of: Option<DeviceId>| {
+            let rang = TimerRang {
+                timer_id: heem_protocol::ids::TimerId("a".into()),
+                due_at: due,
+                notification_id: heem_protocol::notifications::NotificationId("n1".into()),
+                rang_at: Timestamp(rang_at),
+                next_due_at: None,
+                in_place_of,
+            };
+            let event = LogEvent {
+                seq: Seq(2),
+                kind: TIMER_RANG.into(),
+                record_key: Some("timer:a".into()),
+                by: None,
+                at: Timestamp(rang_at),
+                data: serde_json::to_value(rang).unwrap(),
+            };
+            timers.apply(&event, Timestamp(rang_at), &CAL).unwrap();
+            store.load_timers().unwrap()[0].snoozed.is_some()
+        };
+        // The first ring, from before the snooze ended, and any ring of the
+        // server on a phone, tablet or desktop.
+        assert!(snoozed_after(end - 1, Some(device())));
+        assert!(snoozed_after(end + 10_000, None));
+        assert!(!snoozed_after(end + 10_000, Some(device())));
+        assert!(timers.due(Timestamp(end + 20_000)).unwrap().is_empty());
     }
 }

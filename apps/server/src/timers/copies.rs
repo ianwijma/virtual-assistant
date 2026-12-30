@@ -1,8 +1,10 @@
 //! Which devices keep their own copy of the timers, and how the server settles a ring.
 
+use std::sync::Arc;
+
 use heem_core::notifications::hub::is_timer_ring;
 use heem_core::ports::permission::Actor;
-use heem_core::timers::{SNOOZE_MS, TimerCopyHolders};
+use heem_core::timers::{OnSilence, SNOOZE_MS, TimerCopyHolders};
 use heem_protocol::ids::{DeviceId, Timestamp};
 use heem_protocol::notifications::{
     NotificationActed, NotificationAction, NotificationId, NotificationKind, NotificationOwner,
@@ -11,6 +13,7 @@ use heem_protocol::notifications::{
 use heem_protocol::{Envelope, MessageId};
 use rusqlite::OptionalExtension;
 
+use crate::connection::Registry;
 use crate::db::Database;
 use crate::notifications::NotificationService;
 
@@ -22,17 +25,30 @@ use crate::notifications::NotificationService;
 /// server rings it itself. A revoked device holds nothing.
 pub struct TableCopyHolders {
     db: Database,
+    /// The live connections, which say whether a web app can ring now. Without
+    /// them none can.
+    connections: Option<Arc<Registry>>,
 }
 
 impl TableCopyHolders {
     /// Read the copy holders from this database.
     pub fn new(db: Database) -> Self {
-        Self { db }
+        Self {
+            db,
+            connections: None,
+        }
+    }
+
+    /// Ask these connections whether a web app can ring now.
+    pub fn with_connections(mut self, connections: Arc<Registry>) -> Self {
+        self.connections = Some(connections);
+        self
     }
 }
 
 impl TimerCopyHolders for TableCopyHolders {
     fn holds_own_copy(&self, device: &DeviceId) -> bool {
+        // 'web_app' is added here together with the page that rings.
         self.is_one(
             device,
             "SELECT 1 FROM devices d \
@@ -43,16 +59,39 @@ impl TimerCopyHolders for TableCopyHolders {
         )
     }
 
-    fn must_report(&self, device: &DeviceId) -> bool {
-        self.is_one(
+    fn on_silence(&self, device: &DeviceId) -> OnSilence {
+        if self.is_one(
             device,
             "SELECT 1 FROM device_forms \
              WHERE device_id = ?1 AND device_form IN ('phone', 'tablet')",
-        )
+        ) {
+            OnSilence::DeliverToIt
+        } else if self.is_web_app(device) {
+            OnSilence::TreatAsOff
+        } else {
+            OnSilence::Nothing
+        }
+    }
+
+    fn can_ring_now(&self, device: &DeviceId) -> bool {
+        // A web app that holds no copy does not say it: the server rings it itself.
+        !self.is_web_app(device)
+            || !self.holds_own_copy(device)
+            || self
+                .connections
+                .as_ref()
+                .is_some_and(|connections| connections.can_ring_now(device))
     }
 }
 
 impl TableCopyHolders {
+    fn is_web_app(&self, device: &DeviceId) -> bool {
+        self.is_one(
+            device,
+            "SELECT 1 FROM device_forms WHERE device_id = ?1 AND device_form = 'web_app'",
+        )
+    }
+
     /// Whether the query finds this device. False when it cannot be read: the
     /// server then rings the device itself.
     fn is_one(&self, device: &DeviceId, query: &str) -> bool {
@@ -166,8 +205,6 @@ pub(super) fn act_as_owner(
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
-
     use heem_core::fakes::FakeClock;
     use heem_protocol::people::Role;
     use heem_protocol::session::Capabilities;

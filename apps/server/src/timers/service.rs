@@ -1,6 +1,6 @@
 //! The timer service: the book, joined to the clock, the directory and the notifications.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -12,9 +12,10 @@ use heem_core::ports::clock::Clock;
 use heem_core::ports::event_log::{Appended, NewEvent};
 use heem_core::ports::permission::Actor;
 use heem_core::timers::{
-    DeviceRingRecord, Forgotten, NewTimer, NoOwnCopies, RingPlan, RingRecord, Timer, TimerBook,
-    TimerCopyHolders, TimerEdit, TimerError, TimerId, TimerKind, TimerState, Timers, plan_ring,
-    timer_changed_payload, timer_from_set, timer_key, timer_set_payload,
+    DeviceRingRecord, DeviceSnoozeRecord, Forgotten, NewTimer, NoOwnCopies, OnSilence, RingPlan,
+    RingRecord, SNOOZE_MS, Timer, TimerBook, TimerCopyHolders, TimerEdit, TimerError, TimerId,
+    TimerKind, TimerState, Timers, plan_ring, timer_changed_payload, timer_from_set, timer_key,
+    timer_set_payload,
 };
 use heem_protocol::Envelope;
 use heem_protocol::calendar_date::CalendarDate;
@@ -25,9 +26,9 @@ use heem_protocol::notifications::{
 };
 use heem_protocol::timers::{
     self as wire, TIMER_CANCELLED, TIMER_CHANGED, TIMER_EXTENDED, TIMER_PAUSED, TIMER_RANG,
-    TIMER_RANG_ON_DEVICE, TIMER_RESTARTED, TIMER_RESUMED, TIMER_SET, TIMER_SNOOZED_ON_DEVICE,
-    TIMER_STOPPED, TimerCancelled, TimerRang, TimerRangOnDevice, TimerSet, TimerSnoozedOnDevice,
-    TimerStopped,
+    TIMER_RANG_AFTER_SNOOZE, TIMER_RANG_ON_DEVICE, TIMER_RESTARTED, TIMER_RESUMED, TIMER_SET,
+    TIMER_SNOOZED_ON_DEVICE, TIMER_STOPPED, TimerCancelled, TimerRang, TimerRangAfterSnooze,
+    TimerRangOnDevice, TimerSet, TimerSnoozedOnDevice, TimerStopped,
 };
 use serde::Serialize;
 
@@ -96,11 +97,55 @@ enum FlightMark {
     Cancelled(TimerId),
 }
 
+/// An occurrence to ring now: its time has come, or a snooze of it that a
+/// device kept has ended.
+struct DueRing {
+    timer_id: TimerId,
+    /// The occurrence: the time the timer was due.
+    due_at: Timestamp,
+    /// When the snooze ended. None for a first ring.
+    snoozed_until: Option<Timestamp>,
+    /// The moment from which its device has time to report that it rings: when it
+    /// had to ring, or when the server heard of a snooze that was over by then.
+    reports_from: Timestamp,
+}
+
+impl DueRing {
+    /// The timer, while it still waits for this ring.
+    fn waiting_timer<'a>(&self, book: &'a TimerBook) -> Option<&'a Timer> {
+        book.get(&self.timer_id)
+            .filter(|timer| match self.snoozed_until {
+                Some(until) => {
+                    book.device_snoozed_until(&self.timer_id, self.due_at) == Some(until)
+                }
+                None => {
+                    timer.next_due_at == Some(self.due_at)
+                        && !book.device_ring_reported(&self.timer_id, self.due_at)
+                }
+            })
+    }
+}
+
+/// What a tick does with an occurrence to ring.
+enum Claim {
+    /// Nothing now: it is over, or the device rings it and reports it.
+    Leave,
+    /// These notifications of the occurrence are open already, on other devices
+    /// that can ring them.
+    RingsElsewhere(Vec<NotificationId>),
+    /// Send it. The occurrence is in `in_flight` until its rings are recorded.
+    Send(Box<Timer>, RingPlan),
+}
+
 /// Timers for the server: one book, and the glue around it.
 ///
 /// The book is locked only for short steps, never across a send. The lock
 /// order is always `book`, then `in_flight` or `early_acks`; neither is held
 /// across an await, nor while the notification service or the settler is called.
+///
+/// The registry of the live connections comes before the book: it calls
+/// `device_disconnected` while it is locked. So nothing here asks the registry,
+/// wakes the connections or calls `can_ring_now` while the book is locked.
 pub struct TimerService {
     book: Mutex<TimerBook>,
     /// The occurrences a tick is sending rings for.
@@ -382,6 +427,12 @@ impl TimerService {
                     Err(_) => return Vec::new(),
                 }
             }
+            TIMER_RANG_AFTER_SNOOZE => {
+                match serde_json::from_value::<TimerRangAfterSnooze>(event.data.clone()) {
+                    Ok(rang) => (rang.timer_id, rang.due_at, None),
+                    Err(_) => return Vec::new(),
+                }
+            }
             TIMER_STOPPED => match serde_json::from_value::<TimerStopped>(event.data.clone()) {
                 Ok(TimerStopped {
                     timer_id,
@@ -410,7 +461,16 @@ impl TimerService {
             .collect()
     }
 
-    /// A change `device` pushed for a timer: `timer.set`, `timer.cancelled`,
+    /// Whether `pusher` may tell of a ring or snooze of its own copy that names
+    /// `named`: only of a timer or alarm, and only the device it rings on.
+    fn rings_from_own_copy(&self, timer: &Timer, named: &DeviceId, pusher: &DeviceId) -> bool {
+        timer.kind != TimerKind::Reminder
+            && named == pusher
+            && named == timer.rings_on()
+            && self.copies.holds_own_copy(named)
+    }
+
+    /// A change `device` pushed for a timer, such as `timer.set`,
     /// `timer.rang_on_device` or `timer.stopped`. It is applied to the book and
     /// written to the log in one transaction.
     ///
@@ -548,15 +608,7 @@ impl TimerService {
                 // Only a timer or alarm rings from a device's own copy, on the
                 // device it rings on, reported by that device, and only for an
                 // occurrence that is due.
-                let ring_device = timer
-                    .ring_on
-                    .clone()
-                    .unwrap_or_else(|| timer.set_on.clone());
-                if timer.kind == TimerKind::Reminder
-                    || rang.device != *device
-                    || rang.device != ring_device
-                    || !self.copies.holds_own_copy(&rang.device)
-                {
+                if !self.rings_from_own_copy(timer, &rang.device, device) {
                     return Ok(invalid());
                 }
                 if book.device_ring_known(&id, rang.due_at, &rang.device) {
@@ -613,6 +665,43 @@ impl TimerService {
                 events.push((log.clone(), self::event(TIMER_STOPPED, &id, None, &stopped)));
                 settle = outcome.notifications;
             }
+            TIMER_RANG_AFTER_SNOOZE => {
+                let Ok(rang) = serde_json::from_value::<TimerRangAfterSnooze>(event.data.clone())
+                else {
+                    return Ok(invalid());
+                };
+                let id = TimerId(rang.timer_id.0);
+                if record_key != timer_key(&id) {
+                    return Ok(invalid());
+                }
+                let Some(timer) = book.get(&id).filter(|timer| timer.log() == *log) else {
+                    return Ok(invalid());
+                };
+                if !self.rings_from_own_copy(timer, &rang.device, device)
+                    || rang.rang_at <= rang.due_at
+                    || !(book.knows_reported_occurrence(&id, rang.due_at)
+                        || book.device_ring_known(&id, rang.due_at, &rang.device))
+                {
+                    return Ok(invalid());
+                }
+                // A ring is a fact, not an edit of a version. It is taken too when
+                // the occurrence is over: then there is nothing left to settle.
+                event.based_on = None;
+                let record = DeviceRingRecord {
+                    timer_id: id.clone(),
+                    due_at: rang.due_at,
+                    device: rang.device,
+                    rang_at: rang.rang_at,
+                };
+                let Some(outcome) =
+                    book.device_rang_after_snooze(record, &snoozed, now, self.calendar.as_ref())
+                else {
+                    return Ok(invalid());
+                };
+                settle = outcome.notifications;
+                mark = Some(FlightMark::Settled((id, rang.due_at)));
+                events.push((log.clone(), event));
+            }
             TIMER_STOPPED => {
                 let Ok(pushed) = serde_json::from_value::<TimerStopped>(event.data.clone()) else {
                     return Ok(invalid());
@@ -659,9 +748,10 @@ impl TimerService {
                     return Ok(Appended::Duplicate(seq));
                 }
                 // The stop must be based on the version the device held. Newer
-                // events are fine when they are only the timer's own set and
-                // rings of this occurrence: the server rang first, or the
-                // device's report landed first. Any other newer change refuses it.
+                // events are fine when they are only the timer's own set, and
+                // rings of this occurrence and snoozes that the stop ends: the
+                // server rang first, or the device's report landed first. Any
+                // other newer change refuses it.
                 // A version beyond the timer's own is stale: a guess ahead of
                 // the history cannot be checked against it.
                 // The device's own earlier changes (its set, edits and snoozes) are
@@ -674,6 +764,8 @@ impl TimerService {
                             &record_key,
                             based_on,
                             pushed.due_at,
+                            pushed.stopped_at.unwrap_or(now),
+                            |device| self.copies.on_silence(device) == OnSilence::TreatAsOff,
                         )?
                         && self
                             .store
@@ -703,6 +795,7 @@ impl TimerService {
                     }
                     None => return Ok(invalid()),
                 };
+                book.stop_device_snooze(&id, pushed.due_at, pushed.stopped_at);
                 // The log keeps the server's own stop, with the next occurrence.
                 let stopped = TimerStopped {
                     timer_id: wire_id(&id),
@@ -787,6 +880,7 @@ impl TimerService {
                         return Ok(invalid());
                     }
                 };
+                book.end_device_snoozes_after_edit(&timer, device);
                 // A ring being sent for the occurrence this change moved is stale.
                 if let (TimerState::Running, Some(due)) = (timer.state, timer.next_due_at)
                     && book.get(&id).and_then(|after| after.next_due_at) != Some(due)
@@ -816,14 +910,7 @@ impl TimerService {
                 };
                 // Like a ring: only a timer or alarm, snoozed on the device it
                 // rings on, by that device, for an occurrence the server knows.
-                let ring_device = timer
-                    .ring_on
-                    .clone()
-                    .unwrap_or_else(|| timer.set_on.clone());
-                if timer.kind == TimerKind::Reminder
-                    || snoozed.device != *device
-                    || snoozed.device != ring_device
-                    || !self.copies.holds_own_copy(&snoozed.device)
+                if !self.rings_from_own_copy(timer, &snoozed.device, device)
                     || snoozed.snoozed_until <= snoozed.due_at
                     || !(book.knows_reported_occurrence(&id, snoozed.due_at)
                         || book.device_ring_known(&id, snoozed.due_at, &snoozed.device))
@@ -838,6 +925,22 @@ impl TimerService {
                     book.open_occurrence_rings(&id, snoozed.due_at),
                     snoozed.snoozed_until,
                 ));
+                // A web app may be silent at the end of it: the server watches it. Not
+                // one that a person stopped after it was made.
+                let snoozed_at = Timestamp(snoozed.snoozed_until.0.saturating_sub(SNOOZE_MS));
+                if self.copies.on_silence(device) == OnSilence::TreatAsOff
+                    && !self
+                        .store
+                        .stopped_since(log, &record_key, snoozed.due_at, snoozed_at)?
+                {
+                    book.device_snoozed(DeviceSnoozeRecord {
+                        timer_id: id,
+                        due_at: snoozed.due_at,
+                        device: snoozed.device,
+                        snoozed_until: snoozed.snoozed_until,
+                        heard_at: now,
+                    });
+                }
                 events.push((log.clone(), event));
             }
             _ => return Ok(invalid()),
@@ -995,10 +1098,130 @@ impl TimerService {
         }
     }
 
-    /// Let time pass: ring what is due. The server calls this about once a second.
+    /// The connected devices that cannot sound a ring now. It asks the registry,
+    /// so it is never called with the book locked.
+    fn cannot_ring_now(&self) -> HashSet<DeviceId> {
+        let mut devices = self.book.lock().unwrap().connected().clone();
+        devices.retain(|device| !self.copies.can_ring_now(device));
+        devices
+    }
+
+    /// Decide what to do with an occurrence to ring, as things are now, and claim
+    /// it when it is to be sent. A report, a stop or a cancel that comes during
+    /// the send marks the claim.
+    fn claim(&self, due: &DueRing, now: Timestamp) -> Claim {
+        let cannot_ring = self.cannot_ring_now();
+        let book = self.book.lock().unwrap();
+        let Some(timer) = due.waiting_timer(&book).cloned() else {
+            return Claim::Leave;
+        };
+        // After a snooze the same rule holds, counted from the end of the snooze.
+        let rings_at = Timer {
+            next_due_at: Some(due.reports_from),
+            ..timer.clone()
+        };
+        let plan = plan_ring(
+            &rings_at,
+            book.connected(),
+            &cannot_ring,
+            self.directory.as_ref(),
+            self.copies.as_ref(),
+            now,
+        );
+        // Nothing is sent: the device rings it and reports it.
+        if plan == RingPlan::OwnCopy {
+            return Claim::Leave;
+        }
+        if due.snoozed_until.is_some() {
+            // One on a device that is away or silent is heard by nobody, unless it
+            // is where the ring would go anyway.
+            let open = book.open_occurrence_rings_on(&due.timer_id, due.due_at, |device| {
+                matches!(&plan, RingPlan::Devices(devices) if devices.contains(device))
+                    || (book.connected().contains(device) && !cannot_ring.contains(device))
+            });
+            if !open.is_empty() {
+                return Claim::RingsElsewhere(open);
+            }
+        }
+        let mut in_flight = self.in_flight.lock().unwrap();
+        let occurrence = (due.timer_id.clone(), due.due_at);
+        if in_flight.contains_key(&occurrence) {
+            return Claim::Leave;
+        }
+        in_flight.insert(occurrence, InFlight::default());
+        Claim::Send(Box::new(timer), plan)
+    }
+
+    /// The web app that a ring of this timer stands in for: the one it rings on,
+    /// which was not there or stayed silent.
+    fn silent_web_app(&self, timer: &Timer) -> Option<DeviceId> {
+        let device = timer.rings_on();
+        (timer.kind != TimerKind::Reminder
+            && self.copies.holds_own_copy(device)
+            && self.copies.on_silence(device) == OnSilence::TreatAsOff)
+            .then(|| device.clone())
+    }
+
+    /// A web app stayed silent at the end of its snooze, and the occurrence is
+    /// open on other devices already, because they were snoozed with it: nothing
+    /// more is sent, and the snooze is over. True when an event was stored.
+    fn rang_elsewhere(&self, due: &DueRing, open: &[NotificationId], now: Timestamp) -> bool {
+        let (Some(until), Some(notification)) = (due.snoozed_until, open.first()) else {
+            return false;
+        };
+        // It is snoozed there for longer: it rings there later.
+        if let Some(settler) = &self.settler
+            && open
+                .iter()
+                .any(|ring| settler.snoozed_until(ring).is_some())
+        {
+            return false;
+        }
+        let mut live = self.book.lock().unwrap();
+        let mut book = live.clone();
+        if !book.rang_after_device_snooze(&due.timer_id, due.due_at, until, Vec::new()) {
+            return false;
+        }
+        let Some(timer) = book.get(&due.timer_id).cloned() else {
+            return false;
+        };
+        let events = self.rang_events(&timer, due.due_at, vec![notification.clone()], now);
+        // A failure is logged by `commit`, and the next tick tries again.
+        self.commit(&mut live, book, &events)
+            .is_ok_and(|appended| any_stored(&appended))
+    }
+
+    /// A `timer.rang` for each notification of an occurrence that rang, of a
+    /// timer that has moved on to its next time.
+    fn rang_events(
+        &self,
+        timer: &Timer,
+        due_at: Timestamp,
+        notifications: Vec<NotificationId>,
+        now: Timestamp,
+    ) -> Events {
+        let in_place_of = self.silent_web_app(timer);
+        notifications
+            .into_iter()
+            .map(|notification_id| {
+                let rang = TimerRang {
+                    timer_id: wire_id(&timer.id),
+                    due_at,
+                    notification_id,
+                    rang_at: now,
+                    next_due_at: timer.next_due_at,
+                    in_place_of: in_place_of.clone(),
+                };
+                (timer.log(), event(TIMER_RANG, &timer.id, None, &rang))
+            })
+            .collect()
+    }
+
+    /// Let time pass: ring what is due, and what a web app does not ring again
+    /// after its snooze. The server calls this about once a second.
     ///
-    /// For [`RESTART_WAIT_MS`] after the start, an occurrence that fell due
-    /// before the start is held back, so a device can report that it rang it.
+    /// For [`RESTART_WAIT_MS`] after the start, what had to ring before the start
+    /// is held back, so a device can report that it rang it.
     ///
     /// True when a ring was written to the log, so the caller wakes the followers.
     pub async fn tick(&self) -> bool {
@@ -1021,43 +1244,39 @@ impl TimerService {
             .unwrap()
             .retain(|_, at| at.0.saturating_add(EARLY_ACK_MS) >= now.0);
         let waiting = now.0 < self.started_at.0.saturating_add(RESTART_WAIT_MS);
-        let plans: Vec<(Timer, RingPlan)> = {
+        let due_rings: Vec<DueRing> = {
             let book = self.book.lock().unwrap();
             // A back-off ends with its occurrence: the timer is gone or moved on.
-            self.send_failures
-                .lock()
-                .unwrap()
-                .retain(|(id, due), _| book.get(id).is_some_and(|t| t.next_due_at == Some(*due)));
-            book.due(now)
+            self.send_failures.lock().unwrap().retain(|(id, due), _| {
+                book.get(id).is_some_and(|t| t.next_due_at == Some(*due))
+                    || book.device_snoozed_until(id, *due).is_some()
+            });
+            let first_rings = book.due(now).into_iter().filter_map(|timer| {
+                let due_at = timer.next_due_at?;
+                Some(DueRing {
+                    due_at,
+                    timer_id: timer.id,
+                    snoozed_until: None,
+                    reports_from: due_at,
+                })
+            });
+            let after_snoozes = book
+                .ended_device_snoozes(now)
                 .into_iter()
-                .filter(|timer| {
-                    !(waiting && timer.next_due_at.is_some_and(|due| due < self.started_at))
-                })
-                .map(|timer| {
-                    let plan = plan_ring(
-                        &timer,
-                        book.connected(),
-                        self.directory.as_ref(),
-                        self.copies.as_ref(),
-                        now,
-                    );
-                    (timer, plan)
-                })
+                .map(|snooze| DueRing {
+                    timer_id: snooze.timer_id,
+                    due_at: snooze.due_at,
+                    snoozed_until: Some(snooze.snoozed_until),
+                    reports_from: snooze.snoozed_until.max(snooze.heard_at),
+                });
+            first_rings
+                .chain(after_snoozes)
+                .filter(|due| !(waiting && due.reports_from < self.started_at))
                 .collect()
         };
-        for (timer, plan) in plans {
-            let Some(due_at) = timer.next_due_at else {
-                continue;
-            };
-            // The plan is a moment old: a cancel, a stop or a device's report may
-            // have settled this occurrence since, or the routing changed. Claim
-            // the occurrence while it is still due as planned; a report, a stop
-            // or a cancel that comes during the send marks the claim.
-            // Nothing is sent: the device rings it and reports it.
-            if plan == RingPlan::OwnCopy {
-                continue;
-            }
-            let occurrence = (timer.id.clone(), due_at);
+        for due in due_rings {
+            let due_at = due.due_at;
+            let occurrence = (due.timer_id.clone(), due_at);
             // Every send failed before: wait until the next try.
             if self
                 .send_failures
@@ -1068,34 +1287,14 @@ impl TimerService {
             {
                 continue;
             }
-            let claimed = {
-                let book = self.book.lock().unwrap();
-                let current = book
-                    .get(&timer.id)
-                    .filter(|current| current.next_due_at == Some(due_at));
-                let still_due = current.is_some_and(|current| {
-                    !book.device_ring_reported(&timer.id, due_at)
-                        && plan_ring(
-                            current,
-                            book.connected(),
-                            self.directory.as_ref(),
-                            self.copies.as_ref(),
-                            now,
-                        ) == plan
-                });
-                still_due && {
-                    let mut in_flight = self.in_flight.lock().unwrap();
-                    if in_flight.contains_key(&occurrence) {
-                        false
-                    } else {
-                        in_flight.insert(occurrence.clone(), InFlight::default());
-                        true
-                    }
+            let (timer, plan) = match self.claim(&due, now) {
+                Claim::Leave => continue,
+                Claim::RingsElsewhere(open) => {
+                    stored_events |= self.rang_elsewhere(&due, &open, now);
+                    continue;
                 }
+                Claim::Send(timer, plan) => (timer, plan),
             };
-            if !claimed {
-                continue;
-            }
             let actor = Actor {
                 device: timer.set_on.clone(),
                 person: timer.set_by.clone(),
@@ -1103,7 +1302,7 @@ impl TimerService {
             };
             let (title, body, kind) = words(&timer);
             let targets: Vec<(SendTarget, Option<DeviceId>)> = match plan {
-                // Not claimed: skipped above.
+                // Never claimed.
                 RingPlan::OwnCopy => Vec::new(),
                 RingPlan::Devices(devices) => devices
                     .into_iter()
@@ -1123,7 +1322,11 @@ impl TimerService {
                     .unwrap()
                     .get(&occurrence)
                     .is_some_and(|flight| flight.settled || flight.cancelled);
-                let gone = self.book.lock().unwrap().get(&timer.id).is_none();
+                let gone = {
+                    let book = self.book.lock().unwrap();
+                    book.get(&timer.id).is_none()
+                        || (due.snoozed_until.is_some() && due.waiting_timer(&book).is_none())
+                };
                 if ended || gone {
                     break;
                 }
@@ -1162,7 +1365,7 @@ impl TimerService {
                 .iter()
                 .map(|ring| ring.notification_id.clone())
                 .collect();
-            let (to_settle, stored) = self.record_rings(&timer, occurrence, rings, now);
+            let (to_settle, stored) = self.record_rings(&due, rings, now);
             stored_events |= stored;
             self.settle(&to_settle);
             // A ring snoozed before the others were recorded is passed on now.
@@ -1326,18 +1529,17 @@ impl TimerService {
     /// stored.
     fn record_rings(
         &self,
-        timer: &Timer,
-        occurrence: Occurrence,
+        due: &DueRing,
         mut rings: Vec<RingRecord>,
         now: Timestamp,
     ) -> (Vec<NotificationId>, bool) {
-        let (_, due_at) = occurrence;
+        let (id, due_at) = (&due.timer_id, due.due_at);
         let mut live = self.book.lock().unwrap();
         let flight = self
             .in_flight
             .lock()
             .unwrap()
-            .remove(&occurrence)
+            .remove(&(id.clone(), due_at))
             .unwrap_or_default();
         // Nothing was sent: it stays due and the next tick tries again.
         if rings.is_empty() {
@@ -1347,7 +1549,7 @@ impl TimerService {
             .iter()
             .map(|ring| ring.notification_id.clone())
             .collect();
-        if flight.cancelled || live.get(&timer.id).is_none() {
+        if flight.cancelled || live.get(id).is_none() {
             // The timer is gone: nothing is kept, and what was sent is settled.
             return (notifications, false);
         }
@@ -1360,8 +1562,10 @@ impl TimerService {
                 .cloned()
                 .collect()
         };
-        if flight.settled {
-            // A report or a stop settled the occurrence during the send. The
+        let snooze_over = due.snoozed_until.is_some() && due.waiting_timer(&book).is_none();
+        if flight.settled || snooze_over {
+            // A report or a stop settled the occurrence during the send, or a
+            // change ended the snooze it rings after. The
             // records are kept, settled, so the occurrence stays known; the
             // timer and the log are left as the report or stop made them.
             for ring in &mut rings {
@@ -1374,24 +1578,13 @@ impl TimerService {
         }
         // Only the planned occurrence moves on. When it was settled while the
         // notifications went out, only their records are kept, with no event.
-        let mut events: Events = if book.rang(&timer.id, due_at, rings, self.calendar.as_ref()) {
-            // The next occurrence after this one, as the book reckons it now.
-            let next_due_at = book.get(&timer.id).and_then(|current| current.next_due_at);
-            notifications
-                .into_iter()
-                .map(|notification_id| {
-                    let rang = TimerRang {
-                        timer_id: wire_id(&timer.id),
-                        due_at,
-                        notification_id,
-                        rang_at: now,
-                        next_due_at,
-                    };
-                    (timer.log(), event(TIMER_RANG, &timer.id, None, &rang))
-                })
-                .collect()
-        } else {
-            Events::new()
+        let rang = match due.snoozed_until {
+            Some(until) => book.rang_after_device_snooze(id, due_at, until, rings),
+            None => book.rang(id, due_at, rings, self.calendar.as_ref()),
+        };
+        let mut events = match book.get(id) {
+            Some(timer) if rang => self.rang_events(timer, due_at, notifications, now),
+            _ => Events::new(),
         };
         // An acknowledgment that came before its record is applied now.
         let mut others = Vec::new();
@@ -1430,6 +1623,7 @@ fn acknowledge_in(
 ) -> Option<Vec<NotificationId>> {
     let acknowledged = book.acknowledged(notification, now)?;
     let others = book.settle_occurrence(&acknowledged.timer_id, acknowledged.due_at, now);
+    book.stop_device_snooze(&acknowledged.timer_id, acknowledged.due_at, Some(now));
     if let (true, Some(timer)) = (acknowledged.stops, book.get(&acknowledged.timer_id)) {
         let stopped = TimerStopped {
             timer_id: wire_id(&acknowledged.timer_id),

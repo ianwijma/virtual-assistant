@@ -28,17 +28,36 @@ pub trait TimerCopyHolders: Send + Sync {
     /// Whether this device holds its own copy.
     fn holds_own_copy(&self, device: &DeviceId) -> bool;
 
-    /// Whether the server delivers the ring after all when this device does not
-    /// report soon that it rang: a phone or tablet may not have the timer yet,
-    /// run an older app, or be kept from ringing by its system.
-    fn must_report(&self, _device: &DeviceId) -> bool {
-        false
+    /// What the server does when this device, which holds its own copy, does not
+    /// report within [`REPORT_WAIT_MS`] that it rang.
+    fn on_silence(&self, _device: &DeviceId) -> OnSilence {
+        OnSilence::Nothing
+    }
+
+    /// Whether this device can sound a ring at this moment, so that it is of use
+    /// when the ring device cannot. It may ask the live connections, so the
+    /// server asks it before it locks its timers, and gives [`plan_ring`] the
+    /// answers.
+    fn can_ring_now(&self, _device: &DeviceId) -> bool {
+        true
     }
 }
 
-/// How long the server waits for the report of a device that must report.
-/// After that it delivers the ring: one that rings twice is better than one
-/// that nobody hears.
+/// What the server does about a device that holds its own copy and stays silent.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OnSilence {
+    /// Nothing: a desktop is never delivered its own ring.
+    Nothing,
+    /// Deliver the ring to that device: a phone or tablet may not have the timer
+    /// yet, run an older app, or be kept from ringing by its system.
+    DeliverToIt,
+    /// Treat it as a device that is off: a web app may be connected while the
+    /// browser pauses its page or blocks its sound.
+    TreatAsOff,
+}
+
+/// How long the server waits for the report of a device before it acts on its
+/// silence: a ring that sounds twice is better than one that nobody hears.
 pub const REPORT_WAIT_MS: i64 = 10_000;
 
 /// No device holds its own copy.
@@ -72,16 +91,19 @@ fn household_devices(
 /// unless that device holds its own copy: then nothing is sent, and the device rings it.
 /// A reminder is not rung from a copy, so it queues on its device regardless.
 /// A connected ring device that holds its own copy is [`RingPlan::OwnCopy`]: it
-/// rings from its copy, and the server falls back only when it is not connected.
+/// rings from its copy, and the server falls back when it is not connected. When
+/// its report is overdue, [`OnSilence`] says what happens. A household device
+/// in `cannot_ring` (see [`TimerCopyHolders::can_ring_now`]) is not fallen back to.
 pub fn plan_ring(
     timer: &Timer,
     connected: &HashSet<DeviceId>,
+    cannot_ring: &HashSet<DeviceId>,
     directory: &dyn Directory,
     copies: &dyn TimerCopyHolders,
     now: Timestamp,
 ) -> RingPlan {
     let queue_on = |device: DeviceId| {
-        if copies.holds_own_copy(&device) && !copies.must_report(&device) {
+        if copies.holds_own_copy(&device) && copies.on_silence(&device) != OnSilence::DeliverToIt {
             Vec::new()
         } else {
             vec![device]
@@ -99,19 +121,20 @@ pub fn plan_ring(
             devices
         });
     }
-    let ring_on = timer
-        .ring_on
-        .clone()
-        .unwrap_or_else(|| timer.set_on.clone());
+    let ring_on = timer.rings_on().clone();
     if connected.contains(&ring_on) {
-        let report_overdue = copies.must_report(&ring_on)
-            && timer
-                .next_due_at
-                .is_some_and(|due| now.0 >= due.0.saturating_add(REPORT_WAIT_MS));
-        if copies.holds_own_copy(&ring_on) && !report_overdue {
-            return RingPlan::OwnCopy;
+        if !copies.holds_own_copy(&ring_on) {
+            return RingPlan::Devices(vec![ring_on]);
         }
-        return RingPlan::Devices(vec![ring_on]);
+        let report_overdue = timer
+            .next_due_at
+            .is_some_and(|due| now.0 >= due.0.saturating_add(REPORT_WAIT_MS));
+        match copies.on_silence(&ring_on) {
+            OnSilence::DeliverToIt if report_overdue => return RingPlan::Devices(vec![ring_on]),
+            // Goes on as for a device that is not connected.
+            OnSilence::TreatAsOff if report_overdue => {}
+            _ => return RingPlan::OwnCopy,
+        }
     }
     if let Some(phone) = timer
         .set_by
@@ -123,7 +146,8 @@ pub fn plan_ring(
         // for it, and the phone does not ring twice for one it knows.
         return RingPlan::Devices(vec![phone]);
     }
-    let devices = household_devices(connected, directory, Some(&ring_on));
+    let mut devices = household_devices(connected, directory, Some(&ring_on));
+    devices.retain(|device| !cannot_ring.contains(device));
     RingPlan::Devices(if devices.is_empty() {
         queue_on(ring_on)
     } else {
@@ -198,9 +222,60 @@ mod tests {
         fn holds_own_copy(&self, device: &DeviceId) -> bool {
             device.0 == self.0
         }
-        fn must_report(&self, device: &DeviceId) -> bool {
+        fn on_silence(&self, device: &DeviceId) -> OnSilence {
+            if device.0 == self.0 {
+                OnSilence::DeliverToIt
+            } else {
+                OnSilence::Nothing
+            }
+        }
+    }
+
+    /// A web app with its own copy.
+    struct WebApp(&'static str);
+
+    impl TimerCopyHolders for WebApp {
+        fn holds_own_copy(&self, device: &DeviceId) -> bool {
             device.0 == self.0
         }
+        fn on_silence(&self, device: &DeviceId) -> OnSilence {
+            if device.0 == self.0 {
+                OnSilence::TreatAsOff
+            } else {
+                OnSilence::Nothing
+            }
+        }
+    }
+
+    #[test]
+    fn a_silent_web_app_counts_as_off_once_its_report_is_overdue() {
+        let all = ["kitchen", "hall", "ann-phone"];
+        let plan = |set_by, here: &[&str], cannot_ring: &[&str], now| {
+            super::plan_ring(
+                &timer(set_by),
+                &connected(here),
+                &connected(cannot_ring),
+                &directory(),
+                &WebApp("kitchen"),
+                Timestamp(now),
+            )
+        };
+        let due = 60_000;
+        let overdue = due + REPORT_WAIT_MS;
+        assert_eq!(plan(Some("ann"), &all, &[], overdue - 1), RingPlan::OwnCopy);
+        assert_eq!(
+            plan(Some("ann"), &all, &[], overdue),
+            RingPlan::Devices(vec![device("ann-phone")])
+        );
+        assert_eq!(
+            plan(None, &all, &[], overdue),
+            RingPlan::Devices(vec![device("hall")])
+        );
+        // Nobody to ring, connected or not: nothing is sent or queued.
+        let nobody = RingPlan::Devices(Vec::new());
+        assert_eq!(plan(None, &["kitchen"], &[], overdue), nobody);
+        assert_eq!(plan(None, &[], &[], due), nobody);
+        assert_eq!(plan(None, &all, &["hall"], overdue), nobody);
     }
 
     /// The plan at the moment the timer is due.
@@ -210,7 +285,8 @@ mod tests {
         directory: &dyn Directory,
         copies: &dyn TimerCopyHolders,
     ) -> RingPlan {
-        super::plan_ring(timer, connected, directory, copies, Timestamp(60_000))
+        let now = Timestamp(60_000);
+        super::plan_ring(timer, connected, &HashSet::new(), directory, copies, now)
     }
 
     #[test]
@@ -277,6 +353,7 @@ mod tests {
             super::plan_ring(
                 &on_the_phone,
                 &connected(here),
+                &HashSet::new(),
                 &directory(),
                 copies,
                 Timestamp(now),

@@ -7,7 +7,8 @@ use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
 use heem_core::ports::event_log::{Appended, NewEvent};
 use heem_core::timers::{
-    DeviceRingRecord, RingRecord, SNOOZE_MS, Timer, TimerId, TimerKind, TimerRecords, TimerState,
+    DeviceRingRecord, DeviceSnoozeRecord, RingRecord, SNOOZE_MS, Timer, TimerId, TimerKind,
+    TimerRecords, TimerState,
 };
 use heem_protocol::ids::{ChangeId, DeviceId, LogId, PersonId, Seq, Timestamp, Version};
 use heem_protocol::notifications::NotificationId;
@@ -57,6 +58,7 @@ impl SqliteTimerStore {
                 timers: load_timers(connection)?,
                 rings: load_rings(connection)?,
                 device_rings: load_device_rings(connection)?,
+                device_snoozes: load_device_snoozes(connection)?,
             })
         })
     }
@@ -185,7 +187,12 @@ impl SqliteTimerStore {
                 .collect::<rusqlite::Result<Vec<_>>>()?;
             let rang: Vec<Option<i64>> = since
                 .iter()
-                .filter(|(kind, ..)| kind == "timer.rang_on_device")
+                // Only a web app says that it rang after a snooze.
+                .filter(|(kind, _, ring_device, ..)| {
+                    kind == "timer.rang_on_device"
+                        || (kind == "timer.rang_after_snooze"
+                            && ring_device.as_deref() == Some(&device.0))
+                })
                 .map(|(_, due_at, ..)| *due_at)
                 .collect();
             let own = |pushed_by: &Option<String>| pushed_by.as_deref() == Some(&device.0);
@@ -196,6 +203,8 @@ impl SqliteTimerStore {
                         "timer.rang_on_device" | "timer.snoozed_on_device" => {
                             ring_device.as_deref() == Some(&device.0)
                         }
+                        // Changes nothing of the timer, whichever device says it.
+                        "timer.rang_after_snooze" => true,
                         // The server's own ring (a fallback) and the stop of
                         // an occurrence the device reported are not edits.
                         "timer.rang" => rang.contains(due_at),
@@ -276,29 +285,68 @@ impl SqliteTimerStore {
         })
     }
 
+    /// Whether a person stopped this occurrence at `since` or later.
+    pub fn stopped_since(
+        &self,
+        log: &LogId,
+        record_key: &str,
+        due_at: Timestamp,
+        since: Timestamp,
+    ) -> Result<bool, PortError> {
+        self.db.with(|connection| {
+            connection.query_row(
+                "SELECT EXISTS (SELECT 1 FROM events WHERE log = ?1 AND record_key = ?2 \
+                 AND kind = 'timer.stopped' \
+                 AND json_extract(event_json, '$.due_at') = ?3 \
+                 AND json_extract(event_json, '$.stopped_by_person') = 1 \
+                 AND json_extract(event_json, '$.stopped_at') >= ?4)",
+                params![log_key(log), record_key, due_at.0, since.0],
+                |row| row.get(0),
+            )
+        })
+    }
+
     /// Whether the record has a change after `based_on` other than its own
-    /// `timer.set` and the rings of the occurrence due at `due_at`.
+    /// `timer.set`, the rings of the occurrence due at `due_at`, and the snoozes
+    /// of it on a web app (`is_web_app`) that were made by `stopped_at`: those the
+    /// stop ends. A later snooze is a change that the person who stopped it did
+    /// not know of.
     pub fn changed_beyond_rings(
         &self,
         log: &LogId,
         record_key: &str,
         based_on: Version,
         due_at: Timestamp,
+        stopped_at: Timestamp,
+        is_web_app: impl Fn(&DeviceId) -> bool,
     ) -> Result<bool, PortError> {
-        self.db.with(|connection| {
-            let found: Option<i64> = connection
-                .query_row(
-                    "SELECT seq FROM events WHERE log = ?1 AND record_key = ?2 AND seq > ?3 \
-                     AND kind <> 'timer.set' \
-                     AND NOT (kind IN ('timer.rang', 'timer.rang_on_device') \
-                              AND json_extract(event_json, '$.due_at') = ?4) \
-                     LIMIT 1",
+        // The device and the end of each snooze. Of any other change, neither.
+        let changes: Vec<(Option<String>, Option<i64>)> = self.db.with(|connection| {
+            let mut statement = connection.prepare(
+                "SELECT CASE WHEN is_snooze THEN json_extract(event_json, '$.device') END, \
+                        CASE WHEN is_snooze THEN json_extract(event_json, '$.snoozed_until') END \
+                 FROM (SELECT event_json, kind = 'timer.snoozed_on_device' \
+                              AND json_extract(event_json, '$.due_at') = ?4 AS is_snooze \
+                       FROM events WHERE log = ?1 AND record_key = ?2 AND seq > ?3 \
+                       AND kind <> 'timer.set' \
+                       AND NOT (kind IN ('timer.rang', 'timer.rang_on_device', \
+                                         'timer.rang_after_snooze') \
+                                AND json_extract(event_json, '$.due_at') = ?4))",
+            )?;
+            statement
+                .query_map(
                     params![log_key(log), record_key, based_on.0 as i64, due_at.0],
-                    |row| row.get(0),
-                )
-                .optional()?;
-            Ok(found.is_some())
-        })
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )?
+                .collect()
+        })?;
+        // Outside the database's lock: `is_web_app` may ask the database too.
+        Ok(changes.into_iter().any(|change| match change {
+            (Some(device), Some(until)) => {
+                until - SNOOZE_MS > stopped_at.0 || !is_web_app(&DeviceId(device))
+            }
+            _ => true,
+        }))
     }
 
     /// Replace what is saved with `records`, and add `events` to their logs, in
@@ -445,6 +493,20 @@ impl SqliteTimerStore {
                     ],
                 )?;
             }
+            for snooze in &records.device_snoozes {
+                transaction.execute(
+                    "INSERT INTO timer_device_snoozes \
+                     (timer_id, due_at, device_id, snoozed_until, heard_at) \
+                     VALUES (?1, ?2, ?3, ?4, ?5)",
+                    params![
+                        snooze.timer_id.0,
+                        snooze.due_at.0,
+                        snooze.device.0,
+                        snooze.snoozed_until.0,
+                        snooze.heard_at.0
+                    ],
+                )?;
+            }
             if also(&transaction)? {
                 transaction.commit()?;
             }
@@ -535,6 +597,24 @@ fn load_rings(connection: &Connection) -> rusqlite::Result<Vec<RingRecord>> {
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     Ok(rings)
+}
+
+fn load_device_snoozes(connection: &Connection) -> rusqlite::Result<Vec<DeviceSnoozeRecord>> {
+    let mut statement = connection.prepare(
+        "SELECT timer_id, due_at, device_id, snoozed_until, heard_at FROM timer_device_snoozes \
+         ORDER BY snoozed_until, timer_id, device_id",
+    )?;
+    statement
+        .query_map([], |row| {
+            Ok(DeviceSnoozeRecord {
+                timer_id: TimerId(row.get(0)?),
+                due_at: Timestamp(row.get(1)?),
+                device: DeviceId(row.get(2)?),
+                snoozed_until: Timestamp(row.get(3)?),
+                heard_at: Timestamp(row.get(4)?),
+            })
+        })?
+        .collect()
 }
 
 fn load_device_rings(connection: &Connection) -> rusqlite::Result<Vec<DeviceRingRecord>> {

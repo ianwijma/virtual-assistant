@@ -66,6 +66,8 @@ struct Entry {
     idle_screen: bool,
     /// Whether this connection is the admin panel in a browser.
     admin_panel: bool,
+    /// Whether this connection last said that it can sound a ring now.
+    can_ring_now: bool,
     /// The time zone the device said it is in.
     time_zone: Option<String>,
     commands: UnboundedSender<Command>,
@@ -115,6 +117,7 @@ impl Registry {
                 host: None,
                 idle_screen: false,
                 admin_panel: false,
+                can_ring_now: false,
                 time_zone: None,
                 commands,
             },
@@ -283,6 +286,24 @@ impl Registry {
         if let Some(entry) = self.entries.lock().unwrap().get_mut(&connection) {
             entry.admin_panel = admin_panel;
         }
+    }
+
+    /// Say whether a connection can sound a ring now.
+    pub fn set_can_ring_now(&self, connection: ConnectionId, can_ring_now: bool) {
+        if let Some(entry) = self.entries.lock().unwrap().get_mut(&connection) {
+            entry.can_ring_now = can_ring_now;
+        }
+    }
+
+    /// Whether the newest live connection of a device can sound a ring now.
+    pub fn can_ring_now(&self, device: &DeviceId) -> bool {
+        self.entries
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(_, entry)| entry.device.as_ref() == Some(device))
+            .max_by_key(|(connection, _)| **connection)
+            .is_some_and(|(_, entry)| entry.can_ring_now)
     }
 
     /// Send what only a device to talk to needs (its assistants, the voice of its
@@ -470,6 +491,28 @@ mod tests {
     use tokio::sync::mpsc::unbounded_channel;
 
     use super::*;
+
+    #[test]
+    fn a_device_can_ring_when_its_newest_live_connection_says_so() {
+        let registry = Registry::new();
+        let device = DeviceId("browser".into());
+        let connect = |can_ring_now| {
+            let connection = registry.register(unbounded_channel().0);
+            registry.set_device(connection, device.clone());
+            registry.set_can_ring_now(connection, can_ring_now);
+            connection
+        };
+        assert!(!registry.can_ring_now(&device));
+        let older = connect(true);
+        assert!(registry.can_ring_now(&device));
+        let newer = connect(false);
+        assert!(!registry.can_ring_now(&device));
+        registry.set_can_ring_now(newer, true);
+        assert!(registry.can_ring_now(&device));
+        registry.remove(newer, |_| {});
+        registry.remove(older, |_| {});
+        assert!(!registry.can_ring_now(&device));
+    }
 
     #[test]
     fn a_connection_is_found_until_it_has_ended_not_only_while_it_is_routed_to() {

@@ -126,6 +126,13 @@ pub struct Timer {
     pub last_rang_date: Option<CalendarDate>,
 }
 
+impl Timer {
+    /// The device a timer or alarm rings on.
+    pub fn rings_on(&self) -> &DeviceId {
+        self.ring_on.as_ref().unwrap_or(&self.set_on)
+    }
+}
+
 /// A hand edit of a timer, alarm or reminder. What is given replaces.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct TimerEdit {
@@ -196,4 +203,20 @@ pub struct DeviceRingRecord {
     pub device: DeviceId,
     /// When the device rang it.
     pub rang_at: Timestamp,
+}
+
+/// A snooze that a device keeps itself, and that the server watches: the
+/// occurrence rings elsewhere when that device stays silent at the end of it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DeviceSnoozeRecord {
+    /// The timer that is snoozed.
+    pub timer_id: TimerId,
+    /// The occurrence that is snoozed: the time the timer was due.
+    pub due_at: Timestamp,
+    /// The device that keeps the snooze.
+    pub device: DeviceId,
+    /// When it rings again.
+    pub snoozed_until: Timestamp,
+    /// When the server heard of the snooze, which may be after its end.
+    pub heard_at: Timestamp,
 }

@@ -154,6 +154,8 @@ fn device_section(capabilities: &Capabilities) -> String {
         admin_panel: _,
         // What it can do is in the fields above.
         web_app: _,
+        // About this moment, for where a ring goes.
+        can_ring_now: _,
     } = capabilities;
 
     let mut phrases: Vec<String> = Vec::new();

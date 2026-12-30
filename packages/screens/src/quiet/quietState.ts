@@ -35,7 +35,11 @@ export function isLocalMessage(type: string): boolean {
 }
 
 /** What the device puts in the outbox by itself. */
-const ownEventKinds = new Set(["clipboard.copied", "timer.rang_on_device"]);
+const ownEventKinds = new Set([
+  "clipboard.copied",
+  "timer.rang_on_device",
+  "timer.rang_after_snooze",
+]);
 
 /** Whether a change is in the count: only a person's changes are. */
 export function countsAsWaiting(change: DeviceWaitingChange): boolean {

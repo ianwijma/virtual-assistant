@@ -4,11 +4,11 @@
 use heem_protocol::ids::{ChangeId, LogId, Timestamp, Version};
 use heem_protocol::sync::{Change, LogEvent};
 use heem_protocol::timers::{
-    TIMER_CANCELLED, TIMER_CHANGED, TIMER_EXTENDED, TIMER_PAUSED, TIMER_RANG, TIMER_RANG_ON_DEVICE,
-    TIMER_RESTARTED, TIMER_RESUMED, TIMER_SET, TIMER_SNOOZED_ON_DEVICE, TIMER_STOPPED,
-    TimerCancelled, TimerChanged, TimerExtended, TimerKind, TimerPaused, TimerRang,
-    TimerRangOnDevice, TimerRestarted, TimerResumed, TimerSet, TimerSnoozedOnDevice, TimerState,
-    TimerStopped,
+    TIMER_CANCELLED, TIMER_CHANGED, TIMER_EXTENDED, TIMER_PAUSED, TIMER_RANG,
+    TIMER_RANG_AFTER_SNOOZE, TIMER_RANG_ON_DEVICE, TIMER_RESTARTED, TIMER_RESUMED, TIMER_SET,
+    TIMER_SNOOZED_ON_DEVICE, TIMER_STOPPED, TimerCancelled, TimerChanged, TimerExtended, TimerKind,
+    TimerPaused, TimerRang, TimerRangAfterSnooze, TimerRangOnDevice, TimerRestarted, TimerResumed,
+    TimerSet, TimerSnoozedOnDevice, TimerState, TimerStopped,
 };
 
 use crate::notifications::schedule::{LocalCalendar, Weekday};
@@ -152,6 +152,10 @@ impl ViewTimer {
             };
         } else if self.is_latest_ring(due_at) && self.occurrence_is_current() {
             self.next_due_at = next_due_at;
+            // It rang on a device before, and rings elsewhere after a snooze there.
+            if ringing {
+                self.state = TimerState::Ringing;
+            }
         }
     }
 
@@ -280,6 +284,18 @@ impl TimerView {
                     } else if timer.state == TimerState::Ringing
                         && timer.is_latest_ring(rang.due_at)
                     {
+                        timer.finish_occurrence();
+                    }
+                }
+            }
+            TIMER_RANG_AFTER_SNOOZE => {
+                let Ok(rang) = serde_json::from_value::<TimerRangAfterSnooze>(event.data.clone())
+                else {
+                    return;
+                };
+                if let Some(timer) = self.timer_mut(&rang.timer_id.0) {
+                    timer.version = version;
+                    if timer.state == TimerState::Ringing && timer.is_latest_ring(rang.due_at) {
                         timer.finish_occurrence();
                     }
                 }
@@ -567,6 +583,24 @@ pub fn snoozed_on_device_change(
     }
 }
 
+/// The change that tells the server a device rang a timer again after its
+/// snooze. It is a fact, like a ring, so it is based on no version.
+pub fn rang_after_snooze_change(
+    change: ChangeId,
+    log: LogId,
+    rang: &TimerRangAfterSnooze,
+) -> Change {
+    Change {
+        change,
+        log,
+        record_key: Some(timer_key(&TimerId(rang.timer_id.0.clone()))),
+        based_on: None,
+        creates_record: false,
+        kind: TIMER_RANG_AFTER_SNOOZE.to_string(),
+        data: serde_json::to_value(rang).unwrap_or_default(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use heem_protocol::ids::{DeviceId, Seq};
@@ -675,6 +709,7 @@ mod tests {
             notification_id: heem_protocol::notifications::NotificationId("n".into()),
             rang_at: due_at,
             next_due_at: Some(Timestamp(due_at.0 + DAY_MS)),
+            in_place_of: None,
         };
         let stopped = TimerStopped {
             timer_id: heem_protocol::ids::TimerId("a".into()),

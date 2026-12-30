@@ -2322,6 +2322,7 @@ impl Session {
         let connections = &self.state.connections;
         connections.set_idle_screen(self.connection, self.capabilities.idle_screen);
         connections.set_admin_panel(self.connection, self.capabilities.admin_panel);
+        connections.set_can_ring_now(self.connection, self.capabilities.can_ring_now);
     }
 
     /// From now on this connection is that registered device.

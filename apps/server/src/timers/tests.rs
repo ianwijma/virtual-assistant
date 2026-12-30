@@ -12,7 +12,7 @@ use heem_core::ports::PortError;
 use heem_core::ports::event_log::{Appended, EventLog, NewEvent};
 use heem_core::ports::permission::{Actor, Role};
 use heem_core::ports::tool::ToolContext;
-use heem_core::timers::{TimerCopyHolders, TimerState, Timers};
+use heem_core::timers::{OnSilence, TimerCopyHolders, TimerState, Timers};
 use heem_protocol::ids::{
     AssistantId, ChangeId, DeviceId, LogId, PersonId, TimerId, Timestamp, Version,
 };
@@ -83,17 +83,28 @@ fn actor(device_name: &str, recognised: bool) -> Actor {
 }
 
 /// The devices that hold their own copy, set by the test.
-/// The second set are the phones and tablets among them, which must report.
+/// The second set are the phones and tablets among them, which are sent a late
+/// ring, the third the web apps, which count as off when they stay silent.
 #[derive(Default)]
-struct OwnCopies(Mutex<HashSet<DeviceId>>, Mutex<HashSet<DeviceId>>);
+struct OwnCopies(
+    Mutex<HashSet<DeviceId>>,
+    Mutex<HashSet<DeviceId>>,
+    Mutex<HashSet<DeviceId>>,
+);
 
 impl TimerCopyHolders for OwnCopies {
     fn holds_own_copy(&self, device: &DeviceId) -> bool {
         self.0.lock().unwrap().contains(device)
     }
 
-    fn must_report(&self, device: &DeviceId) -> bool {
-        self.1.lock().unwrap().contains(device)
+    fn on_silence(&self, device: &DeviceId) -> OnSilence {
+        if self.1.lock().unwrap().contains(device) {
+            OnSilence::DeliverToIt
+        } else if self.2.lock().unwrap().contains(device) {
+            OnSilence::TreatAsOff
+        } else {
+            OnSilence::Nothing
+        }
     }
 }
 
@@ -151,6 +162,8 @@ fn directory() -> MemoryDirectory {
         .add_device(device("ann-phone"), "Ann's phone", Some(ann()), true)
         .add_device(device("kitchen"), "Kitchen", None, false)
         .add_device(device("hall"), "Hall", None, false)
+        // Connected only in the tests that say so.
+        .add_device(device("porch"), "Porch", None, false)
 }
 
 /// Both services, with every device connected.
@@ -927,6 +940,354 @@ fn a_connected_tablet_that_does_not_report_its_ring_is_sent_it() {
     );
 }
 
+/// The kitchen is a web app with its own copy.
+fn setup_with_a_web_app() -> Setup {
+    let s = setup();
+    s.copies.0.lock().unwrap().insert(device("kitchen"));
+    s.copies.2.lock().unwrap().insert(device("kitchen"));
+    s
+}
+
+/// An alarm at 08:00 every day, set on the kitchen. Returns when it is first due.
+fn push_daily_alarm(s: &Setup) -> Timestamp {
+    let mut alarm = pushed_set(ID2);
+    let mut set: TimerSet = serde_json::from_value(alarm.data.clone()).unwrap();
+    set.kind = TimerKind::Alarm;
+    set.duration_ms = None;
+    set.started_at = None;
+    set.minute_of_day = Some(8 * 60);
+    set.repeat_days = vec![
+        Weekday::Monday,
+        Weekday::Tuesday,
+        Weekday::Wednesday,
+        Weekday::Thursday,
+        Weekday::Friday,
+        Weekday::Saturday,
+        Weekday::Sunday,
+    ];
+    alarm.data = serde_json::to_value(set).unwrap();
+    let stored = block_on(event_log(s).append(&LogId::Household, alarm)).unwrap();
+    assert!(matches!(stored, Appended::Stored(_)));
+    s.timers.household_timers()[0].next_due_at.unwrap()
+}
+
+#[test]
+fn a_silent_web_app_has_the_phone_rung_after_ten_seconds() {
+    let s = setup_with_a_web_app();
+    set_timer(&s.timers, actor("kitchen", true));
+    s.clock.advance(60_000 + 9_999);
+    block_on(s.timers.tick());
+    assert!(
+        s.inboxes
+            .take_of::<NotificationDelivered>("ann-phone")
+            .is_empty()
+    );
+    s.clock.advance(1);
+    block_on(s.timers.tick());
+    block_on(s.timers.tick());
+    assert_eq!(
+        s.inboxes
+            .take_of::<NotificationDelivered>("ann-phone")
+            .len(),
+        1
+    );
+    assert!(
+        s.inboxes
+            .take_of::<NotificationDelivered>("kitchen")
+            .is_empty()
+    );
+}
+
+#[test]
+fn a_daily_alarm_that_fell_back_is_due_again_the_next_day() {
+    let s = setup_with_a_web_app();
+    let first = push_daily_alarm(&s);
+    s.clock.set(Timestamp(first.0 + 10_000));
+    block_on(s.timers.tick());
+    assert_eq!(s.inboxes.take_of::<NotificationDelivered>("hall").len(), 1);
+    let next = s.timers.household_timers()[0].next_due_at.unwrap();
+    assert_eq!(next.0, first.0 + 86_400_000);
+}
+
+#[test]
+fn a_silent_web_app_with_nobody_to_fall_back_to_may_report_late() {
+    let s = setup_with_a_web_app();
+    s.disconnect("hall");
+    let first = push_daily_alarm(&s);
+    s.clock.set(Timestamp(first.0 + 600_000));
+    block_on(s.timers.tick());
+    for name in DEVICES {
+        assert!(
+            s.inboxes.take_of::<NotificationDelivered>(name).is_empty(),
+            "{name} was sent a ring"
+        );
+    }
+    assert_eq!(s.timers.household_timers()[0].next_due_at, Some(first));
+    let report =
+        block_on(event_log(&s).append(&LogId::Household, pushed_rang(ID2, first.0))).unwrap();
+    assert!(matches!(report, Appended::Stored(_)));
+    let next = s.timers.household_timers()[0].next_due_at.unwrap();
+    assert_eq!(next.0, first.0 + 86_400_000);
+}
+
+/// What the web app in the kitchen says about the occurrence of a timer due at `due`.
+fn web_app_says(s: &Setup, id: &str, due: i64, kind: &str, more: serde_json::Value) {
+    let mut data = json!({ "timer_id": id, "due_at": due, "device": "kitchen" });
+    data.as_object_mut()
+        .unwrap()
+        .extend(more.as_object().unwrap().clone());
+    let event = NewEvent {
+        change: Some(ChangeId(format!("{kind}-{more}"))),
+        kind: kind.to_owned(),
+        record_key: Some(format!("timer:{id}")),
+        based_on: None,
+        creates_record: false,
+        by: None,
+        data,
+    };
+    let answer = block_on(event_log(s).append(&LogId::Household, event)).unwrap();
+    assert!(matches!(answer, Appended::Stored(_)), "{kind}: {answer:?}");
+}
+
+/// The web app in the kitchen rang the occurrence due at `due`, and somebody
+/// snoozed it there. Returns when the snooze ends.
+fn ring_and_snooze_on_the_web_app(s: &Setup, id: &str, due: i64) -> i64 {
+    s.clock.set(Timestamp(due));
+    let until = due + 600_000;
+    web_app_says(
+        s,
+        id,
+        due,
+        "timer.rang_on_device",
+        json!({ "rang_at": due }),
+    );
+    let snoozed_until = json!({ "snoozed_until": until });
+    web_app_says(s, id, due, "timer.snoozed_on_device", snoozed_until);
+    until
+}
+
+const SNOOZED_DUE: i64 = START + 50_000;
+
+/// Ann's timer, snoozed on the web app in the kitchen. And when the snooze ends.
+fn setup_with_a_snoozed_web_app() -> (Setup, i64) {
+    let s = setup_with_a_web_app();
+    let mut set = pushed_set(ID1);
+    set.data["set_by"] = json!("ann");
+    set.by = Some(ann());
+    block_on(event_log(&s).append(&LogId::Household, set)).unwrap();
+    let until = ring_and_snooze_on_the_web_app(&s, ID1, SNOOZED_DUE);
+    (s, until)
+}
+
+/// The rings a device was sent in a tick at `at`.
+fn rings_at(s: &Setup, timers: &TimerService, at: i64, name: &str) -> Vec<NotificationId> {
+    s.clock.set(Timestamp(at));
+    block_on(timers.tick());
+    s.inboxes
+        .take_of::<NotificationDelivered>(name)
+        .into_iter()
+        .map(|delivered| delivered.notification.notification_id)
+        .collect()
+}
+
+#[test]
+fn a_web_app_silent_after_its_snooze_has_the_phone_rung_after_ten_seconds() {
+    let (s, until) = setup_with_a_snoozed_web_app();
+    assert!(rings_at(&s, &s.timers, until + 9_999, "ann-phone").is_empty());
+    let rang = rings_at(&s, &s.timers, until + 10_000, "ann-phone");
+    assert_eq!(rang.len(), 1);
+    assert!(rings_at(&s, &s.timers, until + 11_000, "ann-phone").is_empty());
+    assert_eq!(s.timers.household_timers()[0].state, TimerState::Ringing);
+
+    // Stop on the phone ends it, and the web app hears of both.
+    let acted = NotificationActed {
+        notification_id: rang[0].clone(),
+        action: NotificationAction::Acknowledge,
+        acted_at: None,
+    };
+    assert!(
+        s.timers
+            .handle(&Envelope::new(MessageId(1), &acted).unwrap(), true)
+    );
+    assert_eq!(s.timers.household_timers()[0].state, TimerState::Done);
+    let kinds = log_kinds(&s.db, &LogId::Household);
+    assert!(
+        kinds.ends_with(&["timer.rang".into(), "timer.stopped".into()]),
+        "{kinds:?}"
+    );
+}
+
+#[test]
+fn a_web_app_that_is_gone_when_its_snooze_ends_has_the_phone_rung_at_once() {
+    let (s, until) = setup_with_a_snoozed_web_app();
+    s.disconnect("kitchen");
+    assert!(rings_at(&s, &s.timers, until - 1, "ann-phone").is_empty());
+    assert_eq!(rings_at(&s, &s.timers, until, "ann-phone").len(), 1);
+}
+
+#[test]
+fn a_web_app_that_rings_again_in_time_keeps_the_others_silent() {
+    let (s, until) = setup_with_a_snoozed_web_app();
+    assert!(rings_at(&s, &s.timers, until + 5_000, "ann-phone").is_empty());
+    let rang_at = json!({ "rang_at": until });
+    web_app_says(&s, ID1, SNOOZED_DUE, "timer.rang_after_snooze", rang_at);
+    assert!(rings_at(&s, &s.timers, until + 60_000, "ann-phone").is_empty());
+}
+
+#[test]
+fn a_stop_during_the_snooze_of_a_web_app_rings_nobody() {
+    let (s, until) = setup_with_a_snoozed_web_app();
+    s.clock.set(Timestamp(SNOOZED_DUE + 60_000));
+    let stop = json!({ "stopped_by_person": true, "stopped_at": SNOOZED_DUE + 60_000 });
+    web_app_says(&s, ID1, SNOOZED_DUE, "timer.stopped", stop);
+    assert!(rings_at(&s, &s.timers, until + 60_000, "ann-phone").is_empty());
+}
+
+#[test]
+fn a_daily_alarm_that_fell_back_after_a_snooze_rings_the_next_day() {
+    const DAY: i64 = 86_400_000;
+    let s = setup_with_a_web_app();
+    let monday = push_daily_alarm(&s).0;
+    let until = ring_and_snooze_on_the_web_app(&s, ID2, monday);
+    assert_eq!(rings_at(&s, &s.timers, until + 10_000, "hall").len(), 1);
+    let held = s.timers.household_timers().remove(0);
+    assert_eq!(held.next_due_at, Some(Timestamp(monday + DAY)));
+    assert_eq!(
+        rings_at(&s, &s.timers, monday + DAY + 10_000, "hall").len(),
+        1
+    );
+}
+
+#[test]
+fn a_restart_keeps_the_snooze_of_a_web_app() {
+    let (s, until) = setup_with_a_snoozed_web_app();
+    // The snooze ended while the server was down: the web app may report first.
+    let back = until + 60_000;
+    s.clock.set(Timestamp(back));
+    let restarted = s.restart();
+    assert!(rings_at(&s, &restarted, back, "ann-phone").is_empty());
+    let waited = back + RESTART_WAIT_MS;
+    assert_eq!(rings_at(&s, &restarted, waited, "ann-phone").len(), 1);
+}
+
+#[test]
+fn a_late_report_after_a_snooze_settles_the_phones_ring() {
+    let (s, until) = setup_with_a_snoozed_web_app();
+    let rang = rings_at(&s, &s.timers, until + 10_000, "ann-phone");
+    let rang_at = json!({ "rang_at": until + 20_000 });
+    web_app_says(&s, ID1, SNOOZED_DUE, "timer.rang_after_snooze", rang_at);
+    let held = s.notifications.notification(&rang[0]).unwrap();
+    assert_eq!(held.section, Section::Settled);
+    assert_eq!(s.timers.household_timers()[0].state, TimerState::Done);
+}
+
+#[test]
+fn a_snooze_heard_of_after_its_end_gives_the_web_app_ten_seconds_to_ring() {
+    let (s, _) = setup_with_a_snoozed_web_app();
+    // Snoozed once more, and the page slept through the end of that.
+    let until = SNOOZED_DUE + 1_200_000;
+    let heard = until + 60_000;
+    let rang_at = json!({ "rang_at": SNOOZED_DUE + 600_000 });
+    web_app_says(&s, ID1, SNOOZED_DUE, "timer.rang_after_snooze", rang_at);
+    s.clock.set(Timestamp(heard));
+    let snoozed = json!({ "snoozed_until": until });
+    web_app_says(&s, ID1, SNOOZED_DUE, "timer.snoozed_on_device", snoozed);
+    assert!(rings_at(&s, &s.timers, heard + 9_999, "ann-phone").is_empty());
+    let waited = heard + 10_000;
+    assert_eq!(rings_at(&s, &s.timers, waited, "ann-phone").len(), 1);
+}
+
+#[test]
+fn a_ring_open_on_a_device_that_is_away_does_not_count_as_rung_after_a_snooze() {
+    let s = setup_with_a_web_app();
+    block_on(event_log(&s).append(&LogId::Household, pushed_set(ID1))).unwrap();
+    // The page is away: the hall rings, and is snoozed.
+    s.timers.device_disconnected(&device("kitchen"));
+    let rang = rings_at(&s, &s.timers, SNOOZED_DUE, "hall");
+    let until = Some(Timestamp(SNOOZED_DUE + 600_000));
+    let snooze = NotificationActed {
+        notification_id: rang[0].clone(),
+        action: NotificationAction::Snooze { until },
+        acted_at: None,
+    };
+    let snooze = Envelope::new(MessageId(1), &snooze).unwrap();
+    assert!(s.notifications.handle(&actor("hall", false), &snooze));
+    // The page is back, and was snoozed too. Then the hall goes away.
+    s.timers.device_connected(&device("kitchen"));
+    let until = ring_and_snooze_on_the_web_app(&s, ID1, SNOOZED_DUE);
+    s.disconnect("hall");
+    s.timers.device_connected(&device("porch"));
+    s.notifications.device_connected(&device("porch"));
+    s.clock.set(Timestamp(until));
+    s.notifications.tick();
+    assert_eq!(rings_at(&s, &s.timers, until + 10_000, "porch").len(), 1);
+}
+
+#[test]
+fn a_stop_that_does_not_know_of_a_snooze_ends_only_that_of_a_web_app_and_only_later() {
+    let is_taken = |s: Setup, after: i64| {
+        matches!(
+            stop_beside_an_unknown_snooze(&s, after),
+            Appended::Stored(_)
+        )
+    };
+    assert!(!is_taken(setup_with_a_web_app(), 5_000));
+    assert!(is_taken(setup_with_a_web_app(), 20_000));
+    // As it always was for an installed app.
+    assert!(!is_taken(setup_with_a_tablet(), 5_000));
+    assert!(!is_taken(setup_with_a_tablet(), 20_000));
+}
+
+/// The kitchen snoozes its ring 10 seconds after it was due. The hall, which saw
+/// only the ring, stops it `after` it was due.
+fn stop_beside_an_unknown_snooze(s: &Setup, after: i64) -> Appended {
+    let log = event_log(s);
+    block_on(log.append(&LogId::Household, pushed_set(ID1))).unwrap();
+    s.clock.set(Timestamp(SNOOZED_DUE));
+    block_on(log.append(&LogId::Household, pushed_rang(ID1, SNOOZED_DUE))).unwrap();
+    // The hall saw the ring (version 3), not the snooze.
+    let until = json!({ "snoozed_until": SNOOZED_DUE + 10_000 + 600_000 });
+    s.clock.advance(30_000);
+    web_app_says(s, ID1, SNOOZED_DUE, "timer.snoozed_on_device", until);
+    let stop = NewEvent {
+        change: Some(ChangeId("stop".to_owned())),
+        kind: "timer.stopped".to_owned(),
+        record_key: Some(format!("timer:{ID1}")),
+        based_on: Some(Version(3)),
+        creates_record: false,
+        by: None,
+        data: json!({
+            "timer_id": ID1, "due_at": SNOOZED_DUE, "stopped_by_person": true,
+            "stopped_at": SNOOZED_DUE + after,
+        }),
+    };
+    block_on(log.append_as("hall", &LogId::Household, stop)).unwrap()
+}
+
+#[test]
+fn a_web_app_may_edit_what_rang_elsewhere_after_its_snooze() {
+    let s = setup_with_a_web_app();
+    let log = event_log(&s);
+    let first = push_daily_alarm(&s);
+    let until = ring_and_snooze_on_the_web_app(&s, ID2, first.0);
+    // It rang without home meanwhile, and so did the hall.
+    assert_eq!(rings_at(&s, &s.timers, until + 10_000, "hall").len(), 1);
+    let rang_at = json!({ "rang_at": until });
+    web_app_says(&s, ID2, first.0, "timer.rang_after_snooze", rang_at);
+    let rename = NewEvent {
+        change: Some(ChangeId("rename".to_owned())),
+        kind: "timer.changed".to_owned(),
+        record_key: Some(format!("timer:{ID2}")),
+        // Its own snooze is the last it knows: set, rang, the server's stop, snoozed.
+        based_on: Some(Version(4)),
+        creates_record: false,
+        by: None,
+        data: json!({ "timer_id": ID2, "label": "Soup" }),
+    };
+    let answer = block_on(log.append_as("kitchen", &LogId::Household, rename)).unwrap();
+    assert!(matches!(answer, Appended::Stored(_)), "{answer:?}");
+}
+
 #[test]
 fn a_late_report_of_a_tablet_keeps_the_snooze_made_on_a_phone() {
     let s = setup_with_a_tablet();
@@ -1225,7 +1586,7 @@ fn gated_with(calendar: FixedOffsetCalendar) -> Gated {
     let timers = TimerService::new(
         db.clone(),
         clock.clone(),
-        Arc::new(directory().add_device(device("porch"), "Porch", None, false)),
+        Arc::new(directory()),
         Arc::new(calendar),
         sender.clone(),
     )

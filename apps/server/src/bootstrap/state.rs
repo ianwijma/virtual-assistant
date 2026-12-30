@@ -263,7 +263,9 @@ impl AppState {
                 notification_calendar.clone(),
                 notifications.clone(),
             )?
-            .with_own_copies(Arc::new(TableCopyHolders::new(database.clone())))
+            .with_own_copies(Arc::new(
+                TableCopyHolders::new(database.clone()).with_connections(connections.clone()),
+            ))
             .with_connections(connections.clone())
             .with_settler(notifications.clone())
             .with_running_items(notifications.clone()),

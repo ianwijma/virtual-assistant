@@ -827,6 +827,12 @@ All of these are in [the digest email](design/technical/server/digest-email.md).
      Reading: no, only the Overview. The browser would put the admin panel in
      the place of Heem, and the call or the words would be lost.
      (from decision 2709) [web app]
+191. A ring covers the whole screen of a personal page (decision 2766), and a
+     card says that one was missed (decision 2768). What shows on a personal
+     page while the browser makes no sound yet?
+     Reading: the whole screen, with "Touch the screen to hear it". Once it is
+     missed the card takes its place, so the page can be used again.
+     (from decisions 2766 and 2768) [web app]
 
 ## 1. Now
 
