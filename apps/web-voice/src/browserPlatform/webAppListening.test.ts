@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import {
   ANSWER_WAIT_MS,
   createWebAppListening,
+  SLOW_SAVE_MS,
   TRY_AGAIN_MS,
 } from "./webAppListening";
 
@@ -70,7 +71,10 @@ test("what was chosen last holds, is saved last, and until it is kept", async ()
   expect(saved()).toEqual([{ while_page_in_view: false }]);
   expect(sound.setWakeWord).toHaveBeenLastCalledWith(false, true);
 
-  await vi.advanceTimersByTimeAsync(ANSWER_WAIT_MS);
+  expect(listening.fault()).toBeUndefined();
+  await vi.advanceTimersByTimeAsync(SLOW_SAVE_MS);
+  expect(listening.fault()).toBe("not_kept");
+  await vi.advanceTimersByTimeAsync(ANSWER_WAIT_MS - SLOW_SAVE_MS);
   expect(listening.fault()).toBe("not_kept");
   listening.tryAgain();
   await vi.advanceTimersByTimeAsync(0);

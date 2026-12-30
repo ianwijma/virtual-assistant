@@ -1,7 +1,11 @@
 import { Setting, Toggle } from "@heem/ui";
 import { useSyncExternalStore } from "react";
 import { usePlatform } from "../platform/PlatformProvider";
-import { IN_VIEW, useHearsInView } from "../settings/WebAppListeningPage";
+import {
+  IN_VIEW,
+  listeningSwitch,
+  useHearsInView,
+} from "../settings/WebAppListeningPage";
 
 const FULL_SCREEN = "Full screen";
 const HEARS = "Hear the wake word";
@@ -36,6 +40,7 @@ export function BrowserSwitches() {
         <Setting title={HEARS} description={IN_VIEW}>
           <Toggle
             aria-label={HEARS}
+            {...listeningSwitch}
             checked={hears}
             onCheckedChange={webAppListening?.choose}
           />

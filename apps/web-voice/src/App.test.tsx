@@ -591,6 +591,23 @@ test("a page that was loaded anew says that it needs a touch, and any touch will
   expect(devices.openMicrophones).toBe(0);
 });
 
+test("the touch that switches the wake word off opens no microphone", async () => {
+  history.replaceState(null, "", "/app/settings/voice/listening");
+  const { say } = await openPage({
+    "device_copy.identity_read": signedInAs,
+    "device_copy.web_app_listening_read": listening(true),
+  });
+  await say(...welcome("d1", "ada"));
+  expect(notHeard()).not.toEqual([]);
+  await act(async () => {
+    fireEvent.click(
+      screen.getByRole("switch", { name: "While Heem is open and in view" }),
+    );
+  });
+  expect(notHeard()).toEqual([]);
+  expect(devices.openedMicrophones).toBe(0);
+});
+
 test("the strip says Muted exactly while home does not hear the person", async () => {
   devices.isAllowed = true;
   const { say, answers, bodiesOf } = await openPage({

@@ -8,6 +8,9 @@ export const TRY_AGAIN_MS = 5000;
 /** A read or a save that takes longer has failed. */
 export const ANSWER_WAIT_MS = 5000;
 
+/** A save that takes longer is told already while it runs. */
+export const SLOW_SAVE_MS = 500;
+
 /**
  * - `unread`: the switch could not be read, so nobody listens, since somebody may
  *   have switched it off. `isOn` is not known.
@@ -104,6 +107,11 @@ export function createWebAppListening(
     if (isSaving) return;
     clearTimeout(tryingAgain);
     isSaving = true;
+    // Most saves are over before anybody could read that they are not.
+    const slow = setTimeout(() => {
+      fault = "not_kept";
+      tell();
+    }, SLOW_SAVE_MS);
     let sent: boolean | undefined;
     let kept: boolean | undefined;
     do {
@@ -112,6 +120,7 @@ export function createWebAppListening(
         while_page_in_view: sent,
       });
     } while (sent !== isOn);
+    clearTimeout(slow);
     isSaving = false;
     fault = kept === sent ? undefined : "not_kept";
     tell();

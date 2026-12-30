@@ -95,6 +95,12 @@ function useListensOn(bridge: Bridge) {
   return { isOn, isRefused, change };
 }
 
+/**
+ * On a switch for the wake word: any other touch on the page may start the
+ * microphone, but one on this switch may be the one that turns it off.
+ */
+export const listeningSwitch = { "data-listening-switch": "" };
+
 export const IN_VIEW = "While Heem is open and in view";
 const LISTENS_ON = "Listen on without the wake word";
 
@@ -130,6 +136,7 @@ export function WebAppListeningPage({
           >
             <Toggle
               aria-label={IN_VIEW}
+              {...listeningSwitch}
               checked={hearsInView}
               onCheckedChange={api.choose}
             />

@@ -316,9 +316,15 @@ export function createBrowserSound({
    */
   const followTouches = (isFollowed: boolean) => {
     for (const touch of TOUCHES) {
-      if (isFollowed) page.addEventListener(touch, tryAgain, true);
-      else page.removeEventListener(touch, tryAgain, true);
+      if (isFollowed) page.addEventListener(touch, onAnyTouch, true);
+      else page.removeEventListener(touch, onAnyTouch, true);
     }
+  };
+  const onAnyTouch = ({ target }: Event) => {
+    // Whoever touches the switch itself may be switching it off: it says so.
+    const isSwitch =
+      target instanceof Element && target.closest("[data-listening-switch]");
+    if (!isSwitch) tryAgain();
   };
 
   const leaveCore = () => {
