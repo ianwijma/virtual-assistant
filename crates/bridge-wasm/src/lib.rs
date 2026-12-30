@@ -19,6 +19,9 @@ pub use browser::WasmBridge;
 mod browser_host;
 
 #[cfg(all(feature = "saved-copy", target_arch = "wasm32"))]
+mod figures;
+
+#[cfg(all(feature = "saved-copy", target_arch = "wasm32"))]
 mod home_fetch;
 
 #[cfg(any(test, target_arch = "wasm32"))]

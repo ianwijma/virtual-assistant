@@ -1,7 +1,7 @@
 // A home for the tests: the first set-up of a real server, and signing in to it.
 import { expect, type Page } from "@playwright/test";
 import type { TestServer } from "../../../apps/web-admin/src/pages/member/e2e/testServer";
-import type { Envelope } from "../src/types/protocol";
+import type { AssistantsListed, Envelope } from "../src/types/protocol";
 import { ask, received } from "./browser";
 
 const EMAIL = "ada@example.org";
@@ -27,7 +27,8 @@ export async function expectConnected(tab: Page) {
  * answer to the one before. Gives the answers. The core of the web app sends
  * nothing but the sign-in until it is signed in, so the first set-up goes this
  * way, as it does from the admin panel. `signin.code` gets the code that
- * `mailedCode` gives.
+ * `mailedCode` gives. `assistants.change` is of the first assistant of the
+ * `assistants.list` right before it, and its body is only what changes.
  */
 async function askServer(
   tab: Page,
@@ -49,10 +50,15 @@ async function askServer(
             const message = messages[answers.length];
             if (!message) return resolve();
             const { type } = message;
-            const body =
-              type === "signin.code"
-                ? { ...message.body, code: await mailedCode() }
-                : message.body;
+            let body = message.body;
+            if (type === "signin.code") {
+              body = { ...body, code: await mailedCode() };
+            }
+            if (type === "assistants.change") {
+              const listed = answers.at(-1)?.body as AssistantsListed;
+              const { assistant, ...record } = listed.assistants[0];
+              body = { assistant, draft: { ...record, ...body } };
+            }
             socket.send(JSON.stringify({ type, id: ++lastId, body }));
           };
           socket.onopen = sendNext;

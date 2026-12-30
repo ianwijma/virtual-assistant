@@ -314,7 +314,7 @@ label = "Own colours"
 textures = { body = "textures/body-own.png", wing = "textures/wing-own.png" }
 cutout = { wing = 0.5 }
 show = ["wings-round"]
-preview = "previews/pattern-own.png"
+preview = "previews/pattern-own.webp"
 
 [[option.choice]]
 name = "monarch"
@@ -322,6 +322,7 @@ label = "Monarch"
 textures = { body = "textures/body-monarch.png", wing = "textures/wing-monarch.png" }
 cutout = { wing = 0.5 }
 show = ["wings-round"]
+preview = "previews/pattern-monarch.webp"
 
 [[option.choice]]
 name = "morpho"
@@ -329,6 +330,7 @@ label = "Blue Morpho"
 textures = { body = "textures/body-morpho.png", wing = "textures/wing-morpho.png" }
 cutout = { wing = 0.5 }
 show = ["wings-round"]
+preview = "previews/pattern-morpho.webp"
 
 [[option.choice]]
 name = "swallowtail"
@@ -336,6 +338,7 @@ label = "Swallowtail"
 textures = { body = "textures/body-swallowtail.png", wing = "textures/wing-swallowtail.png" }
 cutout = { wing = 0.5 }
 show = ["wings-tailed"]
+preview = "previews/pattern-swallowtail.webp"
 
 [[option.choice]]
 name = "peacock"
@@ -343,6 +346,7 @@ label = "Peacock"
 textures = { body = "textures/body-peacock.png", wing = "textures/wing-peacock.png" }
 cutout = { wing = 0.5 }
 show = ["wings-round"]
+preview = "previews/pattern-peacock.webp"
 
 [[option.choice]]
 name = "glasswing"
@@ -350,6 +354,7 @@ label = "Glasswing"
 textures = { body = "textures/body-glasswing.png", wing = "textures/wing-glasswing.png" }
 cutout = { wing = 0.5 }
 show = ["wings-round"]
+preview = "previews/pattern-glasswing.webp"
 
 [[option.choice]]
 name = "emerald"
@@ -357,6 +362,7 @@ label = "Emerald swallowtail"
 textures = { body = "textures/body-emerald.png", wing = "textures/wing-emerald.png" }
 cutout = { wing = 0.5 }
 show = ["wings-tailed"]
+preview = "previews/pattern-emerald.webp"
 
 [[option.choice]]
 name = "emperor"
@@ -364,6 +370,7 @@ label = "Purple Emperor"
 textures = { body = "textures/body-emperor.png", wing = "textures/wing-emperor.png" }
 cutout = { wing = 0.5 }
 show = ["wings-round"]
+preview = "previews/pattern-emperor.webp"
 
 [[option.choice]]
 name = "sunset"
@@ -371,6 +378,7 @@ label = "Sunset"
 textures = { body = "textures/body-sunset.png", wing = "textures/wing-sunset.png" }
 cutout = { wing = 0.5 }
 show = ["wings-tailed"]
+preview = "previews/pattern-sunset.webp"
 
 [[option.choice]]
 name = "orangetip"
@@ -378,3 +386,4 @@ label = "Orange-tip"
 textures = { body = "textures/body-orangetip.png", wing = "textures/wing-orangetip.png" }
 cutout = { wing = 0.5 }
 show = ["wings-round"]
+preview = "previews/pattern-orangetip.webp"

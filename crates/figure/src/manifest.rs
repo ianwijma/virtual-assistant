@@ -145,6 +145,8 @@ pub struct OptionChoice {
     /// Expressions held at a fixed weight while this choice is chosen.
     #[serde(default)]
     pub expressions: BTreeMap<String, f64>,
+    /// The path of the still picture of this choice, relative to the zip root.
+    pub preview: Option<String>,
 }
 
 /// An option a person can choose.
@@ -283,6 +285,35 @@ impl Manifest {
         self.options
             .iter()
             .filter_map(|option| option.choices.first())
+            .collect()
+    }
+
+    /// The path of the still picture for these choices, option name to choice name. An unknown
+    /// or missing choice falls back to the option's first, and a choice without a picture to
+    /// the picture of the first choice.
+    pub fn still_picture_path(&self, choices: &BTreeMap<String, String>) -> Option<&str> {
+        self.options.iter().find_map(|option| {
+            let chosen = option
+                .choices
+                .iter()
+                .find(|choice| choices.get(&option.name) == Some(&choice.name));
+            chosen
+                .and_then(|choice| choice.preview.as_deref())
+                .or_else(|| option.choices.first()?.preview.as_deref())
+        })
+    }
+
+    /// The choices that have no still picture, as `option/choice`.
+    pub fn choices_without_picture(&self) -> Vec<String> {
+        self.options
+            .iter()
+            .flat_map(|option| {
+                option
+                    .choices
+                    .iter()
+                    .filter(|choice| choice.preview.is_none())
+                    .map(|choice| format!("{}/{}", option.name, choice.name))
+            })
             .collect()
     }
 }

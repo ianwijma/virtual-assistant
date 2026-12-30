@@ -348,7 +348,9 @@ in [the research](../../../reference/ios.md#the-web-app-on-an-iphone).
   `@pixiv/three-vrm` on a canvas, through WebGL 2, with the pose from the
   Rust core. See [the figure framework](../figure/README.md). Where the
   browser cannot draw it, a still picture takes its place, and the buttons,
-  the captions and the chat keep working.
+  the captions and the chat keep working. The browser keeps the figure's
+  package with the saved copy. The page tells home that it shows a live
+  character only where the browser has WebGL 2.
 - **It comes with the server.** The server's package holds the page in the
   folder `web-app`, next to the program and the admin panel. An update
   brings the page of the new version, and a step back the page of the old

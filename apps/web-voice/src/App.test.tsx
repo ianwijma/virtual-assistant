@@ -50,7 +50,7 @@ vi.mock("./sound/soundDevices", async (original) => {
 });
 
 afterEach(() => {
-  // First: it closes a microphone that a test left open.
+  // Before the count: it closes a microphone that is still open.
   cleanup();
   devices.openMicrophones = 0;
   devices.isRefused = false;
@@ -539,6 +539,17 @@ test("a call that is lost with its connection is told once home is back, and cal
   ]);
   expect(devices.openMicrophones).toBe(1);
   expect(lost()).toBeNull();
+});
+
+test("a lost call can be tried again when home refuses the next one", async () => {
+  const { say, answers, bodiesOf } = await startCall();
+  await say("session.connect_failed", {});
+  await say(...welcome("d1", "ada"));
+  answers["call.start"] = ["permission.denied", { action: "call.start" }];
+  await press("Call again");
+  expect(bodiesOf("call.start")).toHaveLength(2);
+  expect(devices.openMicrophones).toBe(0);
+  expect(lost()).toBeTruthy();
 });
 
 test("a call that was ended is not told as lost", async () => {

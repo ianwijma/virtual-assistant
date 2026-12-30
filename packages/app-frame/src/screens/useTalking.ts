@@ -61,15 +61,17 @@ export function useTalking(
   const [callStart, setCallStart] = useState<number>();
   // The assistant of a call whose connection dropped, until a call starts.
   const [lostCall, setLostCall] = useState<ShownAssistant>();
-  // Set for a start that is not with the assistant that is shown.
-  const startWith = useRef<ShownAssistant>(undefined);
+  // The same, while home has not refused the call that came after it.
+  const lostBefore = useRef<ShownAssistant>(undefined);
+  /** The assistant of the call that starts. */
+  const startWith = useRef("");
   const call = useCall({
     onStart: () => {
+      lostBefore.current = lostCall;
       setLostCall(undefined);
       startId.current = bridge.send("call.start", {
-        assistant: startWith.current?.assistantId ?? assistantId,
+        assistant: startWith.current,
       });
-      startWith.current = undefined;
       setCallStart(startId.current);
     },
     onMute: (muted) => bridge.send("call.mute", { muted }),
@@ -169,7 +171,10 @@ export function useTalking(
     };
     const stops = [
       bridge.on("permission.denied", (_, envelope) => {
-        if (ofThisCall(envelope.re)) resetCall();
+        if (!ofThisCall(envelope.re)) return;
+        resetCall();
+        // Such as a home that has just started: the person can try again.
+        setLostCall(lostBefore.current);
       }),
       // Any other `voice.closed` leaves the call on: a typed turn in it that
       // ends, or the late end of an earlier call.
@@ -191,6 +196,14 @@ export function useTalking(
       for (const stop of stops) stop();
     };
   }, [bridge, resetCall]);
+
+  const startWithAssistant = (id: string, name = "Assistant") => {
+    if (id === "" || !signedIn) return false;
+    setCallAssistant({ assistantId: id, name });
+    startWith.current = id;
+    call.startCall();
+    return true;
+  };
 
   const live = call.callOn || conversationOpen;
   const heard = owner !== undefined && (serverHears || owner.talkKeyOn);
@@ -219,19 +232,12 @@ export function useTalking(
     /** The assistant of a call that ended because the connection was lost. */
     lostCall,
     /**
-     * Start a call, with the assistant that is shown unless another is given.
-     * False when it cannot.
+     * Start a call with the assistant that is shown. False when it cannot. It
+     * takes nothing: a button may give it its click.
      */
-    start: (again?: ShownAssistant) => {
-      const { assistantId: id = "", name = "Assistant" } = again ?? {
-        assistantId,
-        name: assistantName,
-      };
-      if (id === "" || !signedIn) return false;
-      setCallAssistant({ assistantId: id, name });
-      startWith.current = { assistantId: id };
-      call.startCall();
-      return true;
-    },
+    start: () => startWithAssistant(assistantId, assistantName),
+    /** The same, with the assistant of the lost call. */
+    callAgain: () =>
+      startWithAssistant(lostCall?.assistantId ?? "", lostCall?.name),
   };
 }

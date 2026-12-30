@@ -3,6 +3,7 @@
 
 use heem_core::ports::PortError;
 use heem_protocol::clipboard::{CLIPBOARD_CONTENT_ROUTE, MAX_CLIPBOARD_CONTENT_BYTES};
+use heem_protocol::figure_files::{FIGURE_PACKAGE_MAX_BYTES, figure_package_path};
 use heem_protocol::wallpapers::WALLPAPER_PICTURE_MAX_BYTES;
 
 /// The largest photo the server keeps: 2 MB.
@@ -41,6 +42,14 @@ pub fn wallpaper_picture_route(picture_id: &str) -> Option<HomeFileRoute> {
     })
 }
 
+/// The zip of a figure package. None: not a hash, so there is no package.
+pub fn figure_package_route(package_hash: &str) -> Option<HomeFileRoute> {
+    is_plain_token(package_hash).then(|| HomeFileRoute {
+        path: figure_package_path(package_hash),
+        max_bytes: FIGURE_PACKAGE_MAX_BYTES,
+    })
+}
+
 /// The bytes of a clipboard item.
 pub fn clipboard_content_route(clipboard_item_id: &str) -> Result<HomeFileRoute, PortError> {
     if !is_plain_token(clipboard_item_id) {
@@ -61,8 +70,13 @@ mod tests {
         for id in ["", "../people", "a/b", "a?b", "a%2fb"] {
             assert_eq!(person_photo_route(id), None);
             assert_eq!(wallpaper_picture_route(id), None);
+            assert_eq!(figure_package_route(id), None);
             assert!(clipboard_content_route(id).is_err());
         }
+        assert_eq!(
+            figure_package_route("ab12").unwrap().path,
+            "/figures/ab12.zip"
+        );
         assert_eq!(person_photo_route("p-1").unwrap().path, "/people/p-1/photo");
         assert_eq!(
             clipboard_content_route("c_1").unwrap().path,
