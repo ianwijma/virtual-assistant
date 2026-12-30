@@ -4,6 +4,7 @@
 // work.
 import type { Bridge, Capabilities, MessageId, Messages } from "@heem/bridge";
 import type { CoreSound, Recorded, TakeKind } from "@heem/bridge/core-sound";
+import { TOUCHES } from "../touches";
 import {
   MicrophoneError,
   type MicrophoneFailure,
@@ -33,9 +34,6 @@ export const ALLOWING_WAIT_MS = 5000;
 
 /** Why the microphone is wanted. It goes to one of them at a time, the first. */
 type Purpose = "recording" | "call" | "wake_word";
-
-/** A touch anywhere: a browser takes these as leave to play. */
-const TOUCHES = ["click", "touchend", "keydown"] as const;
 
 export interface RecordingEvents {
   onRecorded(recorded: Recorded): void;

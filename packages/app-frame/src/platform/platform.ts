@@ -147,8 +147,10 @@ export interface AppPlatform {
   appUpdate?: AppUpdateApi;
   /** What a phone or tablet keeps itself. */
   phoneSettings?: PhoneSettingsApi;
-  /** When a personal web app hears the wake word. */
+  /** When a web app hears the wake word. */
   webAppListening?: WebAppListeningApi;
+  /** The switch "Full screen" of a household page. Only a browser has it. */
+  fullScreenSwitch?: FullScreenSwitch;
   /** What a person chooses about the assistant's own window. */
   assistantWindowSettings?: AssistantWindowApi;
 
@@ -226,6 +228,15 @@ export interface PageAddresses {
 export interface FullScreen {
   set(on: boolean): void;
   toggle(): void;
+}
+
+/** The same functions as long as the page lives, to be called on their own. */
+export interface FullScreenSwitch {
+  subscribe: (listener: () => void) => () => void;
+  /** Undefined where the browser cannot, or has no bars to hide. */
+  isOn: () => boolean | undefined;
+  /** Call it in the touch itself: the browser allows it only then. */
+  choose: (isOn: boolean) => void;
 }
 
 /** The brightness and volume of a household tablet, each from 0 to 100. */

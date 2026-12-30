@@ -1,7 +1,11 @@
 // A home for the tests: the first set-up of a real server, and signing in to it.
 import { expect, type Page } from "@playwright/test";
 import type { TestServer } from "../../../apps/web-admin/src/pages/member/e2e/testServer";
-import type { AssistantsListed, Envelope } from "../src/types/protocol";
+import type {
+  AssistantsListed,
+  Envelope,
+  WaitingDevices,
+} from "../src/types/protocol";
 import { ask, received } from "./browser";
 
 const EMAIL = "ada@example.org";
@@ -29,6 +33,8 @@ export async function expectConnected(tab: Page) {
  * way, as it does from the admin panel. `signin.code` gets the code that
  * `mailedCode` gives. `assistants.change` is of the first assistant of the
  * `assistants.list` right before it, and its body is only what changes.
+ * `devices.approve` is of the first device of the `devices.list_waiting` right
+ * before it.
  */
 async function askServer(
   tab: Page,
@@ -58,6 +64,10 @@ async function askServer(
               const listed = answers.at(-1)?.body as AssistantsListed;
               const { assistant, ...record } = listed.assistants[0];
               body = { assistant, draft: { ...record, ...body } };
+            }
+            if (type === "devices.approve") {
+              const waiting = answers.at(-1)?.body as WaitingDevices;
+              body = { device: waiting.devices[0]?.device };
             }
             socket.send(JSON.stringify({ type, id: ++lastId, body }));
           };
@@ -90,6 +100,41 @@ async function askServer(
   );
 }
 
+const hello: ServerMessage = {
+  type: "session.hello",
+  body: {
+    version: { major: 1, minor: 0 },
+    app_version: "test",
+    capabilities: { screen: true, text_input: true },
+  },
+};
+
+/** The admin approves the one device that waits, on a connection of their own. */
+export async function approveWaitingDevice(tab: Page, server: TestServer) {
+  const mailsBefore = server.mail.countTo(EMAIL);
+  const answers = await askServer(
+    tab,
+    [
+      hello,
+      { type: "signin.email", body: { email: EMAIL } },
+      { type: "signin.code", body: { email: EMAIL } },
+      {
+        type: "signin.register",
+        body: {
+          kind: "personal",
+          form: "admin_panel",
+          name: "Panel",
+          capabilities: { screen: true },
+        },
+      },
+      { type: "devices.list_waiting", body: {} },
+      { type: "devices.approve", body: {} },
+    ],
+    () => server.mail.codeTo(EMAIL, mailsBefore),
+  );
+  expect(answers.at(-1)?.type).toBe("devices.done");
+}
+
 /**
  * The whole first set-up: the server signs in no web app before that. `more` is
  * sent after it, as the first admin. Gives the answers to that.
@@ -103,14 +148,7 @@ export async function setUpHome(
 ) {
   const address = "casa.invalid";
   const setUp: ServerMessage[] = [
-    {
-      type: "session.hello",
-      body: {
-        version: { major: 1, minor: 0 },
-        app_version: "test",
-        capabilities: { screen: true, text_input: true },
-      },
-    },
+    hello,
     {
       type: "setup.mail_account",
       body: {

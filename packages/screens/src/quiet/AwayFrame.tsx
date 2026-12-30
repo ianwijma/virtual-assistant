@@ -1,31 +1,61 @@
 import type { Bridge } from "@heem/bridge";
 import { OutOfReachBanner } from "@heem/ui";
 import type { CSSProperties, ReactNode } from "react";
+import {
+  type IdleDarkness,
+  isDarkStep,
+  readableOpacity,
+} from "../idle/darkness";
 import { QuietProvider, useQuiet } from "./QuietProvider";
 import { useMeasuredHeight } from "./useMeasuredHeight";
 
-function Frame({ children }: { children: ReactNode }) {
+type FrameProps = {
+  /**
+   * What else there is to say in the place of the banner. The banner goes before
+   * it, so there is one bar at a time.
+   */
+  notice?: ReactNode;
+  /** The step of the dark that the notice dims with, on the idle screen. */
+  noticeDarkness?: IdleDarkness;
+  children: ReactNode;
+};
+
+const bar = "flex-none pt-[var(--safe-top,0px)] text-text";
+
+function Frame({ notice, noticeDarkness = "day", children }: FrameProps) {
   const quiet = useQuiet();
   const [barRef, barHeight] = useMeasuredHeight();
+  const isDark = isDarkStep(noticeDarkness);
+  const hasBar = quiet.away || Boolean(notice);
   return (
     <div
       className="flex h-dvh w-full flex-col overflow-hidden"
       style={{ "--away-bar-h": `${barHeight}px` } as CSSProperties}
     >
       {quiet.away ? (
-        <div
-          ref={barRef}
-          className="flex-none bg-bg pt-[var(--safe-top,0px)] text-text"
-        >
+        <div ref={barRef} className={`${bar} bg-bg`}>
           <OutOfReachBanner
             savedAt={quiet.savedAt}
             onTryAgain={quiet.tryAgain}
           />
         </div>
+      ) : notice ? (
+        <div
+          ref={barRef}
+          // Black behind it, as behind the idle screen.
+          className={`${bar} ${isDark ? "dark bg-[#000]" : "bg-bg"}`}
+        >
+          <div
+            className="transition-opacity duration-slow ease-standard"
+            style={{ opacity: readableOpacity[noticeDarkness] }}
+          >
+            {notice}
+          </div>
+        </div>
       ) : null}
       {/* The bar keeps clear of the system bar, so the screen under it need not. */}
       <div
-        className={`relative min-h-[0] flex-1 ${quiet.away ? "[--safe-top:0px]" : ""}`}
+        className={`relative min-h-[0] flex-1 ${hasBar ? "[--safe-top:0px]" : ""}`}
       >
         {children}
       </div>
@@ -42,16 +72,15 @@ function Frame({ children }: { children: ReactNode }) {
 export function AwayFrame({
   bridge,
   onReachHome,
-  children,
-}: {
+  ...frame
+}: FrameProps & {
   bridge: Bridge;
   /** As for `QuietProvider`. */
   onReachHome?: () => void;
-  children: ReactNode;
 }) {
   return (
     <QuietProvider bridge={bridge} onReachHome={onReachHome}>
-      <Frame>{children}</Frame>
+      <Frame {...frame} />
     </QuietProvider>
   );
 }

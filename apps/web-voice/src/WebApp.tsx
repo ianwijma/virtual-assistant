@@ -10,7 +10,11 @@ import { OutOfReachBanner } from "@heem/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BrowserFrame } from "./BrowserFrame";
 import type { CoreEvents } from "./bridge";
-import { type BrowserPlatform, platformOfFrame } from "./browserPlatform";
+import {
+  type BrowserPlatform,
+  type FramePlatform,
+  platformOfFrame,
+} from "./browserPlatform";
 import { capabilities } from "./browserPlatform/capabilities";
 import { FirstScreen } from "./FirstScreen";
 import {
@@ -90,7 +94,7 @@ export function WebApp({
   const [opened, setOpened] = useState<{
     bridge: Bridge;
     wiring: ReturnType<typeof startAppFrame>;
-    framePlatform: AppPlatform;
+    framePlatform: FramePlatform;
     sound: BrowserSound;
   }>();
   // Set while home has this browser signed in on the open connection.

@@ -1,4 +1,4 @@
-//! When a personal web app hears the wake word, as its person chose.
+//! When a web app hears the wake word, as whoever uses it chose.
 
 use heem_bridge::relay::DeviceCopyReply;
 use heem_protocol::Envelope;

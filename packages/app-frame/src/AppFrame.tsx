@@ -14,7 +14,14 @@ import {
   useMusicPlayer,
   useSheetIsOpen,
 } from "@heem/ui";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useShownAccent } from "./accent/useShownAccent";
 import { watchAssignedAssistant } from "./chat/conversation";
 import { enrolmentAppOf } from "./enrolment/enrolmentApp";
@@ -212,6 +219,8 @@ export type AppFrameProps = Pick<
   setUpAs?: "personal" | "household";
   /** See `HouseholdReset`. */
   isPageOutdated?: boolean;
+  /** See `TabletRoot`. */
+  idleNotice?: ReactNode;
   /** Goes through the set-up by itself. */
   walk?: boolean;
   /** What `startAppFrame` gave: the same object as long as the page lives. */
@@ -235,6 +244,7 @@ export function AppFrame({
   assistantWindow,
   callNotice,
   wakeWordNotice,
+  idleNotice,
   // What the app around the frame knows of the sound of a call.
   listeningNow: soundOfCall,
   initialListeningDraft,
@@ -906,6 +916,8 @@ export function AppFrame({
               listeningNow={listeningNow}
               soundOfCall={soundOfCall}
               callNotice={callNotice}
+              wakeWordNotice={wakeWordNotice}
+              idleNotice={idleNotice}
               onReachHome={onReachHome}
               playback={playback}
               onCard={onCard}

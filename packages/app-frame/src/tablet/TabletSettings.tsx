@@ -18,6 +18,7 @@ import {
   saveDeviceSetting,
 } from "../screens/usePinnedAreas";
 import { deviceForm } from "../setup/device-form";
+import { BrowserSwitches } from "./BrowserSwitches";
 import { ComputerComfortRows } from "./ComputerComfortRows";
 import { type TabletAccent, TabletAccentPage } from "./TabletAccentPage";
 import {
@@ -350,6 +351,7 @@ export function TabletSettings({
           ) : null}
         </>
       ) : null}
+      <BrowserSwitches />
       <TabletAdminSection
         bridge={bridge}
         reset={reset}

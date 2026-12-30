@@ -92,7 +92,7 @@ function useListensOn(bridge: Bridge) {
   return { isOn, isRefused, change };
 }
 
-const IN_VIEW = "While Heem is open and in view";
+export const IN_VIEW = "While Heem is open and in view";
 const LISTENS_ON = "Listen on without the wake word";
 
 /**

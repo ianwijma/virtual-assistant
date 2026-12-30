@@ -1,4 +1,4 @@
-//! When a personal web app hears the wake word (`web_app_listening_setting`).
+//! When a web app hears the wake word (`web_app_listening_setting`).
 
 use heem_core::ports::PortError;
 use heem_protocol::ids::Timestamp;
@@ -8,10 +8,11 @@ use super::signed_in_device::HOME_REMOVED_DEVICE;
 use super::{DeviceStore, port_error};
 
 impl DeviceStore {
-    /// Whether this web app hears the wake word while its page is in view. Not
-    /// until the person says so, nor once home has removed the device.
+    /// Whether this web app hears the wake word while its page is in view. Until
+    /// somebody chose, a household one does (decision 2749) and a personal one does
+    /// not. None does once home has removed the device.
     pub fn web_app_listens_in_view(&self) -> Result<bool, PortError> {
-        let kept = self
+        let chosen = self
             .lock()?
             .query_row(
                 &format!(
@@ -23,7 +24,10 @@ impl DeviceStore {
             )
             .optional()
             .map_err(port_error)?;
-        Ok(kept.unwrap_or(false))
+        match chosen {
+            Some(listens) => Ok(listens),
+            None => self.signed_in_household(),
+        }
     }
 
     /// Keep whether it does.
@@ -50,8 +54,28 @@ impl DeviceStore {
 mod tests {
     use futures::executor::block_on;
     use heem_core::ports::storage::SignInStore;
+    use heem_protocol::ids::PersonId;
 
     use super::*;
+
+    #[test]
+    fn until_somebody_chose_only_a_household_web_app_listens() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = DeviceStore::open(dir.path().join("device.sqlite")).unwrap();
+        let sam = PersonId("sam".to_owned());
+        store.keep_signed_in_person(Some(&sam)).unwrap();
+        assert!(!store.web_app_listens_in_view().unwrap());
+        store.keep_signed_in_person(None).unwrap();
+        assert!(store.web_app_listens_in_view().unwrap());
+
+        store.mark_home_removed_device().unwrap();
+        assert!(!store.web_app_listens_in_view().unwrap());
+        store.keep_signed_in_person(None).unwrap();
+        store
+            .keep_web_app_listens_in_view(false, Timestamp(1))
+            .unwrap();
+        assert!(!store.web_app_listens_in_view().unwrap());
+    }
 
     #[test]
     fn a_web_app_listens_only_for_who_switched_it_on() {

@@ -10,6 +10,31 @@ export type NightScreen = "clock" | "figure_asleep";
 export type IdleFigureRest = "awake" | "asleep" | "hidden";
 
 /**
+ * How much shows at each step of the dark of what has to stay readable: the
+ * clock, and a bar across the top.
+ */
+export const readableOpacity: Record<IdleDarkness, number> = {
+  day: 1,
+  dusk: 0.9,
+  night: 0.7,
+  dark: 0.45,
+};
+
+/** With `figure_asleep` it stops at night: the screen is never fully black. */
+export function shownDarkness(
+  darkness: IdleDarkness,
+  nightScreen: NightScreen,
+): IdleDarkness {
+  return nightScreen === "figure_asleep" && darkness === "dark"
+    ? "night"
+    : darkness;
+}
+
+/** From the night on the text is light on black. */
+export const isDarkStep = (shown: IdleDarkness) =>
+  shown === "night" || shown === "dark";
+
+/**
  * The figure sleeps at the night step, when it is night (see `isNight`) and no
  * timer or alarm rings. At "dark" only the clock is left.
  */
