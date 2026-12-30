@@ -113,7 +113,6 @@ export function WebAppListeningPage({
   const hearsInView = useHearsInView(api);
   const listensOn = useListensOn(bridge);
   const [isNotKept, setIsNotKept] = useState(false);
-  if (hearsInView === undefined) return null;
   const chooseInView = (isOn: boolean) => {
     setIsNotKept(false);
     api.choose(isOn).catch(() => setIsNotKept(true));
@@ -124,18 +123,21 @@ export function WebAppListeningPage({
         <Banner kind="error">Your changes were not saved. Try again.</Banner>
       ) : null}
       {notice}
-      <SettingsGroup heading="Hears the wake word">
-        <Setting
-          title={IN_VIEW}
-          description="Whoever says it counts as you. The browser shows that the microphone is on."
-        >
-          <Toggle
-            aria-label={IN_VIEW}
-            checked={hearsInView}
-            onCheckedChange={chooseInView}
-          />
-        </Setting>
-      </SettingsGroup>
+      {/* A switch that could not be read is not shown as off. */}
+      {hearsInView === undefined ? null : (
+        <SettingsGroup heading="Hears the wake word">
+          <Setting
+            title={IN_VIEW}
+            description="Whoever says it counts as you. The browser shows that the microphone is on."
+          >
+            <Toggle
+              aria-label={IN_VIEW}
+              checked={hearsInView}
+              onCheckedChange={chooseInView}
+            />
+          </Setting>
+        </SettingsGroup>
+      )}
       <SettingsGroup heading="After an answer">
         <Setting
           title={LISTENS_ON}
