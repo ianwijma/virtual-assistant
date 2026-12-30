@@ -10,6 +10,9 @@ function partsOf(version: string): number[] | undefined {
   );
 }
 
+export const isVersion = (text: unknown): text is string =>
+  typeof text === "string" && partsOf(text) !== undefined;
+
 /** False too when one of them is no version. */
 export function isOlderVersion(version: string, than: string): boolean {
   const ours = partsOf(version);

@@ -1,13 +1,16 @@
 // The built web app on the real server opens from the browser while the server is
 // off, is replaced as a whole, and never locks a browser to a page that is old or
-// broken. One test, since the browser has to be set up first.
+// broken, or to another address than the household's.
 import {
   type BrowserContext,
   type BrowserType,
   expect,
   type Page,
 } from "@playwright/test";
-import { startTestServer } from "../../../apps/web-admin/src/pages/member/e2e/testServer";
+import {
+  startTestServer,
+  type TestServer,
+} from "../../../apps/web-admin/src/pages/member/e2e/testServer";
 import {
   area,
   confirmAction,
@@ -19,16 +22,29 @@ import {
 } from "../../../apps/web-admin/src/pages/member/e2e/webAppSteps";
 import { inBrowser, openTab, profilePath, test } from "./browser";
 import { setUpHome } from "./home";
-import { makeOtherPage, marksOf } from "./other-page";
+import {
+  makeOtherPage,
+  markOfPage,
+  marksOf,
+  OLDER_THAN_REAL,
+  type OtherPage,
+  REAL_VERSION,
+  serverOf,
+} from "./other-page";
 import { SERVER_PORT } from "./page-address";
 import { HOUSEHOLD_HOST } from "./talking";
+import { receivedOf, trace } from "./waking";
 
-const TEST_WAIT_MS = 300_000;
+const TEST_WAIT_MS = 240_000;
 /** A whole page comes in, from a server that is built for debugging. */
 const KEEP_WAIT_MS = 60_000;
-const NEWER = "999.0.0";
-const OLDER = "0.0.0";
-const NO_MARKS = { page: undefined, file: undefined };
+/** The core waits up to 30 seconds between two tries. */
+const RETRY_WAIT_MS = 60_000;
+
+// Both newer than the core in the page, which goes on with a newer server only.
+const FIRST = "100.0.0";
+const NEWER = "200.0.0";
+const marked = (version: string) => ({ page: version, file: version });
 
 const CACHE_PREFIX = "heem.web-app.page.";
 const CORE_WORKER = "/app/heem-bridge-worker.js";
@@ -36,18 +52,21 @@ const CORE_WORKER = "/app/heem-bridge-worker.js";
 /** Set in a tab: its next page cannot start its core. */
 const NO_CORE_KEY = "test.no-core";
 
-/**
- * While the server is off, each browser tells it in its own words. The last one is
- * the worker's, which some browsers show in the page.
- */
+/** What a browser says while the server is off, and of a worker that is refused. */
 const EXPECTED_ERROR = new RegExp(
-  `${HOUSEHOLD_HOST}|net::ERR_|Failed to load resource|NetworkError|is older than the page`,
+  [
+    `wss://${HOUSEHOLD_HOST}:${SERVER_PORT}/connection`,
+    "Failed to load resource: net::ERR_(CONNECTION_(REFUSED|RESET|CLOSED)|EMPTY_RESPONSE)",
+    `ServiceWorker for scope .https://${HOUSEHOLD_HOST}:${SERVER_PORT}/app/`,
+    "is older than the page in use here",
+  ].join("|"),
 );
 
 /** One browser, in which the household's address leads to the test server. */
 const inWebAppBrowser = <T>(
   browserType: BrowserType,
   work: (context: BrowserContext) => Promise<T>,
+  profileName = "web-app",
 ) =>
   inBrowser(
     browserType,
@@ -67,11 +86,33 @@ const inWebAppBrowser = <T>(
       }, NO_CORE_KEY);
       return work(context);
     },
-    "web-app",
+    profileName,
     EXPECTED_ERROR,
     [`--host-resolver-rules=MAP ${HOUSEHOLD_HOST} 127.0.0.1`],
     { "network.dns.localDomains": HOUSEHOLD_HOST },
   );
+
+const addressOf = (server: TestServer) =>
+  webAppAddress(server).replace("heem.invalid", HOUSEHOLD_HOST);
+
+const openAt = async (context: BrowserContext, address: string) => {
+  const tab = await context.newPage();
+  await tab.goto(address);
+  return tab;
+};
+
+const setUpHomeOf = (browserType: BrowserType, server: TestServer) =>
+  inBrowser(
+    browserType,
+    async (context) => setUpHome(await openTab(context), server),
+    "set-up",
+  );
+
+/** An update or a step back of the server. */
+async function changeOver(server: TestServer, to: OtherPage) {
+  await server.stopForNow();
+  await server.startAgain(serverOf(to));
+}
 
 /** Each page that is whole in the browser: its version, and how many files. */
 const keptPages = (tab: Page) =>
@@ -88,72 +129,118 @@ const keptPages = (tab: Page) =>
     return pages;
   }, CACHE_PREFIX);
 
-const expectKept = (tab: Page, pages: { version: string; files: number }[]) =>
-  expect.poll(() => keptPages(tab), { timeout: KEEP_WAIT_MS }).toEqual(pages);
+/** The browser has the page of this version, only that one, and uses it. */
+async function isKept(tab: Page, version: string) {
+  await expect
+    .poll(() => keptPages(tab), { timeout: KEEP_WAIT_MS })
+    .toEqual([{ version, files: expect.any(Number) }]);
+  await expect
+    .poll(() => tab.evaluate(() => navigator.serviceWorker.controller !== null))
+    .toBe(true);
+}
 
-/** The worker that runs answers for this tab. */
-const isControlled = (tab: Page) =>
-  tab.evaluate(() => navigator.serviceWorker.controller !== null);
-
-/** Another worker has its whole page in, and waits. */
-const isNewerWaiting = (tab: Page) =>
+/**
+ * Asks for the worker that home has now. Gives how it ended, or nothing when the
+ * browser has it already.
+ */
+const fetchWorker = (tab: Page) =>
   tab.evaluate(async () => {
     const registration = await navigator.serviceWorker.getRegistration();
-    return Boolean(registration?.waiting);
-  });
-
-/** Ask for a newer worker and wait until that one is in, or refused. */
-const lookForNewer = (tab: Page) =>
-  tab.evaluate(async () => {
-    const registration = await navigator.serviceWorker.getRegistration();
-    await registration?.update();
-    const next = registration?.installing;
-    if (!next) return;
-    await new Promise<void>((resolve) => {
-      const look = () => {
-        if (next.state !== "installing") resolve();
-      };
-      next.addEventListener("statechange", look);
-      look();
+    if (!registration) throw new Error("no worker is here");
+    const found = new Promise<ServiceWorker>((resolve) => {
+      registration.addEventListener("updatefound", () => {
+        if (registration.installing) resolve(registration.installing);
+      });
     });
+    // A browser may reject this for a worker that refuses: its state tells.
+    await registration.update().catch(() => {});
+    const worker = await Promise.race([
+      found,
+      new Promise<undefined>((resolve) => {
+        setTimeout(() => resolve(undefined), 5000);
+      }),
+    ]);
+    if (!worker) return undefined;
+    while (worker.state === "installing") {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    return worker.state;
   });
+
+/** Home has a newer page, and it is stored next to the one in use. */
+async function newerWaits(tab: Page, versions: string[]) {
+  await fetchWorker(tab);
+  await expect
+    .poll(
+      async () => (await keptPages(tab)).map(({ version }) => version).sort(),
+      { timeout: KEEP_WAIT_MS },
+    )
+    .toEqual(versions);
+  await expect
+    .poll(() =>
+      tab.evaluate(async () =>
+        Boolean((await navigator.serviceWorker.getRegistration())?.waiting),
+      ),
+    )
+    .toBe(true);
+}
+
+/** The page cannot start, and the person touches "Try again". */
+async function tryAgainAfterFault(tab: Page) {
+  await tab.evaluate((key) => sessionStorage.setItem(key, "1"), NO_CORE_KEY);
+  await tab.reload();
+  await expect(heading(tab, "Heem could not start")).toBeVisible();
+  await tab.evaluate((key) => sessionStorage.removeItem(key), NO_CORE_KEY);
+  await tryAgain(tab).click();
+  await expect(heading(tab, "Heem could not start")).toHaveCount(0);
+}
+
+/**
+ * A tab that was reloaded with Shift held: no worker answers for it. Only Chromium
+ * lets a test do that.
+ */
+async function openPastWorker(context: BrowserContext, address: string) {
+  const tab = await openAt(context, address);
+  const browser = await context.newCDPSession(tab);
+  await Promise.all([
+    tab.waitForEvent("load"),
+    browser.send("Page.reload", { ignoreCache: true }),
+  ]);
+  const isControlled = await tab.evaluate(async () => {
+    Object.assign(window, { isBeforeChange: true });
+    // The page asked for it before this, so it knows that there is one.
+    await navigator.serviceWorker.getRegistration();
+    return navigator.serviceWorker.controller !== null;
+  });
+  expect(isControlled).toBe(false);
+  return tab;
+}
 
 test("the web app opens without its server, and is replaced as a whole", async ({
   browserType,
 }) => {
   test.setTimeout(TEST_WAIT_MS);
+  const first = await makeOtherPage(profilePath("first-page"), FIRST);
   const newer = await makeOtherPage(profilePath("newer-page"), NEWER);
-  const older = await makeOtherPage(profilePath("older-page"), OLDER);
-  const server = await startTestServer({ httpsPort: SERVER_PORT });
-  const address = webAppAddress(server).replace("heem.invalid", HOUSEHOLD_HOST);
-  const newTab = async (context: BrowserContext, path = "") => {
-    const tab = await context.newPage();
-    await tab.goto(address + path);
-    return tab;
-  };
-  /** The app shows, with or without home. */
-  const isOpen = (tab: Page) => expect(area(tab, "Overview")).toBeVisible();
+  const server = await startTestServer({
+    httpsPort: SERVER_PORT,
+    ...serverOf(first),
+  });
+  const address = addressOf(server);
 
   try {
-    await inBrowser(
-      browserType,
-      async (context) => setUpHome(await openTab(context), server),
-      "set-up",
-    );
+    await setUpHomeOf(browserType, server);
 
-    const first = await inWebAppBrowser(browserType, async (context) => {
-      const tab = await newTab(context);
+    const kept = await inWebAppBrowser(browserType, async (context) => {
+      const tab = await openAt(context, address);
       await setUpAsPersonal(tab, server, "Laptop");
-      await expect
-        .poll(() => keptPages(tab), { timeout: KEEP_WAIT_MS })
-        .toHaveLength(1);
-      const kept = await keptPages(tab);
-      await expect.poll(() => isControlled(tab)).toBe(true);
+      await isKept(tab, FIRST);
+      const pages = await keptPages(tab);
 
       await test.step("without the server each address opens its page", async () => {
         await server.stopForNow();
         await tab.goto(address);
-        await isOpen(tab);
+        await expect(area(tab, "Overview")).toBeVisible();
         await tab.goto(`${address}lists`);
         await expect(
           tab.getByRole("button", { name: "New list" }),
@@ -191,17 +278,24 @@ test("the web app opens without its server, and is replaced as a whole", async (
         expect(answered).toEqual(["/app/index.html"]);
         await other.close();
       });
-      return kept;
+      return pages;
     });
 
     await inWebAppBrowser(browserType, async (context) => {
-      let tab = await newTab(context);
-      await test.step("also without it in a browser that was closed and opened", async () => {
-        await isOpen(tab);
-        expect(await marksOf(tab)).toEqual(NO_MARKS);
+      const tab = await openAt(context, address);
+      await test.step("also in a browser that was closed and opened", async () => {
+        await expect(area(tab, "Overview")).toBeVisible();
+        expect(await marksOf(tab)).toEqual(marked(FIRST));
       });
 
       await server.startAgain();
+      const isWholeAgain = async () => {
+        await tab.goto(address);
+        await isSetUpAsPersonal(tab);
+        await expect
+          .poll(() => keptPages(tab), { timeout: KEEP_WAIT_MS })
+          .toEqual(kept);
+      };
       await test.step("a file that is missing comes from home, and is kept again", async () => {
         await tab.evaluate(
           async ([prefix, file]) => {
@@ -212,73 +306,44 @@ test("the web app opens without its server, and is replaced as a whole", async (
           },
           [CACHE_PREFIX, CORE_WORKER] as const,
         );
-        await tab.goto(address);
-        await isSetUpAsPersonal(tab);
-        await expectKept(tab, first);
+        await isWholeAgain();
       });
-
       await test.step("and so does a whole page that the browser deleted", async () => {
         await tab.evaluate(async (prefix) => {
           for (const name of await caches.keys()) {
             if (name.startsWith(prefix)) await caches.delete(name);
           }
         }, CACHE_PREFIX);
-        await tab.goto(address);
-        await isSetUpAsPersonal(tab);
-        await expectKept(tab, first);
+        await isWholeAgain();
       });
 
-      const [{ files } = { files: 0 }] = first;
       await test.step("a newer page waits, and then comes whole", async () => {
-        await server.stopForNow();
-        await server.startAgain({ webAppDir: newer });
-        await lookForNewer(tab);
-        await expect
-          .poll(() => isNewerWaiting(tab), { timeout: KEEP_WAIT_MS })
-          .toBe(true);
+        await changeOver(server, newer);
+        await newerWaits(tab, [FIRST, NEWER]);
         // A reload is no reason to change over.
         await tab.reload();
         await isSetUpAsPersonal(tab);
-        expect(await marksOf(tab)).toEqual(NO_MARKS);
-
-        // A page that could not start asks for the newest.
-        await tab.evaluate(
-          (key) => sessionStorage.setItem(key, "1"),
-          NO_CORE_KEY,
-        );
-        await tab.reload();
-        await expect(heading(tab, "Heem could not start")).toBeVisible();
-        await tab.evaluate(
-          (key) => sessionStorage.removeItem(key),
-          NO_CORE_KEY,
-        );
-        await tryAgain(tab).click();
+        expect(await marksOf(tab)).toEqual(marked(FIRST));
+        await tryAgainAfterFault(tab);
         await isSetUpAsPersonal(tab);
-        expect(await marksOf(tab)).toEqual({ page: NEWER, file: NEWER });
-        await expectKept(tab, [{ version: NEWER, files }]);
+        expect(await marksOf(tab)).toEqual(marked(NEWER));
+        await isKept(tab, NEWER);
       });
 
-      await test.step("after a step back of the server the newer page stays", async () => {
-        await server.stopForNow();
-        await server.startAgain({ webAppDir: older });
-        // Refused: `update` may tell that too.
-        await lookForNewer(tab).catch(() => {});
-        expect(await isNewerWaiting(tab)).toBe(false);
+      await test.step("after a step back the older page is refused", async () => {
+        await changeOver(server, first);
+        expect(await fetchWorker(tab)).toBe("redundant");
         await tab.reload();
         await isSetUpAsPersonal(tab);
-        expect(await marksOf(tab)).toEqual({ page: NEWER, file: NEWER });
-        await tab.close();
-        tab = await newTab(context);
-        await isSetUpAsPersonal(tab);
-        expect(await marksOf(tab)).toEqual({ page: NEWER, file: NEWER });
+        expect(await marksOf(tab)).toEqual(marked(NEWER));
       });
     });
 
     await inWebAppBrowser(browserType, async (context) => {
-      const tab = await newTab(context);
+      const tab = await openAt(context, address);
       await test.step("also after the browser was closed", async () => {
         await isSetUpAsPersonal(tab);
-        expect(await marksOf(tab)).toEqual({ page: NEWER, file: NEWER });
+        expect(await marksOf(tab)).toEqual(marked(NEWER));
       });
 
       await test.step("after a reset without the server the page opens again", async () => {
@@ -289,11 +354,203 @@ test("the web app opens without its server, and is replaced as a whole", async (
         await confirmAction(tab, "Reset this app", "Reset");
         // Nothing of the person is left, and the set-up waits for home.
         await expect(heading(tab, "Home cannot be reached")).toBeVisible();
-        expect(await marksOf(tab)).toEqual({ page: NEWER, file: NEWER });
-        await server.startAgain({ webAppDir: newer });
-        await tab.reload();
-        await expect(heading(tab, "Hello")).toBeVisible();
+        expect(await marksOf(tab)).toEqual(marked(NEWER));
       });
+    });
+  } finally {
+    await server.stop();
+  }
+});
+
+test("a browser gets out of a newer page after a step back of the server", async ({
+  browserType,
+}) => {
+  test.setTimeout(TEST_WAIT_MS);
+  const first = await makeOtherPage(profilePath("first-page"), FIRST);
+  const newer = await makeOtherPage(profilePath("newer-page"), NEWER);
+  const server = await startTestServer({
+    httpsPort: SERVER_PORT,
+    ...serverOf(first),
+  });
+  try {
+    await setUpHomeOf(browserType, server);
+    await inWebAppBrowser(browserType, async (context) => {
+      // Not set up: the page is kept as soon as its set-up shows.
+      const tab = await openAt(context, addressOf(server));
+      const isOpen = async (version: string) => {
+        await expect(heading(tab, "Hello")).toBeVisible();
+        expect(await marksOf(tab)).toEqual(marked(version));
+      };
+      await isOpen(FIRST);
+      await isKept(tab, FIRST);
+
+      await test.step("one that only waited does not take over", async () => {
+        await changeOver(server, newer);
+        await newerWaits(tab, [FIRST, NEWER]);
+        await changeOver(server, first);
+        // Not refused: the page in use is no newer one.
+        expect(await fetchWorker(tab)).not.toBe("redundant");
+        await tab.reload();
+        await isOpen(FIRST);
+        await tryAgainAfterFault(tab);
+        await isOpen(FIRST);
+        await isKept(tab, FIRST);
+      });
+
+      await test.step("one that is in use gives way when it does not work", async () => {
+        await changeOver(server, newer);
+        await newerWaits(tab, [FIRST, NEWER]);
+        const pastWorker =
+          browserType.name() === "chromium"
+            ? await openPastWorker(context, addressOf(server))
+            : undefined;
+        await tryAgainAfterFault(tab);
+        // That tab loads anew too, and then the worker answers for it.
+        await pastWorker?.waitForFunction(
+          () =>
+            !("isBeforeChange" in window) &&
+            navigator.serviceWorker.controller !== null,
+        );
+        await pastWorker?.close();
+        await isOpen(NEWER);
+        await isKept(tab, NEWER);
+
+        await changeOver(server, first);
+        expect(await fetchWorker(tab)).toBe("redundant");
+        await tab.reload();
+        await isOpen(NEWER);
+        await tryAgainAfterFault(tab);
+        await isOpen(FIRST);
+        await isKept(tab, FIRST);
+      });
+    });
+  } finally {
+    await server.stop();
+  }
+});
+
+test("at an older home a browser goes back to its page only when nothing is set up", async ({
+  browserType,
+}) => {
+  test.setTimeout(TEST_WAIT_MS);
+  // The core in the page is really newer than the server after the step back.
+  const real = await makeOtherPage(profilePath("real-page"), REAL_VERSION);
+  const older = await makeOtherPage(
+    profilePath("older-page"),
+    OLDER_THAN_REAL,
+    OLDER_THAN_REAL,
+  );
+  const server = await startTestServer({
+    httpsPort: SERVER_PORT,
+    ...serverOf(real),
+  });
+  const address = addressOf(server);
+  /** It has home's page, which home greets. */
+  const wentBack = async (tab: Page) => {
+    await expect(markOfPage(tab, OLDER_THAN_REAL)).toBeAttached({
+      timeout: RETRY_WAIT_MS,
+    });
+    await expect(heading(tab, "Hello")).toBeVisible();
+    expect(await marksOf(tab)).toEqual(marked(OLDER_THAN_REAL));
+    await isKept(tab, OLDER_THAN_REAL);
+  };
+  try {
+    await setUpHomeOf(browserType, server);
+    await inWebAppBrowser(
+      browserType,
+      async (ofPerson) => {
+        const kept = await ofPerson.newPage();
+        await trace(kept);
+        await kept.goto(address);
+        await setUpAsPersonal(kept, server, "Laptop");
+        await isKept(kept, REAL_VERSION);
+
+        await inWebAppBrowser(
+          browserType,
+          async (ofNobody) => {
+            const tab = await openAt(ofNobody, address);
+            await expect(heading(tab, "Hello")).toBeVisible();
+            await isKept(tab, REAL_VERSION);
+            await changeOver(server, older);
+            await test.step("by itself, when nothing is set up", () =>
+              wentBack(tab));
+          },
+          "of-nobody",
+        );
+
+        await test.step("never when it is set up: it says nothing to home", async () => {
+          await kept.reload();
+          await expect(area(kept, "Overview")).toBeVisible();
+          await expect
+            .poll(
+              async () =>
+                (await receivedOf(kept, "session.connect_failed")).filter(
+                  ({ failure }) => failure === "older_server",
+                ).length,
+              { timeout: RETRY_WAIT_MS },
+            )
+            .toBeGreaterThanOrEqual(2);
+          expect(await receivedOf(kept, "session.welcome")).toEqual([]);
+          await expect(area(kept, "Overview")).toBeVisible();
+          expect(await marksOf(kept)).toEqual(marked(REAL_VERSION));
+        });
+
+        await test.step("and by itself after a reset", async () => {
+          await area(kept, "Settings").click();
+          await kept.getByRole("button", { name: "Dangerous actions" }).click();
+          await confirmAction(kept, "Reset this app", "Reset");
+          await wentBack(kept);
+        });
+      },
+      "of-a-person",
+    );
+  } finally {
+    await server.stop();
+  }
+});
+
+test("before the server's first set-up is finished no address is kept", async ({
+  browserType,
+}) => {
+  test.setTimeout(TEST_WAIT_MS);
+  const server = await startTestServer({ httpsPort: SERVER_PORT });
+  const typed = `${server.origin}/app/`;
+  const household = addressOf(server);
+  try {
+    await inWebAppBrowser(browserType, async (context) => {
+      const early = await openAt(context, typed);
+      await expect(heading(early, "Finish setting up Heem")).toBeVisible();
+      const second = await openAt(context, typed);
+      await expect(
+        heading(second, "Heem is open in another tab"),
+      ).toBeVisible();
+      // Loaded again, as somebody does who waits.
+      await second.reload();
+      await expect(
+        heading(second, "Heem is open in another tab"),
+      ).toBeVisible();
+      for (const tab of [early, second]) {
+        const found = await tab.evaluate(async () => ({
+          hasWorker:
+            (await navigator.serviceWorker.getRegistration()) !== undefined,
+          caches: await caches.keys(),
+        }));
+        expect(found).toEqual({ hasWorker: false, caches: [] });
+      }
+      await early.close();
+
+      await setUpHomeOf(browserType, server);
+      await second.reload();
+      await expect(heading(second, "Hello")).toBeVisible();
+      await expect(second).toHaveURL(household);
+      await second.close();
+      const next = await openAt(context, typed);
+      await expect(heading(next, "Hello")).toBeVisible();
+      await expect(next).toHaveURL(household);
+      // From now on it is kept, at the right address.
+      await expect
+        .poll(() => keptPages(next), { timeout: KEEP_WAIT_MS })
+        .toHaveLength(1);
     });
   } finally {
     await server.stop();

@@ -4,12 +4,12 @@
 import { PLACE_LOCK_NAME } from "../placeLock";
 import { keptPathOf } from "./keptAddresses";
 import {
-  ASK_KEPT_PAGE,
   type KeptPageAnswer,
+  keptPageQuestionOf,
   messageTypeOf,
   TAKE_OVER,
 } from "./keptPageMessages";
-import { createPageCache, type PageBuild } from "./pageCache";
+import { type AskingTab, createPageCache, type PageBuild } from "./pageCache";
 import {
   notificationIdOf,
   TAPPED_PARAMETER,
@@ -27,10 +27,11 @@ type Tab = {
 type Clicked = Extendable & {
   notification: { data: unknown; close(): void };
 };
-type Fetched = Extendable & {
-  request: Request;
-  respondWith(answer: Promise<Response>): void;
-};
+type Fetched = Extendable &
+  AskingTab & {
+    request: Request;
+    respondWith(answer: Promise<Response>): void;
+  };
 type Told = Extendable & { data: unknown; ports: readonly MessagePort[] };
 const worker = self as unknown as {
   skipWaiting(): Promise<void>;
@@ -70,8 +71,8 @@ const page = createPageCache(build, scope, {
 async function install() {
   // After a step back the server has an older page. Without a worker that runs,
   // a newer page is only left behind, and keeps nobody out.
-  if (worker.registration.active && (await page.keepsNewer())) {
-    throw new Error(`${build.version} is older than the page kept here`);
+  if (worker.registration.active && (await page.isOlderThanActive())) {
+    throw new Error(`${build.version} is older than the page in use here`);
   }
   await page.store();
 }
@@ -80,6 +81,9 @@ async function install() {
 worker.addEventListener("install", (event) => event.waitUntil(install()));
 
 async function activate() {
+  await page.noteActive().catch(() => {
+    // The older note stays. Its page goes, and then it keeps nobody out.
+  });
   // The next one clears up, when it is on its way: its page is one of these.
   const { installing, waiting } = worker.registration;
   if (!installing && !waiting) await page.deleteOthers();
@@ -95,30 +99,32 @@ worker.addEventListener("fetch", (event) => {
   // Not answered at all: the browser goes to the network by itself.
   if (path === undefined) return;
   event.respondWith(
-    page.answer(request, path, (work) => event.waitUntil(work)),
+    page.answer(request, path, event, (work) => event.waitUntil(work)),
   );
 });
 
 /** Answers at once, and again after it fetched what was missing. */
-async function tellOfPage(port: MessagePort) {
+async function tellOfPage(port: MessagePort, mayRepair: boolean) {
+  const { version, buildId } = build;
   const tell = (isWhole: boolean) => {
-    const answer: KeptPageAnswer = { version: build.version, isWhole };
+    const answer: KeptPageAnswer = { version, buildId, isWhole };
     port.postMessage(answer);
   };
   const isWhole = await page.isWhole();
   tell(isWhole);
-  if (isWhole) return;
+  if (isWhole || !mayRepair) return;
   await page.repair();
   tell(true);
 }
 
 worker.addEventListener("message", (event) => {
-  const type = messageTypeOf(event.data);
+  const question = keptPageQuestionOf(event.data);
   const [port] = event.ports;
-  if (type === TAKE_OVER) event.waitUntil(worker.skipWaiting());
-  else if (type === ASK_KEPT_PAGE && port) {
-    // Without home it stays as it is, and the page asks again later.
-    event.waitUntil(tellOfPage(port).catch(() => {}));
+  if (messageTypeOf(event.data) === TAKE_OVER) {
+    event.waitUntil(worker.skipWaiting());
+  } else if (question && port) {
+    // Without home it stays as it is, and a later page asks again.
+    event.waitUntil(tellOfPage(port, question.mayRepair).catch(() => {}));
   }
 });
 

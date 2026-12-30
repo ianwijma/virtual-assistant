@@ -99,10 +99,10 @@ interface ServerOptions {
   allowNetwork?: boolean;
   /** Without one it picks a free port. */
   httpsPort?: number;
-  /** More environment variables for the server. */
-  env?: Record<string, string>;
   /** A build of the web app in another folder than its own `dist`. */
   webAppDir?: string;
+  /** More environment variables for the server. */
+  env?: Record<string, string>;
 }
 
 /** The built server on this data folder. It says in its log on which port. */
@@ -208,9 +208,8 @@ export async function startTestServer(options: ServerOptions = {}) {
     /** It answers no more, and its connections stay open, as after a power cut. */
     freeze: () => running?.freeze(),
     /**
-     * Start it after `stopForNow`, on the same port and data folder. As after an
-     * update or a step back when it gets another version or another web app: what
-     * is left out is as at the first start.
+     * Start it after `stopForNow`, on the same port and data folder. What `changed`
+     * has comes in place of that of the first start.
      */
     async startAgain(changed: Pick<ServerOptions, "env" | "webAppDir"> = {}) {
       running = await runServer(dataDir, {
