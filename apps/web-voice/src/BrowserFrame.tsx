@@ -14,6 +14,8 @@ import {
   screenNoticeAnswer,
 } from "./browserPlatform";
 import { forgetAddress } from "./browserPlatform/pageAddresses";
+import type { KeptPage } from "./keptPage/keptPage";
+import { usePageNotices } from "./keptPage/PageNotice";
 import { RingNotice, TimerRings } from "./ringing/TimerRings";
 import { type TimerRinging, withoutRings } from "./ringing/timerRinging";
 import { ScreenNotice } from "./ScreenNotice";
@@ -79,18 +81,20 @@ export function BrowserFrame({
   platform,
   sound,
   ringing,
+  keptPage,
   onReachHome,
-  isPageOutdated,
+  isOtherVersion,
 }: {
   setUpAs: SetUpAs;
   wiring: ReturnType<typeof startAppFrame>;
   platform: FramePlatform;
   sound: BrowserSound;
   ringing: TimerRinging;
+  keptPage: KeptPage;
   /** Given while only another page can reach home. */
   onReachHome?: () => void;
   /** This page and the server are of versions that do not work together. */
-  isPageOutdated: boolean;
+  isOtherVersion: boolean;
 }) {
   const { bridge, feed } = wiring.notificationHub;
   // A ring for this page has its own card and sound.
@@ -113,6 +117,7 @@ export function BrowserFrame({
     webAppListening.isUnread,
   );
   const screen = useScreenKeptOn(isHousehold);
+  const page = usePageNotices(bridge, keptPage, sound);
   useEffect(() => {
     if (!isHousehold) return;
     // The address may still name a page of a person.
@@ -134,7 +139,8 @@ export function BrowserFrame({
     <PlatformProvider platform={platform}>
       <AppFrame
         setUpAs={setUpAs}
-        isPageOutdated={isPageOutdated}
+        isOtherVersion={isOtherVersion}
+        opensWithoutHome={page.opensWithoutHome}
         wiring={wiring}
         feed={feedOfCards}
         playback={playback}
@@ -158,6 +164,8 @@ export function BrowserFrame({
             <ScreenNotice onOk={screen.acknowledge} />
           ) : undefined
         }
+        newerPageNotice={page.newerPageNotice}
+        readyNotice={page.readyNotice}
         listeningNow={
           problem && problem !== "no_sound" ? noMicrophone : undefined
         }

@@ -232,6 +232,23 @@ test("what went missing comes from home, and the page is whole again", async () 
   expect(await page.isWhole()).toBe(true);
 });
 
+test("home's page is given also when the browser cannot drop the old one", async () => {
+  const { all, caches } = fakeCaches();
+  const { home, get } = fakeHome(first);
+  const page = createPageCache(buildOf("1.0.0", first), SCOPE, {
+    caches,
+    fetch: get,
+  });
+  await page.store();
+  const [kept] = all.values();
+  kept?.delete(`${SCOPE}index.html`);
+  home.files = second;
+  caches.delete = async () => {
+    throw new Error("the storage is broken");
+  };
+  expect(await ask(page, "index.html")).toBe("page 2");
+});
+
 test("a page that home cannot make whole any more is dropped", async () => {
   const { all, caches } = fakeCaches();
   const { home, get } = fakeHome(first);

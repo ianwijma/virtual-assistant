@@ -208,7 +208,9 @@ export type AppFrameProps = Pick<
   | "playback"
   | "onCard"
   | "callNotice"
+  | "newerPageNotice"
   | "wakeWordNotice"
+  | "readyNotice"
   | "listeningNow"
 > & {
   /**
@@ -218,7 +220,9 @@ export type AppFrameProps = Pick<
    */
   setUpAs?: "personal" | "household";
   /** See `HouseholdReset`. */
-  isPageOutdated?: boolean;
+  isOtherVersion?: boolean;
+  /** This page opens without home, which the settings then say. */
+  opensWithoutHome?: boolean;
   /**
    * The device rings only after a touch. It stands in the place of
    * `wakeWordNotice`, which goes before it: one touch settles both.
@@ -240,7 +244,8 @@ export type AppFrameProps = Pick<
 export function AppFrame({
   walk = false,
   setUpAs,
-  isPageOutdated,
+  isOtherVersion,
+  opensWithoutHome,
   wiring,
   feed,
   onReachHome,
@@ -251,6 +256,8 @@ export function AppFrame({
   wakeWordNotice,
   ringNotice,
   idleNotice,
+  newerPageNotice,
+  readyNotice,
   // What the app around the frame knows of the sound of a call.
   listeningNow: soundOfCall,
   initialListeningDraft,
@@ -685,6 +692,17 @@ export function AppFrame({
       }),
     [addresses],
   );
+  // A household page in a browser has no address, and asks here before typed
+  // words are lost.
+  const asksBeforeUnload = isWebApp && setUpAs === "household";
+  useEffect(() => {
+    if (!asksBeforeUnload) return;
+    const ask = (event: BeforeUnloadEvent) => {
+      if (sheetsHoldInput() || chatHoldsWords.current) event.preventDefault();
+    };
+    window.addEventListener("beforeunload", ask);
+    return () => window.removeEventListener("beforeunload", ask);
+  }, [asksBeforeUnload]);
   const hasAddress = isPageKnown && screen !== "setup" && !kiosk;
   useEffect(() => {
     if (!addresses || !hasAddress) return;
@@ -924,10 +942,14 @@ export function AppFrame({
               callNotice={callNotice}
               wakeWordNotice={wakeWordNotice ?? ringNotice}
               idleNotice={idleNotice}
+              newerPageNotice={newerPageNotice}
+              readyNotice={readyNotice}
+              opensWithoutHome={opensWithoutHome}
               onReachHome={onReachHome}
+              onHoldsWordsChange={noteChatWords}
               playback={playback}
               onCard={onCard}
-              reset={{ ...dangerous, isPageOutdated }}
+              reset={{ ...dangerous, isOtherVersion }}
               accent={{
                 store: settingsStore,
                 householdAccent,
@@ -945,6 +967,8 @@ export function AppFrame({
               onReachHome={onReachHome}
               callNotice={callNotice}
               wakeWordNotice={wakeWordNotice ?? ringNotice}
+              newerPageNotice={newerPageNotice}
+              readyNotice={readyNotice}
               listeningNow={soundOfCall}
               playback={playback}
               onCard={onCard}
@@ -983,7 +1007,7 @@ export function AppFrame({
         <div className={slot("settings")}>
           <SettingsView
             store={hasOpeningScreen ? watchedStore : settingsStore}
-            version={version}
+            version={{ ...version, opensWithoutHome }}
             householdDevices={householdDevices}
             assistants={assistants}
             leaveGate={leaveGate}

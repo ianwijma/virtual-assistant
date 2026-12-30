@@ -271,6 +271,9 @@ export const ThePattern: Story = {
         <Cell caption="Out of reach: the banner" width={420}>
           <OutOfReachBanner savedAt="14:02" />
         </Cell>
+        <Cell caption="Home runs an older version" width={420}>
+          <OutOfReachBanner savedAt="14:02" isHomeOlder />
+        </Cell>
         <Cell caption="The count of waiting changes">
           <WaitingCount count={2} />
         </Cell>

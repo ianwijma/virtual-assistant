@@ -195,11 +195,22 @@ voice need home, as on every client.
 - **A newer page is offered in a bar,** "Heem 0.0.2 is ready" with "Load", on a
   personal and on a household page (decision 2787). A household page shows it on
   the idle screen too, until somebody touches it. When every tab with Heem was
-  closed, the newer page opens without a question (decision 2789).
+  closed, the newer page opens without a question (decision 2789). It is not
+  offered during a call or while a voice is recorded, since loading would end
+  that: it comes after. The browser asks first about typed words that are not
+  saved, on a household page too. Whoever stays keeps the bar.
 - **While home is the older one a bar says so** (decision 2788): "Home runs an
   older version. Your changes wait here until home is updated.", with "Try
-  again". When home stays on the older version, the browser is reset and then
-  loads the older page from home. (A reading, to confirm.)
+  again", which tries at once. It follows the last attempt: when home is really
+  away, the usual words come back. A household page offers no reset meanwhile,
+  since home is in reach and no admin can confirm there.
+- **When home stays on the older version,** the browser is reset and then loads
+  the older page from home. (A reading, to confirm.)
+- **There is one bar at a time.** Home that is away or older goes first, then a
+  call and what belongs to it, also one that was lost, then a newer page. After
+  that comes what else is there now (the wake word, a ring, the screen), and last
+  that Heem opens without home. A household page is never closed, so a bar that
+  stays, such as that of a missing microphone, may not hide the newer page.
 - **A timer rings only while the page is open.** A closed page cannot ring.
   A page in the background may be paused by the browser, and sound may need
   one touch on the page first. Then the ring goes to another device after
@@ -433,8 +444,12 @@ in [the research](../../../reference/ios.md#the-web-app-on-an-iphone).
   start, or when a newer one cannot be stored, but only once home answered.
 - **At an older home a browser that is not set up goes back by itself,** once
   for each tab: it drops the kept page and its empty copy, and loads home's
-  page. After that "Try again" does it. One that is set up, or waits for an
-  admin, keeps everything.
+  page. After that "Try again" does it, once home has just answered that it is
+  older: while home is away the kept page stays. A browser without Web Locks goes
+  back only at that press, since another tab may have set it up. When the copy
+  cannot be cleared the kept page goes all the same, so that home's page can offer
+  its own way out. A reset that is not finished goes first. A browser that is set
+  up, or waits for an admin, keeps everything.
 - **Nothing is kept before the server's first set-up is finished,** since the
   server then sends the page on to the household's address.
 - **Each page has an address of its own under `/app`,** such as

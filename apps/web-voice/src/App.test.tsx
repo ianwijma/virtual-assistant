@@ -14,6 +14,7 @@ import { App } from "./App";
 import type { CoreEvents } from "./bridge";
 import { browserPlatform } from "./browserPlatform";
 import { fakeLocks } from "./fakeLocks";
+import type { KeptPageState } from "./keptPage/keptPage";
 import { LOOK_AGAIN_MS } from "./messages";
 import { noteReset } from "./reset/clearBrowser";
 import { REMOVAL_WAIT_MS, WITHDRAW_WAIT_MS } from "./session";
@@ -199,9 +200,16 @@ async function openPage(
   let events: CoreEvents | undefined;
   const sent: Envelope[] = [];
   const loadAnew = vi.fn();
+  let kept: KeptPageState = { isWhole: false };
+  const keptListeners = new Set<() => void>();
   const keptPage = {
     ...browserPlatform.keptPage,
     keep: vi.fn(),
+    get: () => kept,
+    subscribe: (listener: () => void) => {
+      keptListeners.add(listener);
+      return () => void keptListeners.delete(listener);
+    },
     lookForNewer: vi.fn(async () => {}),
     loadNewest: vi.fn(async () => {}),
     forget: vi.fn(async () => {}),
@@ -249,6 +257,12 @@ async function openPage(
     keptPage,
     clearCopy,
     answers,
+    /** What the service worker keeps of the page is this now. */
+    keep: (next: KeptPageState) =>
+      act(async () => {
+        kept = next;
+        for (const listener of keptListeners) listener();
+      }),
     say: (...message: Message) => act(async () => give(message)),
     /** The same within an `act`, for messages that come right after another. */
     give: (...message: Message) => give(message),
@@ -1419,11 +1433,22 @@ const olderHome: Message = [
   { failure: "older_server" },
 ];
 
+const homeAway: Message = [
+  "session.connect_failed",
+  { failure: "unreachable" },
+];
+/** Of a tab in a browser with Web Locks. */
+const lockedPlace = () => createTabPlace(fakeLocks().tab("this"), "place");
+
 test("a browser that is not set up goes back to an older home, once by itself", async () => {
   // Somebody types in the set-up.
-  const first = await openPage({
-    "signin.methods_read": ["signin.methods", { has_google: false }],
-  });
+  const first = await openPage(
+    { "signin.methods_read": ["signin.methods", { has_google: false }] },
+    undefined,
+    undefined,
+    lockedPlace(),
+  );
+  await waitFor(() => expect(title()).toBe("Heem"));
   await first.say(...welcome());
   await press("Get started");
   await first.say("session.connect_failed", { failure: "unreachable" });
@@ -1435,23 +1460,55 @@ test("a browser that is not set up goes back to an older home, once by itself", 
   cleanup();
 
   // It did not help: the next page of this tab waits for a press.
-  const second = await openPage();
+  const second = await openPage(
+    { "session.connect": homeAway },
+    undefined,
+    undefined,
+    lockedPlace(),
+  );
+  await waitFor(() => expect(title()).toBe("Heem"));
   await second.say(...olderHome);
   await second.say(...olderHome);
   expect(title()).toBe("Home cannot be reached");
+  // Home went away since: the kept page is all there is.
+  await press("Try again");
+  await second.say(...olderHome);
   expect(second.clearCopy).not.toHaveBeenCalled();
+  expect(second.keptPage.forget).not.toHaveBeenCalled();
+
+  second.answers["session.connect"] = olderHome;
   second.clearCopy.mockRejectedValueOnce(new Error());
   await press("Try again");
-  expect(second.bodiesOf("session.connect")).toEqual([]);
-  expect(title()).toBe("This device could not be cleared");
-  expect(second.keptPage.forget).not.toHaveBeenCalled();
-  cleanup();
+  await waitFor(() => expect(title()).toBe("This device could not be cleared"));
+  // Home's page has a way out of its own.
+  expect(second.keptPage.forget).toHaveBeenCalledOnce();
+  expect(second.loadAnew).not.toHaveBeenCalled();
+});
 
-  const third = await openPage();
-  await third.say(...olderHome);
+test("without Web Locks a browser goes back to an older home only at a press", async () => {
+  const { say, clearCopy, keptPage, loadAnew } = await openPage({
+    "session.connect": olderHome,
+  });
+  await say(...olderHome);
+  expect(clearCopy).not.toHaveBeenCalled();
   await press("Try again");
-  await waitFor(() => expect(third.loadAnew).toHaveBeenCalledOnce());
-  expect(third.keptPage.forget).toHaveBeenCalledOnce();
+  await waitFor(() => expect(loadAnew).toHaveBeenCalledOnce());
+  expect(clearCopy).toHaveBeenCalledOnce();
+  expect(keptPage.forget).toHaveBeenCalledOnce();
+});
+
+test("an older home that is heard before the stored sign-in is read clears nothing", async () => {
+  const { clearCopy, keptPage, loadAnew } = await openPage(
+    { "device_copy.identity_read": signedInAs },
+    undefined,
+    olderHome,
+    lockedPlace(),
+  );
+  await waitFor(() => expect(isInApp()).toBe(true));
+  expect(isHomeOlder()).toBe(true);
+  expect(clearCopy).not.toHaveBeenCalled();
+  expect(keptPage.forget).not.toHaveBeenCalled();
+  expect(loadAnew).not.toHaveBeenCalled();
 });
 
 test.each([
@@ -1471,20 +1528,35 @@ test.each([
 });
 
 test("nothing is cleared for an older home in a tab without the place, or before a reset", async () => {
-  const place = createTabPlace(undefined, "place");
-  const lost = await openPage({}, undefined, undefined, {
-    ...place,
-    has: async () => false,
-  });
+  const lost = await openPage(
+    { "session.connect": olderHome },
+    undefined,
+    undefined,
+    {
+      ...createTabPlace(undefined, "place"),
+      has: async () => false,
+      holdsLock: async () => false,
+    },
+  );
   await lost.say(...olderHome);
+  await press("Try again");
   expect(lost.clearCopy).not.toHaveBeenCalled();
   cleanup();
 
-  const { say, clearCopy, keptPage } = await openPage();
+  const { say, clearCopy, keptPage, loadAnew } = await openPage(
+    { "session.connect": olderHome },
+    undefined,
+    undefined,
+    lockedPlace(),
+  );
+  await waitFor(() => expect(title()).toBe("Heem"));
   // By another tab.
   noteReset("reset");
   await say(...olderHome);
+  expect(loadAnew).not.toHaveBeenCalled();
+  // The page after it finishes the reset.
   await press("Try again");
+  await waitFor(() => expect(loadAnew).toHaveBeenCalledOnce());
   expect(clearCopy).not.toHaveBeenCalled();
   expect(keptPage.forget).not.toHaveBeenCalled();
 });
@@ -1844,30 +1916,197 @@ test("a household browser on an outdated page is not reset, but loaded anew", as
   }
 });
 
-test.each([
-  ["older than the page is not", "unreachable", "older_server", 0],
-  ["out of reach, after an older one, is", "older_server", "unreachable", 1],
-])(
-  "a household browser whose home is %s reset",
-  async (_, before, onPress, clearings) => {
-    vi.useFakeTimers();
-    try {
-      const { say, clearCopy } = await openPage({
-        "device_copy.identity_read": ofHousehold,
-        // What the attempt that the press makes is answered with.
-        "session.connect": ["session.connect_failed", { failure: onPress }],
-      });
-      await say("session.connect_failed", { failure: before });
-      await openHouseholdSettings();
-      await act(() => vi.advanceTimersByTimeAsync(10_000));
-      await confirm("Reset this app", "Reset");
-      await act(() => vi.advanceTimersByTimeAsync(60_000));
-      expect(clearCopy).toHaveBeenCalledTimes(clearings);
-    } finally {
-      vi.useRealTimers();
-    }
-  },
-);
+const isHomeOlder = () =>
+  screen.queryAllByText(
+    "Home runs an older version. Your changes wait here until home is updated.",
+  ).length === 1;
+
+test("a household browser whose home is older is not reset, until home is really away", async () => {
+  vi.useFakeTimers();
+  try {
+    const { say, answers, clearCopy } = await openPage({
+      "device_copy.identity_read": ofHousehold,
+      // What the attempt that the press makes is answered with.
+      "session.connect": olderHome,
+    });
+    await say(...homeAway);
+    await openHouseholdSettings();
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    await confirm("Reset this app", "Reset");
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    expect(clearCopy).not.toHaveBeenCalled();
+
+    // Known before the press, it is not offered.
+    expect(isHomeOlder()).toBe(true);
+    expect(screen.queryByText("Reset this app")).toBeNull();
+    await say(...homeAway);
+    expect(isHomeOlder()).toBe(false);
+    answers["session.connect"] = homeAway;
+    await confirm("Reset this app", "Reset");
+    // The core does not answer that the sign-in is forgotten.
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(clearCopy).toHaveBeenCalledOnce();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("the bar about an older home follows the last attempt, and tries again at once", async () => {
+  const { say, bodiesOf, clearCopy, keptPage } = await openPage({
+    "device_copy.identity_read": signedInAs,
+  });
+  await say(...olderHome);
+  expect(isHomeOlder()).toBe(true);
+  await press("Try again");
+  expect(bodiesOf("session.retry")).toHaveLength(1);
+  await say(...homeAway);
+  expect(isHomeOlder()).toBe(false);
+  expect(screen.getAllByText(/^Home cannot be reached\./)).not.toEqual([]);
+  // A browser that is set up never drops its page or its copy by itself.
+  expect(clearCopy).not.toHaveBeenCalled();
+  expect(keptPage.forget).not.toHaveBeenCalled();
+});
+
+const firstCopy: Record<string, Message> = {
+  "device_copy.sync_state_read": [
+    "device_copy.sync_state",
+    { copy_up_to_date_at: 1, waiting_changes: [], refused_changes: [] },
+  ],
+};
+/** Why this browser gives no microphone: its bar stays. */
+const noMicrophone = () =>
+  screen.queryAllByText(/needs the certificate of your home/);
+const newerPage = () => screen.queryAllByText("Heem 0.0.2 is ready");
+const readyBar = () =>
+  screen.queryAllByText("Heem now opens without home too.");
+const withoutHomeLine = () => screen.queryAllByText("Opens without home");
+
+test("that Heem opens without home is said once, and stays in the settings", async () => {
+  const { say, keep } = await openPage({
+    "device_copy.identity_read": signedInAs,
+    ...firstCopy,
+  });
+  await say(...welcome("d1", "ada"));
+  expect(readyBar()).toEqual([]);
+  await keep({ isWhole: true });
+  expect(readyBar()).toHaveLength(1);
+  await say(...homeAway);
+  expect(readyBar()).toEqual([]);
+  await say(...welcome("d1", "ada"));
+  await press("OK");
+  expect(readyBar()).toEqual([]);
+  await press("Settings");
+  expect(withoutHomeLine()).toHaveLength(1);
+  await keep({ isWhole: false });
+  expect(withoutHomeLine()).toEqual([]);
+  cleanup();
+
+  history.replaceState(null, "", "/app/");
+  const household = await openPage({
+    "device_copy.identity_read": ofHousehold,
+    ...firstCopy,
+  });
+  await household.say(...welcome("d1"));
+  await household.keep({ isWhole: true });
+  expect(readyBar()).toEqual([]);
+  await openHouseholdSettings();
+  expect(withoutHomeLine()).toHaveLength(1);
+});
+
+test("a newer page is offered before a bar that stays, and that it is ready comes last", async () => {
+  devices.hasCertificate = false;
+  const { say, keep, keptPage } = await openPage({
+    "device_copy.identity_read": ofHousehold,
+    "device_copy.web_app_listening_read": listening(true),
+    ...firstCopy,
+  });
+  await keep({ isWhole: true, newerVersion: "0.0.2" });
+  await say(...homeAway);
+  expect(button("Try again")).toBeTruthy();
+  expect(newerPage()).toEqual([]);
+  await say(...welcome("d1"));
+  expect(isIdle()).toBe(true);
+  const isOnlyNewer = () => {
+    expect(newerPage()).toHaveLength(1);
+    expect(noMicrophone()).toEqual([]);
+    expect(mayTurnOff()).toEqual([]);
+    expect(readyBar()).toEqual([]);
+  };
+  isOnlyNewer();
+
+  let stays = () => {};
+  keptPage.loadNewest.mockReturnValueOnce(
+    new Promise<void>((resolve) => {
+      stays = resolve;
+    }),
+  );
+  await press("Load");
+  expect(keptPage.loadNewest).toHaveBeenCalledOnce();
+  expect(button("Load")?.getAttribute("aria-busy")).toBe("true");
+  // The browser asked about words that are not saved.
+  await act(async () => stays());
+  expect(button("Load")?.getAttribute("aria-busy")).not.toBe("true");
+  await press("Show the areas");
+  isOnlyNewer();
+  // Without one the others come, one at a time.
+  await keep({ isWhole: true });
+  expect(noMicrophone()).toHaveLength(1);
+  expect(readyBar()).toEqual([]);
+});
+
+test("a call that was lost is told before a newer page, on a household page too", async () => {
+  const { say, keep } = await openPage({
+    "device_copy.identity_read": ofHousehold,
+  });
+  await say(...welcome("d1"));
+  await say("assistants.assigned", {
+    assistants: [{ assistant: "juno", name: "Juno", wake_phrases: [] }],
+  });
+  await press("Show the areas");
+  await press("Assistant");
+  await press("Talk to Juno");
+  await say("session.connect_failed", {});
+  await keep({ isWhole: true, newerVersion: "0.0.2" });
+  await say(...welcome("d1"));
+  expect(lost()).toBeTruthy();
+  expect(newerPage()).toEqual([]);
+});
+
+test("a newer page is not offered during a call or a recording", async () => {
+  const { say, keep } = await startCall();
+  await keep({ isWhole: true, newerVersion: "0.0.2" });
+  expect(newerPage()).toEqual([]);
+  await press("End");
+  expect(newerPage()).toHaveLength(1);
+  // A conversation that the wake word started.
+  await say("voice.text", {
+    line: 1,
+    from: "heard",
+    append: "Hey Juno",
+    done: true,
+    assistant: "juno",
+  });
+  expect(newerPage()).toEqual([]);
+  await say("voice.closed", {});
+  expect(newerPage()).toHaveLength(1);
+});
+
+test("a household page asks before typed words are lost with it", async () => {
+  const { say } = await openPage({ "device_copy.identity_read": ofHousehold });
+  await say(...welcome("d1"));
+  const isAskedToStay = () => {
+    const event = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  await press("Show the areas");
+  await press("Chat");
+  expect(isAskedToStay()).toBe(false);
+  fireEvent.change(screen.getByRole("textbox", { name: /^Message/ }), {
+    target: { value: "Hello" },
+  });
+  expect(isAskedToStay()).toBe(true);
+});
 
 test("a household browser within reach of home asks for an admin first", async () => {
   const { say } = await openPage({

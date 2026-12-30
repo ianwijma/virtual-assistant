@@ -28,15 +28,18 @@ const silentSound: CoreSound = {
  * `unfinished`, `away`, `personal`, `household`, `waiting`, `waiting_silent`
  * (home does not take the request back), `refused`, `full`, `not_saved` (at the
  * end of the set-up), `damaged` and `other` (no core). `personal_away`,
- * `household_away` and `waiting_away` are the same without home. What a personal
- * browser shows is in `fakeHome.ts`.
+ * `household_away` and `waiting_away` are the same without home, and with `_older`
+ * home runs an older version. `personal_newer` and `personal_ready`, and the same
+ * of `household`, are in `keptPage/fakeKeptPage.ts`. What a personal browser shows
+ * is in `fakeHome.ts`.
  */
 export function openFakeCore(
   asked: string,
   events: CoreEvents,
 ): SavedCopyBridge {
-  const isAway = asked.endsWith("away");
-  const state = asked.replace(/_away$/, "");
+  const isHomeOlder = asked.endsWith("older");
+  const isAway = asked.endsWith("away") || isHomeOlder;
+  const state = asked.replace(/_(away|older|newer|ready)$/, "");
   let receive: (text: string) => void = () => {};
   let nextId = 1;
   let trySaving = 0;
@@ -139,8 +142,9 @@ export function openFakeCore(
       say("devices.done", { device }, id);
     },
   };
+  const failure = isHomeOlder ? "older_server" : "unreachable";
   const fail = (re?: number) =>
-    say("session.connect_failed", { reason: "", failure: "unreachable" }, re);
+    say("session.connect_failed", { reason: "", failure }, re);
   const checkCode = (code: string, id: number) =>
     code === RIGHT_CODE
       ? say("signin.accepted", {}, id)

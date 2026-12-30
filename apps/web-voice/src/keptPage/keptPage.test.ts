@@ -18,6 +18,8 @@ class FakeWorker extends EventTarget {
   state: ServiceWorkerState = "installing";
   isWhole = true;
   repairs = 0;
+  /** Home did not give what is missing. */
+  endRepair: () => unknown = () => {};
   onTakeOver = () => {};
   constructor(
     readonly version: string,
@@ -31,9 +33,12 @@ class FakeWorker extends EventTarget {
   }
   postMessage(message: { type: string }, [port]: MessagePort[] = []) {
     if (message.type === TAKE_OVER) this.onTakeOver();
-    if (keptPageQuestionOf(message)?.mayRepair && !this.isWhole) this.repairs++;
     const { version, buildId, isWhole } = this;
-    port?.postMessage({ version, buildId, isWhole });
+    const tell = () => port?.postMessage({ version, buildId, isWhole });
+    tell();
+    if (!keptPageQuestionOf(message)?.mayRepair || isWhole) return;
+    this.repairs++;
+    this.endRepair = tell;
   }
 }
 
@@ -201,6 +206,23 @@ test("the newest page takes over and is loaded once", async () => {
   expect(names).toHaveLength(3);
 });
 
+test("a newer page is still offered to who stays, and then only loads anew", async () => {
+  const { page, home, reload, waits } = await openKept();
+  const isOffered = () => expect(page.get().newerVersion).toBe("1.0.1");
+  home.version = "1.0.1";
+  await page.lookForNewer();
+  waits("1.0.1");
+  await vi.waitFor(isOffered);
+  // The browser asks about words that are not saved, so the page stays.
+  await page.loadNewest();
+  await page.lookForNewer();
+  isOffered();
+  expect(reload).toHaveBeenCalledTimes(1);
+  await page.loadNewest();
+  isOffered();
+  expect(reload).toHaveBeenCalledTimes(2);
+});
+
 test("a page that only waited does not take over on an older home", async () => {
   const { page, registration, home, reload, waits, running } = await openKept();
   home.version = "2.0.0";
@@ -314,11 +336,20 @@ test("a page at an address that home sends on is forgotten, and not without home
 test("what is missing is fetched a few times in the life of a page", async () => {
   const { page, running, home, registration } = await openKept();
   running.isWhole = false;
+  /** Until the answers on the message ports have come. */
+  const answered = () => new Promise((resolve) => setImmediate(resolve));
   for (let at = 0; at < TRIES_LIMIT + 2; at++) {
-    await page.lookForNewer();
-    await vi.waitFor(() => expect(page.get().isWhole).toBe(false));
+    // The second question during one repair is no try of its own.
+    for (let asked = 0; asked < 2; asked++) {
+      await page.lookForNewer();
+      await vi.waitFor(() => expect(page.get().isWhole).toBe(false));
+      await answered();
+    }
+    expect(running.repairs).toBe(Math.min(at + 1, TRIES_LIMIT));
+    running.endRepair();
+    await answered();
+    await answered();
   }
-  expect(running.repairs).toBe(TRIES_LIMIT);
   // Nothing is asked of a home that does not answer.
   registration.update.mockClear();
   home.version = undefined;

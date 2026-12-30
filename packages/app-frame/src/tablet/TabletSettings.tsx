@@ -144,6 +144,7 @@ export function TabletSettings({
   bridge,
   reset,
   accent,
+  opensWithoutHome,
   onAdminSheetOpenChange,
   onClose,
 }: {
@@ -151,6 +152,8 @@ export function TabletSettings({
   /** What "Reset this app" and "Sign out" need. */
   reset: TabletReset;
   accent: TabletAccent;
+  /** Said under the version. */
+  opensWithoutHome?: boolean;
   /** Told when the sheet for an admin's code opens and closes. */
   onAdminSheetOpenChange?: (open: boolean) => void;
   onClose: () => void;
@@ -365,7 +368,11 @@ export function TabletSettings({
       <div>
         <Button onClick={onClose}>Back</Button>
       </div>
-      <VersionLine {...version} className="px-0!" />
+      <VersionLine
+        {...version}
+        opensWithoutHome={opensWithoutHome}
+        className="px-0!"
+      />
     </div>
   );
   return (

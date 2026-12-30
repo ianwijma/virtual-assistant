@@ -103,7 +103,7 @@ worker.addEventListener("fetch", (event) => {
   );
 });
 
-/** Answers at once, and again after it fetched what was missing. */
+/** Answers at once, and again once it fetched what was missing, or could not. */
 async function tellOfPage(port: MessagePort, mayRepair: boolean) {
   const { version, buildId } = build;
   const tell = (isWhole: boolean) => {
@@ -113,8 +113,12 @@ async function tellOfPage(port: MessagePort, mayRepair: boolean) {
   const isWhole = await page.isWhole();
   tell(isWhole);
   if (isWhole || !mayRepair) return;
-  await page.repair();
-  tell(true);
+  tell(
+    await page.repair().then(
+      () => true,
+      () => false,
+    ),
+  );
 }
 
 worker.addEventListener("message", (event) => {
