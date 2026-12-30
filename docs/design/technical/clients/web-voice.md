@@ -209,8 +209,25 @@ voice need home, as on every client.
   hidden page may do, so the web app does not listen there. A page that
   becomes hidden lets go of the microphone. A call stays open, as if muted,
   for as long as the browser keeps the connection. Phone browsers often end
-  it: then the call ends too, and the page says so. The page listens again
-  when it is visible, or offers a button where the browser wants a touch.
+  it: then the call ends too. The page listens again when it is visible.
+- **A call that ended with its connection is told** (decision 2732): a bar
+  "The call ended because the connection was lost.", with the button "Call
+  again" once home is back. It goes away with the next call.
+- **A personal page has a page Listening** in the Voice group of its settings,
+  with two switches, both off at first (decision 2726). "While Heem is open and
+  in view" hears the wake word. "Listen on without the wake word" lets the
+  assistant listen on after an answer, and needs the person's recorded voice.
+- **Some browsers want a touch before the page may listen,** after it was
+  loaded. Until then a bar says "Heem does not hear the wake word yet.", with
+  the button "Start listening" (decision 2727). Any other touch on the page
+  starts it too.
+- **A voice is recorded in the page as in the app,** in the set-up and under
+  "Your voice". What the page says without a microphone is in
+  [voice enrolment screens](../../visual/voice-enrolment.md#recording).
+- **A page that goes out of view pauses the recording** (decision 2730). What
+  was recorded stays until the page is closed, and Continue goes on.
+- **Without the certificate the set-up still shows the step for the voice**
+  (decision 2731). It says what is missing, with "Show how" and "Not now".
 - **It lets go of the microphone at the end of a call** (decision 2686), so
   that the browser's sign for it goes away. An iPhone and an iPad keep it
   while the page is visible, since iOS asks again each time it is opened.
@@ -276,9 +293,22 @@ in every browser that can (decision 2630).
   computer or phone may hide them on its lock screen. A household page does
   not use them: it is made to be in view, and shows its cards in the page
   by the rules of a household device.
-- **They are switched on with a button** in Notifications, since a browser
-  asks for leave only after a touch. When the person refused, the page says
-  how to allow them later.
+- **They are switched on with a button,** since a browser asks for leave only
+  after a touch. A card in the Overview, "Get notifications here", says what it
+  does and has "Not now" and "Turn on" (decision 2706). After "Not now" it
+  stays away.
+- **A switch in Settings turns them off, or on later:** "Notifications in this
+  browser", under Notifications (decision 2707). It counts for this browser
+  only and is kept in it.
+- **When the browser blocks them, the page says how to allow them** (decision
+  2708): a bar in the Overview right after the refusal, until "OK", and in
+  Settings, where the switch is then off, for as long as it lasts.
+- **A touch on one opens the same as a touch on its row** (decision 2709): an
+  email opens that email, a list that list, a report its review in the admin
+  panel. Everything else opens the Overview. While a call runs or words wait in
+  Chat, a report opens the Overview only, where the person touches the row: the
+  browser would put the admin panel in the place of Heem, and both would be
+  lost. (A reading, to confirm.)
 - **They belong to the person who is signed in.** One is taken away when it
   is settled, and all of them at a reset, a sign-out or when home removed
   the device. A closed page cannot take one away: it does so when it opens.
@@ -288,6 +318,8 @@ in every browser that can (decision 2630).
 - **A notification counts as received once it is stored** in the saved copy.
   One that was shown while the page was closed is stored when it opens. When
   the page opens again, it catches up without telling the same thing twice.
+- **What went to the phone while the page was closed is in the list when it
+  opens,** marked new and without an alert (decision 2710).
 
 ## iPhone and iPad
 
@@ -362,28 +394,7 @@ Assumed, needing a build to confirm:
   Does it go away?
   Reading: only when the page opens, since a browser does not let a closed
   page do something unseen.
-- What shows in a call when the browser cannot draw the moving figure?
-  Suggested answer: a still picture of the figure in its chosen colour, with
-  a ring behind it that moves with the voice. The pictures come with the
-  figure, one for each choice.
-- What is on the page Listening of a personal web app?
-  Suggested answer: two switches, both off at first: hearing the wake word
-  while Heem is in view, and listening on after an answer.
-- The wake word is switched on, but after loading the page the browser wants a
-  touch before it listens. What shows?
-  Suggested answer: a bar "Heem does not hear the wake word yet." with the
-  button "Start listening". Any other touch on the page starts it too.
-- What does the recording of a voice say in a browser that gives no microphone?
-  Suggested answer: words of its own for not allowed, used by another app and
-  no certificate, each with one button.
-- The page goes out of view while a person records their voice. What happens?
-  Suggested answer: it pauses, and what was recorded stays until the page is
-  closed. "Continue" goes on.
-- Does the set-up offer to record a voice in a browser that gives no microphone
-  without the certificate?
-  Suggested answer: no, the step is left out there. The page "Your voice" in
-  the settings still offers it, and says what is missing.
-- The connection is lost during a call, so the call ends. How does the page say
-  so?
-  Suggested answer: a bar "The call ended because the connection was lost."
-  with the button "Call again".
+- A person touches the browser's notification of a report while a call runs, or
+  while words wait in Chat. Does its review open?
+  Reading: no, only the Overview. The browser would put the admin panel in the
+  place of Heem, and the call or the words would be lost.

@@ -203,8 +203,8 @@ export function RoutingView({
           <span className="type-body-strong">When no rule matches</span>
           <span className="type-label text-text-2">
             {draft.fallbackDeviceName
-              ? `A notification that matches no rule goes to ${draft.fallbackDeviceName}.`
-              : "A notification that matches no rule goes only into the history."}
+              ? `A notification that matches no rule goes to ${draft.fallbackDeviceName}, and to each web app of this person that is open.`
+              : "A notification that matches no rule goes to each web app of this person that is open. With none open, it goes only into the history."}
           </span>
         </div>
       </List>

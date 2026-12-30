@@ -158,6 +158,7 @@ jobs:
           echo '<!doctype html><title>Stand-in admin panel</title>' > admin-panel/index.html
           echo '<!doctype html><title>Stand-in web app</title>' > web-app/index.html
           echo '// Stand-in worker' > web-app/heem-bridge-worker.js
+          echo '// Stand-in service worker' > web-app/service-worker.js
           echo 'Stand-in licence list: not for release.' > licences/THIRD-PARTY.txt
 
       - name: Pack

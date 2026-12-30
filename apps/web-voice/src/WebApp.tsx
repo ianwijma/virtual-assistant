@@ -72,7 +72,7 @@ export function WebApp({
   core: WebAppCore;
   platform: BrowserPlatform;
 }) {
-  const { loadAnew, forgetAddress } = platform;
+  const { loadAnew, forgetPerson } = platform;
   const [householdName, setHouseholdName] = useState<string>();
   const [connection, setConnection] = useState<Connection>("connecting");
   const [view, setView] = useState<View>({ at: "starting" });
@@ -104,11 +104,10 @@ export function WebApp({
     if (!(await place.has(turn))) {
       throw new Error("another tab has the web app");
     }
-    await clearBrowser(core.clearCopy);
+    await clearBrowser(core.clearCopy, forgetPerson);
     if (isRemoved.current) return;
-    forgetAddress();
     loadAnew();
-  }, [core, loadAnew, forgetAddress, place, turn]);
+  }, [core, loadAnew, forgetPerson, place, turn]);
 
   useEffect(() => {
     let isDone = false;
@@ -167,8 +166,7 @@ export function WebApp({
     const openCore = async () => {
       if (isResetNoted()) {
         try {
-          await clearBrowser(core.clearCopy);
-          if (!isDone) forgetAddress();
+          await clearBrowser(core.clearCopy, forgetPerson);
         } catch (error) {
           console.warn("web app: the reset is still not finished", error);
           endWith("not_cleared");
@@ -184,11 +182,11 @@ export function WebApp({
         // Another person took over this browser.
         onStartAgain: () => {
           if (!end()) return;
-          forgetAddress();
-          loadAnew();
+          void forgetPerson().then(loadAnew);
         },
         onStartAgainFailed: () => {
-          if (!isDone) forgetAddress();
+          // The person loads anew by hand, long after this.
+          if (!isDone) void forgetPerson();
           endWith("not_saved");
         },
         onOwnRemoval: resetRules.onOwnRemoval,
@@ -266,7 +264,7 @@ export function WebApp({
       clearTimeout(deadline);
       end();
     };
-  }, [core, platform, loadAnew, forgetAddress, clearAndLoadAnew, place, turn]);
+  }, [core, platform, loadAnew, forgetPerson, clearAndLoadAnew, place, turn]);
 
   if (ended === "damaged") {
     return (

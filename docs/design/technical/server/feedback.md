@@ -247,8 +247,11 @@ release.
   on the next connection (decision 2152).
 - **The table `waiting_feedback_reports` on the device** holds one row for
   each report that waits, with exactly the columns `device_report_key`,
-  `report_kind`, `words`, `app_version`, `device_type` and
-  `written_at_ms`. A row is deleted once home has the report, and at a
+  `report_kind`, `words`, `app_version`, `device_form` and
+  `written_at_ms`. The form is one of the rows of `device_form_names`: a
+  phone, a tablet, a desktop, a web app or an admin panel. A report that
+  cannot be kept is never dropped in silence: the page says that it was not
+  sent, and keeps the words. A row is deleted once home has the report, and at a
   sign out or a reset (decision 2145). When a person changes a refused
   report and sends it again, the new row takes the place of the old one.
 - **The app keeps its last 200 log lines in memory only,** forgotten when

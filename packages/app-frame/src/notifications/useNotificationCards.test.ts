@@ -17,7 +17,7 @@ vi.mock("react", () => ({
 test("onNewDelivery is called once for a delivery, not for a resend or a change", () => {
   const feed = fakeNotificationFeed();
   const arrivals: string[] = [];
-  useNotificationCards(feed, (arrival) => arrivals.push(arrival));
+  useNotificationCards(feed, ({ arrival }) => arrivals.push(arrival));
 
   feed.deliver(sampleReminder, "sound", "delivery-1");
   expect(arrivals).toEqual(["sound"]);

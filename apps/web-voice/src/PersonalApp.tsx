@@ -18,6 +18,9 @@ const mediaRelay: MediaRelay = {
 /** So the music of a card that arrives does not start by itself. */
 const onCard = () => {};
 
+/** So the call does not say that it listens beside a microphone that fails. */
+const noMicrophone = { microphoneMissing: true, speakerMissing: false };
+
 /** The frame of the app, in a browser that is set up as personal. */
 export function PersonalApp({
   wiring,
@@ -54,6 +57,9 @@ export function PersonalApp({
         onCard={onCard}
         onReachHome={onReachHome}
         callNotice={callNotice}
+        listeningNow={
+          problem && problem !== "no_sound" ? noMicrophone : undefined
+        }
       />
     </PlatformProvider>
   );

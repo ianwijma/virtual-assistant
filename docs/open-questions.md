@@ -822,40 +822,11 @@ All of these are in [the digest email](design/technical/server/digest-email.md).
      It cannot tell a closed page from one that is open without home. That
      page may ring by itself and get the notification too.
      (from decision 2630) [notifications and routing]
-177. What shows in a call when the browser cannot draw the moving figure?
-     Suggested answer: a still picture of the figure in its chosen colour,
-     with a ring behind it that moves with the voice. The pictures come with
-     the figure, one for each choice.
-     (from web app 10) [web app]
-178. What is on the page Listening of a personal web app?
-     Suggested answer: two switches, both off at first: hearing the wake word
-     while Heem is in view, and listening on after an answer.
-     (from web app 10) [web app]
-179. The wake word is switched on, but after loading the page the browser
-     wants a touch before it listens. What shows?
-     Suggested answer: a bar "Heem does not hear the wake word yet." with the
-     button "Start listening". Any other touch on the page starts it too.
-     (from web app 10) [web app]
-180. What does the recording of a voice say in a browser that gives no
-     microphone?
-     Suggested answer: words of its own for not allowed, used by another app
-     and no certificate, each with one button.
-     (from web app 10) [web app]
-181. The page goes out of view while a person records their voice. What
-     happens?
-     Suggested answer: it pauses, and what was recorded stays until the page
-     is closed. "Continue" goes on.
-     (from web app 10) [web app]
-182. Does the set-up offer to record a voice in a browser that gives no
-     microphone without the certificate?
-     Suggested answer: no, the step is left out there. The page "Your voice"
-     in the settings still offers it, and says what is missing.
-     (from web app 10) [web app]
-183. The connection is lost during a call, so the call ends. How does the page
-     say so?
-     Suggested answer: a bar "The call ended because the connection was lost."
-     with the button "Call again".
-     (from web app 10) [web app]
+170. A person touches the browser's notification of a report while a call
+     runs, or while words wait in Chat. Does its review open?
+     Reading: no, only the Overview. The browser would put the admin panel in
+     the place of Heem, and the call or the words would be lost.
+     (from decision 2709) [web app]
 
 ## 1. Now
 

@@ -14,12 +14,6 @@ import { capabilities } from "./browserPlatform/capabilities";
 const DATABASE_NAME = "heem.web-app";
 
 /**
- * The Web Lock of the tab that has the web app. The browser keeps locks per
- * address, so the web app at another address has its own.
- */
-export const PLACE_LOCK_NAME = "heem.web-app";
-
-/**
  * What the core tells beside its messages. All but `onOwnRemoval` end it: the
  * bridge then says nothing more, and only loading the page anew starts another
  * core.

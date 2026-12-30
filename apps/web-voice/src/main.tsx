@@ -3,13 +3,9 @@ import { ReducedMotionProvider } from "@heem/ui";
 import "./styles.css";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
-import {
-  clearCopy,
-  keepWorkerScript,
-  openBridge,
-  PLACE_LOCK_NAME,
-} from "./bridge";
+import { clearCopy, keepWorkerScript, openBridge } from "./bridge";
 import { browserPlatform } from "./browserPlatform";
+import { PLACE_LOCK_NAME } from "./placeLock";
 import { createTabPlace } from "./tabPlace";
 
 const core = {

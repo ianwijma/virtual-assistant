@@ -195,6 +195,10 @@ export function useEmailWords(
   return {
     about: bar.about,
     draft: bar.draft,
+    /** Words that were not sent wait in the bar of this or another assistant. */
+    holdsWords:
+      returned.length > 0 ||
+      Object.values(bars).some(({ draft }) => draft.trim() !== ""),
     setDraft,
     notice,
     start,

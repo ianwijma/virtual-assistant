@@ -5,6 +5,7 @@
     "src",
     "vite.config.ts",
     "vite.worker.config.ts",
+    "vite.service-worker.config.ts",
     "../../packages/figure-view/src/wasm-module.d.ts"
   ]
 }
