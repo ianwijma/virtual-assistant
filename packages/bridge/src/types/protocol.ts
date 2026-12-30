@@ -5960,9 +5960,10 @@ settled: boolean, };
 
 export type DeviceSyncState = { 
 /**
- * When the copy was last up to date: now while signed in on a live
- * connection, the moment that connection ended after it. Absent when the
- * device has not signed in since the app started.
+ * When the copy was last up to date: now while a connection follows home,
+ * which it does once home has sent everything on it and while nothing of
+ * it is missed. Else the last such time that was kept, also from before
+ * the app started. Absent when there never was one.
  */
 copy_up_to_date_at?: Timestamp, 
 /**

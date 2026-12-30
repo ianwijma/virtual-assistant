@@ -157,6 +157,10 @@ pub trait DeviceCopyHost: SendOutsideWasm + SyncOutsideWasm {
     /// `refused` holds the changes a push result refused, as they were in the
     /// outbox before it removed them.
     async fn sync_handled(&self, _message: &Envelope, _refused: &[(Change, RefusedChange)]) {}
+
+    /// Events of this connection could not be saved or read: the copy misses
+    /// them, and does not follow home until the next connection.
+    fn events_missed(&self) {}
 }
 
 #[derive(Default)]
@@ -165,8 +169,9 @@ struct SyncRun {
     started: bool,
     /// Saving events failed: sync handles nothing more on this connection.
     stopped: bool,
-    /// A page of events could not be read, so the copy misses it.
-    has_unread_events: bool,
+    /// A page of events could not be read. No later one is saved on this
+    /// connection, so the next one fetches from the gap on. The outbox goes on.
+    has_gap: bool,
     /// The sign-in generation when the connection began. A later
     /// `ForgetSignIn` changes it, and sync then handles nothing more.
     generation: u64,
@@ -2101,6 +2106,12 @@ impl RelayCore {
         GrantCheck::Halted
     }
 
+    fn tell_events_missed(&self) {
+        if let Some(host) = &self.device_copy {
+            host.events_missed();
+        }
+    }
+
     /// Tell the device copy that sync handled `message`.
     async fn tell_sync_handled(&self, message: &Envelope, refused: &[(Change, RefusedChange)]) {
         if let Some(host) = &self.device_copy {
@@ -2145,6 +2156,9 @@ impl RelayCore {
         } else if !run.started {
             // Not signed in: nothing of sync is sent or handled.
         } else if let Some(Ok(events)) = envelope.decode::<Events>() {
+            if run.has_gap {
+                return;
+            }
             // The check and the write are one step against a forget: the
             // forget takes the same gate before it bumps the generation.
             let saved = {
@@ -2161,12 +2175,16 @@ impl RelayCore {
                     self.tell_sync_handled(envelope, &[]).await;
                 }
                 Ok(None) => self.tell_sync_handled(envelope, &[]).await,
-                Err(_) => run.stopped = true,
+                Err(_) => {
+                    run.stopped = true;
+                    self.tell_events_missed();
+                }
             }
         } else if envelope.is::<Events>() {
-            run.has_unread_events = true;
+            run.has_gap = true;
+            self.tell_events_missed();
         } else if envelope.is::<Followed>() {
-            if !run.has_unread_events {
+            if !run.has_gap {
                 self.tell_sync_handled(envelope, &[]).await;
             }
         } else if let Some(Ok(result)) = envelope.decode::<PushResult>() {
@@ -4632,6 +4650,89 @@ mod tests {
         let mut run = SyncRun::default();
         relay.sync_step(connection, &welcome, &mut run).await;
         (relay, run)
+    }
+
+    #[test]
+    fn the_host_hears_of_missed_events_and_of_no_follow_after_them() {
+        use heem_core::fakes::memory_sync_stores;
+        use heem_core::ports::PortError;
+        use heem_core::ports::storage::SavedEventStore;
+        use heem_protocol::ids::{LogId, Seq};
+        use heem_protocol::sync::LogEvent;
+
+        /// A store that saves no event.
+        struct Full;
+        #[async_trait::async_trait]
+        impl SavedEventStore for Full {
+            async fn save(&self, _: &LogId, _: Vec<LogEvent>) -> Result<(), PortError> {
+                Err(PortError::other("full"))
+            }
+            async fn after(&self, _: &LogId, _: Seq) -> Result<Vec<LogEvent>, PortError> {
+                Ok(Vec::new())
+            }
+            async fn drop_record(&self, _: &LogId, _: &str) -> Result<(), PortError> {
+                Ok(())
+            }
+        }
+        #[derive(Default)]
+        struct Hearing(Mutex<Vec<String>>);
+        #[async_trait::async_trait]
+        impl DeviceCopyHost for Hearing {
+            async fn answer(&self, _: &Envelope) -> Option<DeviceCopyReply> {
+                None
+            }
+            async fn sync_handled(&self, message: &Envelope, _: &[(Change, RefusedChange)]) {
+                self.0.lock().unwrap().push(message.kind.clone());
+            }
+            fn events_missed(&self) {
+                self.0.lock().unwrap().push("missed".to_owned());
+            }
+        }
+        let server_text = |kind: &str, body: &str| {
+            let text = format!(r#"{{"type":"{kind}","id":2,"body":{body}}}"#);
+            Envelope::from_json(&text).unwrap()
+        };
+        let welcome = server_text(
+            "session.welcome",
+            r#"{"version":{"major":1,"minor":0},"server_version":"x","household_name":"h","device":"d1"}"#,
+        );
+        let followed = server_text("sync.followed", "{}");
+        let page = server_text(
+            "sync.events",
+            r#"{"log":"household","events":[{"seq":1,"kind":"note.added","at":0,"data":{}}]}"#,
+        );
+        let unreadable = server_text("sync.events", "{}");
+        let push_result = server_text("sync.push_result", r#"{"accepted":[],"refused":[]}"#);
+
+        // After a page that could not be read the outbox still goes on.
+        for (bad_page, heard_after) in [
+            (&page, vec!["sync.followed", "missed"]),
+            (
+                &unreadable,
+                vec!["sync.followed", "missed", "sync.push_result"],
+            ),
+        ] {
+            let connection = StepConnection::default();
+            let host = Arc::new(Hearing::default());
+            let mut stores = memory_sync_stores();
+            stores.saved_events = Arc::new(Full);
+            let relay = RelayCore::new(Arc::new(FakeNetwork::new()), "wss://example/connection")
+                .with_sync(SyncClient::new(stores))
+                .with_device_copy(host.clone());
+            let mut run = SyncRun::default();
+            // The last page is not saved, so the full store is not asked.
+            for message in [
+                &welcome,
+                &followed,
+                bad_page,
+                &page,
+                &followed,
+                &push_result,
+            ] {
+                block_on(relay.sync_step(&connection, message, &mut run));
+            }
+            assert_eq!(*host.0.lock().unwrap(), heard_after);
+        }
     }
 
     #[test]

@@ -23,6 +23,11 @@ impl LastUpToDate {
         self.is_followed = self.signed_in_session.is_some();
     }
 
+    /// Events of this connection are missed: the copy follows no longer.
+    pub fn missed(&mut self) {
+        self.is_followed = false;
+    }
+
     /// A connection ended. True when it was the signed-in one: not for one that
     /// never signed in, or an older one.
     pub fn ended(&mut self, session: SessionId) -> bool {

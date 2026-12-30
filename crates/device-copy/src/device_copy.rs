@@ -126,7 +126,7 @@ use wallpaper as device_wallpaper;
 /// `Waiting`: it stays in the outbox and is sent when the server can be reached.
 const SAVE_WAIT: Duration = Duration::from_secs(15);
 
-/// How often the time of the saved copy is kept while signed in.
+/// How often the time of the saved copy is kept while it follows home.
 const UP_TO_DATE_KEEP_EVERY: Duration = Duration::from_secs(60);
 
 /// An item sent to this device is announced only when it was sent this recently, in
@@ -1893,6 +1893,12 @@ impl DeviceCopyHost for DeviceCopy {
         lock(&self.last_up_to_date).forget();
     }
 
+    fn events_missed(&self) {
+        // The kept time is not touched: the last good one stands.
+        lock(&self.last_up_to_date).missed();
+        self.tell_once_saved(&self.sync_state_notice, ());
+    }
+
     async fn sync_handled(&self, message: &Envelope, refused: &[(Change, RefusedChange)]) {
         if message.is::<Followed>() {
             lock(&self.last_up_to_date).followed();
@@ -2785,7 +2791,18 @@ mod tests {
         copy.sync_handled(&followed, &[]).await;
         assert!(time().await.is_some());
         copy.on_session_event(&SessionEvent::Ended(SessionId(2)));
-        let ended_at = time().await.expect("the time the connection ended");
+        assert!(time().await.is_some());
+
+        // Events that are missed later: the time stands, also at the end.
+        copy.on_session_event(&SessionEvent::SignedIn(SessionId(5)));
+        copy.sync_handled(&followed, &[]).await;
+        let followed_at = store.up_to_date_at().unwrap();
+        tokio::time::sleep(Duration::from_millis(5)).await;
+        copy.events_missed();
+        assert_eq!(time().await, followed_at);
+        copy.on_session_event(&SessionEvent::Ended(SessionId(5)));
+        assert_eq!(time().await, followed_at);
+        let ended_at = followed_at.expect("the time the copy followed");
 
         tokio::time::sleep(Duration::from_millis(5)).await;
         copy.on_session_event(&SessionEvent::Ended(SessionId(3)));
