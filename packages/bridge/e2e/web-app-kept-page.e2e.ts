@@ -39,7 +39,7 @@ import {
   serverOf,
 } from "./other-page";
 import { SERVER_PORT } from "./page-address";
-import { tellPageSpeed } from "./page-speed";
+import { tellPageMoments } from "./page-speed";
 import { HOUSEHOLD_HOST } from "./talking";
 import { receivedOf, trace } from "./waking";
 
@@ -216,9 +216,7 @@ test("the web app opens without its server, and is replaced as a whole", async (
 
     const kept = await inThisBrowser(browserType, async (context) => {
       const tab = await openAt(context, address);
-      await tellPageSpeed(tab, "the set-up");
-      await setUpLaptop(tab, server);
-      await tellPageSpeed(tab, "the app after the set-up");
+      await tellPageMoments(tab, "the set-up", () => setUpLaptop(tab, server));
       await isKept(tab, FIRST);
       const pages = await keptPages(tab);
 
@@ -271,7 +269,6 @@ test("the web app opens without its server, and is replaced as a whole", async (
       await test.step("also in a browser that was closed and opened", async () => {
         await expect(area(tab, "Overview")).toBeVisible();
         expect(await marksOf(tab)).toEqual(marked(FIRST));
-        await tellPageSpeed(tab, "the kept page");
       });
 
       await server.startAgain();

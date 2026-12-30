@@ -1,33 +1,67 @@
 import type { Page } from "@playwright/test";
 import { test } from "./browser";
 
+type PageMoment = {
+  at: number;
+  /** Somebody touched this. */
+  touched?: string;
+  /** The heading of a screen that is new. */
+  screen?: string;
+  /** For so long, from then on, the page came to nothing else. */
+  busyFor?: number;
+};
+
+declare global {
+  interface Window {
+    pageMoments?: PageMoment[];
+  }
+}
+
 /**
- * Puts in the output what of the time is the browser's: how the page of this tab
- * loaded, how long it takes for a frame, and how late it comes to a task of its own.
+ * Does the work on this tab, and puts in the output when the page was touched,
+ * showed another screen or was busy, in ms since it was loaded. Long steps
+ * without a busy page are those of the test or the browser, not of the page.
  */
-export async function tellPageSpeed(tab: Page, name: string) {
-  const speed = await tab.evaluate(async () => {
-    const FRAMES = 10;
-    const [load] = performance.getEntriesByType("navigation");
-    const paint = performance.getEntriesByName("first-contentful-paint")[0];
-    const { responseEnd, domContentLoadedEventEnd, loadEventEnd } =
-      load as PerformanceNavigationTiming;
-    const average = async (next: (done: () => void) => void) => {
-      const start = performance.now();
-      for (let at = 0; at < FRAMES; at++) {
-        await new Promise<void>((resolve) => next(resolve));
-      }
-      return Math.round((performance.now() - start) / FRAMES);
-    };
-    return {
-      responseEnd: Math.round(responseEnd),
-      domContentLoaded: Math.round(domContentLoadedEventEnd),
-      load: Math.round(loadEventEnd),
-      firstPaint: paint && Math.round(paint.startTime),
-      perTask: await average((done) => setTimeout(done, 0)),
-      perFrame: await average((done) => requestAnimationFrame(() => done())),
-    };
+export async function tellPageMoments<T>(
+  tab: Page,
+  name: string,
+  work: () => Promise<T>,
+): Promise<T> {
+  await tab.evaluate(() => {
+    const BUSY_FROM_MS = 100;
+    const moments: PageMoment[] = [];
+    window.pageMoments = moments;
+    const now = () => Math.round(performance.now());
+    let last = now();
+    setInterval(() => {
+      const busyFor = now() - last;
+      if (busyFor > BUSY_FROM_MS) moments.push({ at: last, busyFor });
+      last = now();
+    }, 10);
+    window.addEventListener(
+      "pointerdown",
+      ({ target }) => {
+        const touched = (target as Element).textContent?.slice(0, 20) ?? "";
+        moments.push({ at: now(), touched });
+      },
+      true,
+    );
+    const headingNow = () =>
+      document.querySelector("h1, h2")?.textContent ?? "none";
+    let heading = headingNow();
+    new MutationObserver(() => {
+      if (headingNow() === heading) return;
+      heading = headingNow();
+      moments.push({ at: now(), screen: heading });
+    }).observe(document.body, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
   });
+  const result = await work();
+  const moments = await tab.evaluate(() => window.pageMoments);
   const browser = test.info().project.name;
-  console.log(`[speed] ${browser} › ${name}, ms: ${JSON.stringify(speed)}`);
+  console.log(`[moments] ${browser} › ${name}: ${JSON.stringify(moments)}`);
+  return result;
 }

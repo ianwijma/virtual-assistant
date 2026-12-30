@@ -216,7 +216,10 @@ const setTimer = (tab: Page, label: string) =>
     repeat_days: [],
   });
 
-/** It rings on this page, where the browser can play also with its sound, until Stop. */
+/**
+ * It rings on this page until Stop. Where the browser cannot play, only the ring is
+ * seen: after 15 seconds without a sound the page rightly calls it missed.
+ */
 async function expectRing(tab: Page, label: string, hasSound: boolean) {
   // The whole screen of a personal page, a card on a household one.
   const ring = tab
@@ -226,8 +229,9 @@ async function expectRing(tab: Page, label: string, hasSound: boolean) {
   const [first] = (await receivedOf(tab, "device_copy.timer_rings"))
     .flatMap(({ rings }) => rings)
     .filter((one) => one.label === label);
-  expect(first?.ring_state).not.toBe("missed");
+  expect(first, "the core told of this ring").toBeDefined();
   if (hasSound) {
+    expect(first?.ring_state).not.toBe("missed");
     await expect
       .poll(async () =>
         (await sentOf(tab, "device_copy.timers_sounding"))
