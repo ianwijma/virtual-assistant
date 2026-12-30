@@ -26,7 +26,8 @@ pub use events::{
     timer_set_payload,
 };
 pub use model::{
-    DeviceRingRecord, NewTimer, RingRecord, Timer, TimerEdit, TimerId, TimerKind, TimerState,
+    DeviceRingRecord, DeviceSnoozeRecord, NewTimer, RingRecord, Timer, TimerEdit, TimerId,
+    TimerKind, TimerState,
 };
 pub use port::Timers;
 pub use records::TimerRecords;

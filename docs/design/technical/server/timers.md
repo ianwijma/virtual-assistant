@@ -272,7 +272,7 @@ Status: draft. Only the outline is decided.
   It reports the snooze through the outbox, and the server snoozes the
   other rings of that occurrence that are still open to the same time. A
   ring the device's own report settled stays settled, so only the device
-  rings again.
+  rings again. A web app that is silent then is the exception, see below.
 - **The table `timer_running_items`** holds the item of each running
   timer (`timer_id`, `notification_id`, `posted_at`), so a restart does
   not post it twice. A row stays until its item is removed.
@@ -317,6 +317,11 @@ Status: draft. Only the outline is decided.
   until when it was snoozed. When the page does not say within 10 seconds of
   that moment that it rings again, or is not connected then, the ring goes to
   the other devices, as at the first ring.
+- **The table `timer_device_snoozes`** holds each snooze that a web app
+  keeps (`timer_id`, `due_at`, `device_id`, `snoozed_until`), so a restart
+  does not lose it. A row goes when the page says that it rings again
+  (`timer.rang_after_snooze`), when a person stops the ring or changes when
+  it rings, when a later occurrence rings, or when the other devices ring.
 - **A ring falls back only to a web app that can make a sound now.** A page
   tells the server whether it can. Another household web app that cannot is
   passed over, so that the ring does not end on a second silent page.

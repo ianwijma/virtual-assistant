@@ -35,7 +35,9 @@ pub trait TimerCopyHolders: Send + Sync {
     }
 
     /// Whether this device can sound a ring at this moment, so that it is of use
-    /// when the ring device cannot.
+    /// when the ring device cannot. It may ask the live connections, so the
+    /// server asks it before it locks its timers, and gives [`plan_ring`] the
+    /// answers.
     fn can_ring_now(&self, _device: &DeviceId) -> bool {
         true
     }
@@ -91,10 +93,11 @@ fn household_devices(
 /// A connected ring device that holds its own copy is [`RingPlan::OwnCopy`]: it
 /// rings from its copy, and the server falls back when it is not connected. When
 /// its report is overdue, [`OnSilence`] says what happens. A household device
-/// that cannot ring now is not fallen back to.
+/// in `cannot_ring` (see [`TimerCopyHolders::can_ring_now`]) is not fallen back to.
 pub fn plan_ring(
     timer: &Timer,
     connected: &HashSet<DeviceId>,
+    cannot_ring: &HashSet<DeviceId>,
     directory: &dyn Directory,
     copies: &dyn TimerCopyHolders,
     now: Timestamp,
@@ -118,10 +121,7 @@ pub fn plan_ring(
             devices
         });
     }
-    let ring_on = timer
-        .ring_on
-        .clone()
-        .unwrap_or_else(|| timer.set_on.clone());
+    let ring_on = timer.rings_on().clone();
     if connected.contains(&ring_on) {
         if !copies.holds_own_copy(&ring_on) {
             return RingPlan::Devices(vec![ring_on]);
@@ -147,7 +147,7 @@ pub fn plan_ring(
         return RingPlan::Devices(vec![phone]);
     }
     let mut devices = household_devices(connected, directory, Some(&ring_on));
-    devices.retain(|device| copies.can_ring_now(device));
+    devices.retain(|device| !cannot_ring.contains(device));
     RingPlan::Devices(if devices.is_empty() {
         queue_on(ring_on)
     } else {
@@ -231,9 +231,8 @@ mod tests {
         }
     }
 
-    /// The kitchen is a web app with its own copy. The second field names the
-    /// household web apps that cannot ring now.
-    struct WebApp(&'static str, &'static [&'static str]);
+    /// A web app with its own copy.
+    struct WebApp(&'static str);
 
     impl TimerCopyHolders for WebApp {
         fn holds_own_copy(&self, device: &DeviceId) -> bool {
@@ -246,20 +245,18 @@ mod tests {
                 OnSilence::Nothing
             }
         }
-        fn can_ring_now(&self, device: &DeviceId) -> bool {
-            !self.1.contains(&device.0.as_str())
-        }
     }
 
     #[test]
     fn a_silent_web_app_counts_as_off_once_its_report_is_overdue() {
         let all = ["kitchen", "hall", "ann-phone"];
-        let plan = |set_by, here: &[&str], mute, now| {
+        let plan = |set_by, here: &[&str], cannot_ring: &[&str], now| {
             super::plan_ring(
                 &timer(set_by),
                 &connected(here),
+                &connected(cannot_ring),
                 &directory(),
-                &WebApp("kitchen", mute),
+                &WebApp("kitchen"),
                 Timestamp(now),
             )
         };
@@ -288,7 +285,8 @@ mod tests {
         directory: &dyn Directory,
         copies: &dyn TimerCopyHolders,
     ) -> RingPlan {
-        super::plan_ring(timer, connected, directory, copies, Timestamp(60_000))
+        let now = Timestamp(60_000);
+        super::plan_ring(timer, connected, &HashSet::new(), directory, copies, now)
     }
 
     #[test]
@@ -355,6 +353,7 @@ mod tests {
             super::plan_ring(
                 &on_the_phone,
                 &connected(here),
+                &HashSet::new(),
                 &directory(),
                 copies,
                 Timestamp(now),

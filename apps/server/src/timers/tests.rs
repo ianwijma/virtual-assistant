@@ -1028,6 +1028,157 @@ fn a_silent_web_app_with_nobody_to_fall_back_to_may_report_late() {
     assert_eq!(next.0, first.0 + 86_400_000);
 }
 
+/// What the web app in the kitchen says about the occurrence of a timer due at `due`.
+fn web_app_says(s: &Setup, id: &str, due: i64, kind: &str, more: serde_json::Value) {
+    let mut data = json!({ "timer_id": id, "due_at": due, "device": "kitchen" });
+    data.as_object_mut()
+        .unwrap()
+        .extend(more.as_object().unwrap().clone());
+    let event = NewEvent {
+        change: Some(ChangeId(format!("{kind}-{more}"))),
+        kind: kind.to_owned(),
+        record_key: Some(format!("timer:{id}")),
+        based_on: None,
+        creates_record: false,
+        by: None,
+        data,
+    };
+    let answer = block_on(event_log(s).append(&LogId::Household, event)).unwrap();
+    assert!(matches!(answer, Appended::Stored(_)), "{kind}: {answer:?}");
+}
+
+/// The web app in the kitchen rang the occurrence due at `due`, and somebody
+/// snoozed it there. Returns when the snooze ends.
+fn ring_and_snooze_on_the_web_app(s: &Setup, id: &str, due: i64) -> i64 {
+    s.clock.set(Timestamp(due));
+    let until = due + 600_000;
+    web_app_says(
+        s,
+        id,
+        due,
+        "timer.rang_on_device",
+        json!({ "rang_at": due }),
+    );
+    let snoozed_until = json!({ "snoozed_until": until });
+    web_app_says(s, id, due, "timer.snoozed_on_device", snoozed_until);
+    until
+}
+
+const SNOOZED_DUE: i64 = START + 50_000;
+
+/// Ann's timer, snoozed on the web app in the kitchen. And when the snooze ends.
+fn setup_with_a_snoozed_web_app() -> (Setup, i64) {
+    let s = setup_with_a_web_app();
+    let mut set = pushed_set(ID1);
+    set.data["set_by"] = json!("ann");
+    set.by = Some(ann());
+    block_on(event_log(&s).append(&LogId::Household, set)).unwrap();
+    let until = ring_and_snooze_on_the_web_app(&s, ID1, SNOOZED_DUE);
+    (s, until)
+}
+
+/// The rings a device was sent in a tick at `at`.
+fn rings_at(s: &Setup, timers: &TimerService, at: i64, name: &str) -> Vec<NotificationId> {
+    s.clock.set(Timestamp(at));
+    block_on(timers.tick());
+    s.inboxes
+        .take_of::<NotificationDelivered>(name)
+        .into_iter()
+        .map(|delivered| delivered.notification.notification_id)
+        .collect()
+}
+
+#[test]
+fn a_web_app_silent_after_its_snooze_has_the_phone_rung_after_ten_seconds() {
+    let (s, until) = setup_with_a_snoozed_web_app();
+    assert!(rings_at(&s, &s.timers, until + 9_999, "ann-phone").is_empty());
+    let rang = rings_at(&s, &s.timers, until + 10_000, "ann-phone");
+    assert_eq!(rang.len(), 1);
+    assert!(rings_at(&s, &s.timers, until + 11_000, "ann-phone").is_empty());
+    assert_eq!(s.timers.household_timers()[0].state, TimerState::Ringing);
+
+    // Stop on the phone ends it, and the web app hears of both.
+    let acted = NotificationActed {
+        notification_id: rang[0].clone(),
+        action: NotificationAction::Acknowledge,
+        acted_at: None,
+    };
+    assert!(
+        s.timers
+            .handle(&Envelope::new(MessageId(1), &acted).unwrap(), true)
+    );
+    assert_eq!(s.timers.household_timers()[0].state, TimerState::Done);
+    let kinds = log_kinds(&s.db, &LogId::Household);
+    assert!(
+        kinds.ends_with(&["timer.rang".into(), "timer.stopped".into()]),
+        "{kinds:?}"
+    );
+}
+
+#[test]
+fn a_web_app_that_is_gone_when_its_snooze_ends_has_the_phone_rung_at_once() {
+    let (s, until) = setup_with_a_snoozed_web_app();
+    s.disconnect("kitchen");
+    assert!(rings_at(&s, &s.timers, until - 1, "ann-phone").is_empty());
+    assert_eq!(rings_at(&s, &s.timers, until, "ann-phone").len(), 1);
+}
+
+#[test]
+fn a_web_app_that_rings_again_in_time_keeps_the_others_silent() {
+    let (s, until) = setup_with_a_snoozed_web_app();
+    assert!(rings_at(&s, &s.timers, until + 5_000, "ann-phone").is_empty());
+    let rang_at = json!({ "rang_at": until });
+    web_app_says(&s, ID1, SNOOZED_DUE, "timer.rang_after_snooze", rang_at);
+    assert!(rings_at(&s, &s.timers, until + 60_000, "ann-phone").is_empty());
+}
+
+#[test]
+fn a_stop_during_the_snooze_of_a_web_app_rings_nobody() {
+    let (s, until) = setup_with_a_snoozed_web_app();
+    s.clock.set(Timestamp(SNOOZED_DUE + 60_000));
+    let stop = json!({ "stopped_by_person": true, "stopped_at": SNOOZED_DUE + 60_000 });
+    web_app_says(&s, ID1, SNOOZED_DUE, "timer.stopped", stop);
+    assert!(rings_at(&s, &s.timers, until + 60_000, "ann-phone").is_empty());
+}
+
+#[test]
+fn a_daily_alarm_that_fell_back_after_a_snooze_rings_the_next_day() {
+    const DAY: i64 = 86_400_000;
+    let s = setup_with_a_web_app();
+    let monday = push_daily_alarm(&s).0;
+    let until = ring_and_snooze_on_the_web_app(&s, ID2, monday);
+    assert_eq!(rings_at(&s, &s.timers, until + 10_000, "hall").len(), 1);
+    let held = s.timers.household_timers().remove(0);
+    assert_eq!(held.next_due_at, Some(Timestamp(monday + DAY)));
+    assert_eq!(
+        rings_at(&s, &s.timers, monday + DAY + 10_000, "hall").len(),
+        1
+    );
+}
+
+#[test]
+fn a_restart_keeps_the_snooze_of_a_web_app() {
+    let (s, until) = setup_with_a_snoozed_web_app();
+    // The snooze ended while the server was down: the web app may report first.
+    let back = until + 60_000;
+    s.clock.set(Timestamp(back));
+    let restarted = s.restart();
+    assert!(rings_at(&s, &restarted, back, "ann-phone").is_empty());
+    let waited = back + RESTART_WAIT_MS;
+    assert_eq!(rings_at(&s, &restarted, waited, "ann-phone").len(), 1);
+}
+
+#[test]
+fn a_late_report_after_a_snooze_settles_the_phones_ring() {
+    let (s, until) = setup_with_a_snoozed_web_app();
+    let rang = rings_at(&s, &s.timers, until + 10_000, "ann-phone");
+    let rang_at = json!({ "rang_at": until + 20_000 });
+    web_app_says(&s, ID1, SNOOZED_DUE, "timer.rang_after_snooze", rang_at);
+    let held = s.notifications.notification(&rang[0]).unwrap();
+    assert_eq!(held.section, Section::Settled);
+    assert_eq!(s.timers.household_timers()[0].state, TimerState::Done);
+}
+
 #[test]
 fn a_late_report_of_a_tablet_keeps_the_snooze_made_on_a_phone() {
     let s = setup_with_a_tablet();

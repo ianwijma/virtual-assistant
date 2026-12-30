@@ -23,6 +23,8 @@ pub const TIMER_STOPPED: &str = "timer.stopped";
 pub const TIMER_RANG_ON_DEVICE: &str = "timer.rang_on_device";
 /// A device snoozed a ringing timer or alarm from its own copy.
 pub const TIMER_SNOOZED_ON_DEVICE: &str = "timer.snoozed_on_device";
+/// A device rang a timer or alarm again from its own copy, after its snooze.
+pub const TIMER_RANG_AFTER_SNOOZE: &str = "timer.rang_after_snooze";
 
 /// A timer, alarm or reminder was edited by hand.
 pub const TIMER_CHANGED: &str = "timer.changed";
@@ -152,6 +154,13 @@ pub struct TimerRang {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub next_due_at: Option<Timestamp>,
+    /// The web app that should have rung it from its own copy, but was not
+    /// connected or stayed silent. A snooze it keeps of this occurrence, which
+    /// has ended by `rang_at`, does not ring there any more. Absent for a ring
+    /// that ends no snooze.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub in_place_of: Option<DeviceId>,
 }
 
 /// Payload of `timer.stopped`.
@@ -203,6 +212,19 @@ pub struct TimerSnoozedOnDevice {
     pub device: DeviceId,
     /// When it rings again.
     pub snoozed_until: Timestamp,
+}
+
+/// Payload of `timer.rang_after_snooze`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct TimerRangAfterSnooze {
+    /// The timer that rang again.
+    pub timer_id: TimerId,
+    /// The occurrence that rang again: the time it was due.
+    pub due_at: Timestamp,
+    /// The device that rang it.
+    pub device: DeviceId,
+    /// When it rang again.
+    pub rang_at: Timestamp,
 }
 
 /// Where an edited timer rings.

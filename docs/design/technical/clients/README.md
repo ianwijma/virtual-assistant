@@ -157,7 +157,7 @@ The same three states look the same in every client. See
   send". In an open note the mark is on a line of its own under the title
   bar. The top bar counts them. The count holds only a person's
   changes: automatic clipboard copies (`clipboard.copied`) and timer rings
-  (`timer.rang_on_device`) are left out. A timer runs on the device and is sent when home is back. When
+  (`timer.rang_on_device`, `timer.rang_after_snooze`) are left out. A timer runs on the device and is sent when home is back. When
   they have been sent, the marks and the count go away. If someone else
   changed the same thing first, the first change stands and the second
   person is told. See [data and sync](../server/data-and-sync.md).

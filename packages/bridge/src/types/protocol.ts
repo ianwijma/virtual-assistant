@@ -4128,7 +4128,14 @@ rang_at: Timestamp,
  * The timer's next occurrence after this one, as the server reckons it with
  * the household's calendar. Absent when it will not ring again.
  */
-next_due_at?: Timestamp, };
+next_due_at?: Timestamp, 
+/**
+ * The web app that should have rung it from its own copy, but was not
+ * connected or stayed silent. A snooze it keeps of this occurrence, which
+ * has ended by `rang_at`, does not ring there any more. Absent for a ring
+ * that ends no snooze.
+ */
+in_place_of?: DeviceId, };
 
 export type TimerStopped = { 
 /**
@@ -4192,6 +4199,24 @@ device: DeviceId,
  * When it rings again.
  */
 snoozed_until: Timestamp, };
+
+export type TimerRangAfterSnooze = { 
+/**
+ * The timer that rang again.
+ */
+timer_id: TimerId, 
+/**
+ * The occurrence that rang again: the time it was due.
+ */
+due_at: Timestamp, 
+/**
+ * The device that rang it.
+ */
+device: DeviceId, 
+/**
+ * When it rang again.
+ */
+rang_at: Timestamp, };
 
 export type TimerRingPlace = { "kind": "set_on_device" } | { "kind": "device", 
 /**

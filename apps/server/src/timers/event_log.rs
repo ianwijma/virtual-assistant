@@ -8,8 +8,8 @@ use heem_protocol::ids::{DeviceId, LogId, Seq, Version};
 use heem_protocol::sync::LogEvent;
 use heem_protocol::timers::{
     TIMER_CANCELLED, TIMER_CHANGED, TIMER_EVENT_PREFIX, TIMER_EXTENDED, TIMER_PAUSED,
-    TIMER_RANG_ON_DEVICE, TIMER_RESTARTED, TIMER_RESUMED, TIMER_SET, TIMER_SNOOZED_ON_DEVICE,
-    TIMER_STOPPED,
+    TIMER_RANG_AFTER_SNOOZE, TIMER_RANG_ON_DEVICE, TIMER_RESTARTED, TIMER_RESUMED, TIMER_SET,
+    TIMER_SNOOZED_ON_DEVICE, TIMER_STOPPED,
 };
 
 use super::service::TimerService;
@@ -18,8 +18,9 @@ use super::service::TimerService;
 ///
 /// A device may push `timer.set`, `timer.cancelled`, `timer.rang_on_device`,
 /// `timer.stopped`, `timer.changed`, `timer.paused`, `timer.resumed`,
-/// `timer.extended`, `timer.restarted` and `timer.snoozed_on_device`. The service applies them to its timers and writes them to
-/// the log in one transaction. `timer.rang` is the server's alone, and a
+/// `timer.extended`, `timer.restarted`, `timer.snoozed_on_device` and
+/// `timer.rang_after_snooze`. The service applies them to its timers and writes
+/// them to the log in one transaction. `timer.rang` is the server's alone, and a
 /// `timer:` record key belongs to timer events only. Everything else goes to the
 /// inner log.
 pub struct TimersEventLog {
@@ -61,7 +62,8 @@ impl EventLog for TimersEventLog {
             | TIMER_RESUMED
             | TIMER_EXTENDED
             | TIMER_RESTARTED
-            | TIMER_SNOOZED_ON_DEVICE => self.timers.device_change(device, log, event),
+            | TIMER_SNOOZED_ON_DEVICE
+            | TIMER_RANG_AFTER_SNOOZE => self.timers.device_change(device, log, event),
             _ if is_timer_event(&event) => Ok(refused()),
             _ => self.inner.append_from(device, log, event).await,
         }

@@ -9,8 +9,10 @@ use heem_protocol::notifications::NotificationId;
 use crate::notifications::schedule::LocalCalendar;
 use crate::ports::permission::Actor;
 
+use super::device::SNOOZE_MS;
 use super::model::{
-    DeviceRingRecord, NewTimer, RingRecord, Timer, TimerEdit, TimerId, TimerKind, TimerState,
+    DeviceRingRecord, DeviceSnoozeRecord, NewTimer, RingRecord, Timer, TimerEdit, TimerId,
+    TimerKind, TimerState,
 };
 use super::records::TimerRecords;
 use super::schedule::{first_due, kept_date, next_repeat, repeat_after_ring};
@@ -59,6 +61,7 @@ pub struct TimerBook {
     timers: Vec<Timer>,
     rings: Vec<RingRecord>,
     device_rings: Vec<DeviceRingRecord>,
+    device_snoozes: Vec<DeviceSnoozeRecord>,
     connected: HashSet<DeviceId>,
 }
 
@@ -127,6 +130,7 @@ impl TimerBook {
             timers: records.timers,
             rings: records.rings,
             device_rings: records.device_rings,
+            device_snoozes: records.device_snoozes,
             connected: HashSet::new(),
         }
     }
@@ -137,6 +141,7 @@ impl TimerBook {
             timers: self.timers.clone(),
             rings: self.rings.clone(),
             device_rings: self.device_rings.clone(),
+            device_snoozes: self.device_snoozes.clone(),
         }
     }
 
@@ -351,6 +356,10 @@ impl TimerBook {
         if is_next {
             move_on(timer, record.due_at, now, cal);
             moved_on = true;
+            // A new occurrence ends the snooze of an earlier one.
+            self.device_snoozes.retain(|snooze| {
+                snooze.timer_id != record.timer_id || snooze.due_at >= record.due_at
+            });
         } else if !notifications.is_empty()
             && timer.state == TimerState::Ringing
             && timer.kind != TimerKind::Reminder
@@ -379,6 +388,140 @@ impl TimerBook {
             notifications,
             stopped,
         })
+    }
+
+    /// A device rang an occurrence again after the snooze it kept. That snooze is
+    /// over, and what the server rang for it meanwhile is settled, as for
+    /// [`TimerBook::device_rang_beside`].
+    pub fn device_rang_after_snooze(
+        &mut self,
+        record: DeviceRingRecord,
+        snoozed: &[NotificationId],
+        now: Timestamp,
+        cal: &dyn LocalCalendar,
+    ) -> Option<DeviceRang> {
+        // Both times are of the device's clock. A later snooze is not over.
+        self.device_snoozes.retain(|snooze| {
+            snooze.timer_id != record.timer_id
+                || snooze.due_at != record.due_at
+                || snooze.device != record.device
+                || snooze.snoozed_until > record.rang_at
+        });
+        self.device_rang_beside(record, snoozed, now, cal)
+    }
+
+    /// A device snoozed an occurrence itself, and the server watches the end of
+    /// that snooze. A later snooze of the same occurrence replaces it. Nothing is
+    /// kept when the timer moved on since: it was paused, restarted or switched
+    /// off, or a later occurrence rang.
+    pub fn device_snoozed(&mut self, record: DeviceSnoozeRecord) {
+        let rang_later =
+            |id: &TimerId, due_at: Timestamp| id == &record.timer_id && due_at > record.due_at;
+        let current = self.get(&record.timer_id).is_some_and(|timer| {
+            timer.switched_on
+                && match timer.state {
+                    TimerState::Ringing | TimerState::Done => true,
+                    TimerState::Running => !timer.repeat_days.is_empty(),
+                    TimerState::Paused => false,
+                }
+        });
+        if !current
+            || self
+                .rings
+                .iter()
+                .any(|ring| rang_later(&ring.timer_id, ring.due_at))
+            || self
+                .device_rings
+                .iter()
+                .any(|ring| rang_later(&ring.timer_id, ring.due_at))
+        {
+            return;
+        }
+        self.device_snoozes.retain(|snooze| {
+            snooze.timer_id != record.timer_id
+                || snooze.device != record.device
+                || snooze.due_at > record.due_at
+        });
+        self.device_snoozes.push(record);
+    }
+
+    /// Until when a device keeps this occurrence snoozed. None when the server
+    /// watches no snooze of it.
+    pub fn device_snoozed_until(&self, id: &TimerId, due_at: Timestamp) -> Option<Timestamp> {
+        self.device_snoozes
+            .iter()
+            .filter(|snooze| &snooze.timer_id == id && snooze.due_at == due_at)
+            .map(|snooze| snooze.snoozed_until)
+            .max()
+    }
+
+    /// The snoozes of devices that have ended, and of which no ring is known yet.
+    pub fn ended_device_snoozes(&self, now: Timestamp) -> Vec<DeviceSnoozeRecord> {
+        self.device_snoozes
+            .iter()
+            .filter(|snooze| snooze.snoozed_until <= now)
+            .cloned()
+            .collect()
+    }
+
+    /// A person stopped this occurrence: that ends a device's snooze of it, but not
+    /// one made after `stopped_at`. None: it was stopped just now.
+    pub fn stop_device_snooze(
+        &mut self,
+        id: &TimerId,
+        due_at: Timestamp,
+        stopped_at: Option<Timestamp>,
+    ) {
+        self.device_snoozes.retain(|snooze| {
+            &snooze.timer_id != id
+                || snooze.due_at != due_at
+                || stopped_at.is_some_and(|at| snooze.snoozed_until.0 - SNOOZE_MS > at.0)
+        });
+    }
+
+    /// A hand edit was made on `made_on` to a timer that was `before`: end the
+    /// snoozes that it ends on the devices that keep them. That is one of when it
+    /// rings, and of where. A device ends its snooze too when its own edit leaves
+    /// no next time; it keeps it when another device made that edit.
+    pub fn end_device_snoozes_after_edit(&mut self, before: &Timer, made_on: &DeviceId) {
+        let Some(after) = self.get(&before.id).cloned() else {
+            return;
+        };
+        let moved = after.next_due_at != before.next_due_at;
+        let over = !after.switched_on
+            || after.state == TimerState::Paused
+            || (moved && after.next_due_at.is_some());
+        self.device_snoozes.retain(|snooze| {
+            snooze.timer_id != after.id
+                || !(over
+                    || &snooze.device != after.rings_on()
+                    || (moved && &snooze.device == made_on))
+        });
+    }
+
+    /// The server rang the other devices, because a device stayed silent at the
+    /// end of the snooze it kept until `snoozed_until`. The timer rings until it is
+    /// stopped, and its next occurrence stays as it is. False, with only the ring
+    /// records kept, when that snooze is not there any more.
+    pub fn rang_after_device_snooze(
+        &mut self,
+        id: &TimerId,
+        due_at: Timestamp,
+        snoozed_until: Timestamp,
+        rings: Vec<RingRecord>,
+    ) -> bool {
+        let waited = self.device_snoozed_until(id, due_at) == Some(snoozed_until);
+        let Some(timer) = self.timers.iter_mut().find(|timer| &timer.id == id) else {
+            return false;
+        };
+        self.rings.extend(rings);
+        if waited {
+            timer.state = TimerState::Ringing;
+            timer.finished_by_device_ring = false;
+            self.device_snoozes
+                .retain(|snooze| &snooze.timer_id != id || snooze.due_at != due_at);
+        }
+        waited
     }
 
     /// Set a timer, alarm or reminder.
@@ -570,6 +713,7 @@ impl TimerBook {
         }
         self.rings.retain(|ring| &ring.timer_id != id);
         self.device_rings.retain(|ring| &ring.timer_id != id);
+        self.device_snoozes.retain(|snooze| &snooze.timer_id != id);
         Ok(())
     }
 
@@ -607,6 +751,8 @@ impl TimerBook {
         let is_gone = |id: &TimerId| gone.iter().any(|timer| &timer.id == id);
         self.rings.retain(|ring| !is_gone(&ring.timer_id));
         self.device_rings.retain(|ring| !is_gone(&ring.timer_id));
+        self.device_snoozes
+            .retain(|snooze| !is_gone(&snooze.timer_id));
         // A finished timer that stays keeps its rings: its last device ring says
         // whether somebody stopped it.
         let finished: HashSet<TimerId> = self
@@ -699,6 +845,9 @@ impl TimerBook {
             return false;
         }
         timer.last_rang_date = Some(cal.local_date(due_at));
+        // A new occurrence ends the snooze of an earlier one.
+        self.device_snoozes
+            .retain(|snooze| &snooze.timer_id != id || snooze.due_at >= due_at);
         let repeats = !timer.repeat_days.is_empty();
         let is_reminder = timer.kind == TimerKind::Reminder;
         match (repeats, timer.minute_of_day) {
@@ -746,8 +895,10 @@ impl TimerBook {
             .clone();
         let later_waits = self.later_ring_waits(&ring.timer_id, ring.due_at);
         // The first settled ring of the occurrence stops it; later ones were stopped already.
+        // One from before a snooze, which the device's report settled, stopped nothing.
         let first_settled = self
             .rings_of(&ring.timer_id, ring.due_at)
+            .filter(|other| other.rang_at >= ring.rang_at)
             .all(|other| other.settled_at.is_none());
         for other in &mut self.rings {
             if &other.notification_id == notification {
