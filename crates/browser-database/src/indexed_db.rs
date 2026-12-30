@@ -61,7 +61,7 @@ use uuid::Uuid;
 use wasm_bindgen::prelude::*;
 use web_sys::{
     DomException, Event, IdbDatabase, IdbFactory, IdbIndexParameters, IdbObjectStore, IdbRequest,
-    IdbTransaction,
+    IdbRequestReadyState, IdbTransaction,
 };
 
 use crate::DatabaseError;
@@ -485,6 +485,25 @@ fn observe_success(request: &IdbRequest) -> (oneshot::Receiver<()>, EventCallbac
     (success, on_success)
 }
 
+/// Wait for the result of a request whose transaction is complete. After
+/// `commit()` Chromium tells that before it has read a large value: it keeps one
+/// in a file of its own, and gives it later. Seen with 2 MB, not with 200 KB.
+async fn wait_for_result(request: &IdbRequest) -> Result<(), DatabaseError> {
+    if request.ready_state() == IdbRequestReadyState::Done {
+        return Ok(());
+    }
+    let (sender, end) = EndSender::new();
+    let on_end: EventCallback = Closure::new(move |_| sender.send(()));
+    request.set_onsuccess(Some(on_end.as_ref().unchecked_ref()));
+    request.set_onerror(Some(on_end.as_ref().unchecked_ref()));
+    end.await.or_else(stopped)?;
+    // Such as a file that is gone.
+    match request.error().ok().flatten() {
+        Some(error) => Err(from_js(error.into())),
+        None => Ok(()),
+    }
+}
+
 fn is_constraint_error(error: Option<&DomException>) -> bool {
     error.is_some_and(|error| error.name() == "ConstraintError")
 }
@@ -594,6 +613,9 @@ impl RunningTransaction {
             return Err(DatabaseError::PlaceTaken);
         }
         end.result?;
+        for request in &issued {
+            wait_for_result(request).await?;
+        }
         let requests = issued.split_off(holder_request_count);
         if let (TransactionKind::Read, Some(own_record)) = (kind, issued.first())
             && is_missing(own_record)?
