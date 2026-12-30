@@ -2127,16 +2127,39 @@ test("a newer page is not offered during a call or a spoken conversation", async
   expect(newerPage()).toEqual([]);
   await press("End");
   expect(newerPage()).toHaveLength(1);
-  // A conversation that the wake word started.
-  await say("voice.text", {
-    line: 1,
-    from: "heard",
-    append: "Hey Juno",
-    done: true,
-    assistant: "juno",
-  });
-  expect(newerPage()).toEqual([]);
   await say("voice.closed", {});
+  // Listening on after an answer, and an end that is only told by the state.
+  await say("voice.state", { state: "follow_up" });
+  expect(newerPage()).toEqual([]);
+  await say("voice.state", { state: "idle" });
+  expect(newerPage()).toHaveLength(1);
+});
+
+test("a wake word stops an update that is under way, before any word is written", async () => {
+  devices.isAllowed = true;
+  const page = await openHousehold(listening(true));
+  await page.keep({ isWhole: true, newerVersion: "0.0.2" });
+  // It only listens for the wake word.
+  expect(devices.isHeard).toBe(true);
+  await page.say("voice.state", { state: "idle" });
+  const { mayLoad, stays } = await pressLoad(page);
+  expect(mayLoad?.()).toBe(true);
+
+  await page.say("voice.state", { state: "listening" });
+  expect(mayLoad?.()).toBe(false);
+  await stays();
+  expect(newerPage()).toEqual([]);
+
+  // Woken again while the first one closed: home tells the state once more.
+  await page.say("voice.closed", {});
+  await page.say("voice.state", { state: "listening" });
+  expect(newerPage()).toEqual([]);
+  await page.say("voice.closed", {});
+  expect(newerPage()).toHaveLength(1);
+
+  await page.say("voice.state", { state: "thinking" });
+  await page.say(...homeAway);
+  await page.say(...welcome("d1"));
   expect(newerPage()).toHaveLength(1);
 });
 
