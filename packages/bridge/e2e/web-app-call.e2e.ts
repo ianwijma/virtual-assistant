@@ -169,6 +169,8 @@ test("a person holds a call in the web app, also after the microphone was refuse
         await test.step("once it is allowed, Try again makes talking work", async () => {
           const questions = page.getByText(/\btime is\b/i);
           const questionsBefore = await questions.count();
+          const answers = page.getByText(ANSWER);
+          const answersBefore = await answers.count();
           await allowMicrophone(page);
           await button(page, "Try again").click();
           // The notice goes away before the browser is asked, and comes back when
@@ -178,6 +180,9 @@ test("a person holds a call in the web app, also after the microphone was refuse
           await expect
             .poll(() => questions.count(), { timeout: TURN_WAIT_MS })
             .toBeGreaterThan(questionsBefore);
+          await expect
+            .poll(() => answers.count(), { timeout: TURN_WAIT_MS })
+            .toBeGreaterThan(answersBefore);
           await button(page, "End").click();
         });
       },
