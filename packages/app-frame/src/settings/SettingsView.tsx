@@ -8,6 +8,7 @@ import {
   FeedbackSettings,
   feedbackRows,
   isReportInPage,
+  useDrawnAsPhone,
 } from "@heem/screens";
 import {
   Backdrop,
@@ -461,10 +462,13 @@ export function SettingsView({
   >();
   const voicePage =
     chosenVoicePage ?? (hideListening ? undefined : "listening");
+  const yourVoiceOnPhone = useDrawnAsPhone(yourVoice?.app);
   const [yourVoiceKind, setYourVoiceKind] = useState<
     EnrolmentScreen["kind"] | undefined
   >();
   const voiceGroupShown = !hideListening || !!yourVoice || !!phoneSettingsApi;
+  const voiceShown =
+    voiceGroupShown && !search.trim() && chosenGroupId === "voice";
   // The accent's page, in place of the Look group's settings.
   const [accentPageOpen, setAccentPageOpen] = useState(false);
   // Raised by Discard, so the accent's page starts again from what is saved.
@@ -596,7 +600,7 @@ export function SettingsView({
       else if (accentShown) setAccentPageOpen(false);
       // The phone's page "Your voice" goes back to the Voice list first, and
       // so does its page "Listening".
-      else if (yourVoice?.app === "phone" && voicePage === "your_voice")
+      else if (yourVoiceOnPhone && voiceShown && voicePage === "your_voice")
         leaveYourVoice(() => setChosenVoicePage(undefined));
       else if (phoneSettingsApi && voicePage === "listening")
         setChosenVoicePage(undefined);
@@ -616,7 +620,8 @@ export function SettingsView({
     saving,
     hasUnsavedChanges,
     onLeave,
-    yourVoice?.app,
+    yourVoiceOnPhone,
+    voiceShown,
     phoneSettingsApi,
     voicePage,
     leaveYourVoice,
@@ -690,9 +695,6 @@ export function SettingsView({
     !!assistantWindowApi &&
     !search.trim() &&
     chosenGroupId === "assistant_window";
-  const voiceShown =
-    voiceGroupShown && !search.trim() && chosenGroupId === "voice";
-  const yourVoiceOnPhone = yourVoice?.app === "phone";
   // A hidden page, or settings that are not active, must not keep recording.
   const yourVoiceActive =
     active && voiceShown && !listOnly && voicePage === "your_voice";
@@ -1314,19 +1316,15 @@ export function SettingsView({
                         : "flex min-h-[0] flex-1 flex-col"
                     }
                   >
-                    {yourVoiceOnPhone ? (
-                      <TopRoom extra="var(--safe-top, 0px)">
-                        <YourVoicePage
-                          setup={yourVoice}
-                          kind={yourVoiceKind}
-                          onScreenKind={setYourVoiceKind}
-                          active={yourVoiceActive}
-                          leaveRequest={voiceLeaveRequest}
-                          onLeaveAllowed={onVoiceLeaveAllowed}
-                          onLeaveDropped={onVoiceLeaveDropped}
-                        />
-                      </TopRoom>
-                    ) : (
+                    {/* One tree at every width: a phone that is turned keeps
+                    what was recorded. */}
+                    <TopRoom
+                      extra="var(--safe-top, 0px)"
+                      className={`box-border flex min-w-[0] flex-col ${
+                        yourVoiceOnPhone ? "min-h-full" : "min-h-[0] flex-1"
+                      }`}
+                      style={yourVoiceOnPhone ? undefined : { paddingTop: 0 }}
+                    >
                       <YourVoicePage
                         setup={yourVoice}
                         kind={yourVoiceKind}
@@ -1336,7 +1334,7 @@ export function SettingsView({
                         onLeaveAllowed={onVoiceLeaveAllowed}
                         onLeaveDropped={onVoiceLeaveDropped}
                         mutedNotice={
-                          listening.saved?.muted ? (
+                          !yourVoiceOnPhone && listening.saved?.muted ? (
                             <MutedBanner onUnmute={listening.unmute}>
                               The microphone is muted, so nothing can be
                               recorded.
@@ -1349,7 +1347,7 @@ export function SettingsView({
                           ) : undefined
                         }
                       />
-                    )}
+                    </TopRoom>
                   </div>
                 </div>
               ) : null}

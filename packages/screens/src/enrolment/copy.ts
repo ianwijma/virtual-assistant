@@ -1,5 +1,7 @@
-// The words of the enrolment pages that depend on the wake words.
-import type { EnrolmentScreen, WakeWordName } from "./screen";
+// The words of the enrolment pages that depend on the wake words, or on what
+// went wrong.
+import type { RecorderFailure } from "./recorder";
+import type { EnrolmentApp, EnrolmentScreen, WakeWordName } from "./screen";
 
 /** "About 40 seconds", and 15 more for each further wake word (decision 1944). */
 export function aboutSeconds(wakeWordCount: number): number {
@@ -33,6 +35,48 @@ export function readAndSay(wakeWords: WakeWordName[]): string {
 export function sayNewWakeWords(wakeWords: WakeWordName[]): string {
   const said = sayWakeWords(wakeWords);
   return `${said.charAt(0).toUpperCase()}${said.slice(1)}.`;
+}
+
+/** What a browser says while it does not trust the certificate of home. */
+export const certificateWords = {
+  title: "This device needs a certificate",
+  text: "The browser gives Heem no microphone without the certificate of your home.",
+  button: "Show how",
+};
+
+/** What the page says when the microphone cannot record. */
+export function failureWords(
+  reason: RecorderFailure,
+  app: EnrolmentApp,
+): { title: string; text: string } {
+  switch (reason) {
+    case "no_certificate":
+      return certificateWords;
+    case "microphone_in_use":
+      return {
+        title: "The microphone is not available",
+        text: "Another app may be using it. Close that app, then try again.",
+      };
+    case "microphone_not_allowed":
+      return {
+        title: "Allow the microphone",
+        text: {
+          phone:
+            "Heem is not allowed to use the microphone. Allow it in your phone’s settings, then come back.",
+          desktop:
+            "Heem is not allowed to use the microphone. Unlock the computer, or allow it in its settings, then try again.",
+          browser: "Allow it for this page in the browser, then try again.",
+        }[app],
+      };
+    case "microphone_not_found":
+      return {
+        title: "Connect a microphone",
+        text:
+          app === "desktop"
+            ? "Plug one in, or choose another below."
+            : "Plug one in, then try again.",
+      };
+  }
 }
 
 /** The first assistant's name: the title of a page names the first wake word's assistant. */

@@ -2,7 +2,11 @@ import { Microphone, X } from "@heem/assets/icons";
 import { Button, Card, Icon } from "@heem/ui";
 import { useEffect, useState } from "react";
 import type { ClosedCards } from "./recorder";
-import type { EnrolmentApp, WakeWordName } from "./screen";
+import {
+  type EnrolmentApp,
+  useDrawnAsPhone,
+  type WakeWordName,
+} from "./screen";
 
 export type EnrolmentNewWakeWordCardProps = {
   app: EnrolmentApp;
@@ -43,8 +47,8 @@ export function EnrolmentNewWakeWordCard({
     };
   }, [closedCards, phrases]);
 
+  const phone = useDrawnAsPhone(app);
   if (newWakeWords.length === 0 || closed !== false) return null;
-  const phone = app === "phone";
   return (
     // The wrapper gives the phone card the whole width, so the long title is cut by it.
     <div className={phone ? "w-full min-w-[0]" : undefined}>

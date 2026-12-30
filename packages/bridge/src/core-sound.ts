@@ -1,6 +1,7 @@
 // The sound between the page and the core of the web app. It goes over a port of
 // its own, from the audio worklet straight to the core's worker, so a busy page
 // does not hold it up.
+import type { AudioFrame } from "./types/protocol";
 
 /** What the core sends to the speaker. */
 export type ToSpeaker =
@@ -18,15 +19,31 @@ export type FromSoundPort =
   /** How many samples of speech were played in this round. */
   | { round: number; heardSamples: number };
 
+/** One take of a recording of the person's voice. */
+export type TakeKind = "sentence" | "wake_word";
+
+/** What the core tells of a recording: the sound level now, or a take that ended. */
+export type Recorded = {
+  /** The time of listening of the recording. */
+  recordingNumber: number;
+} & (
+  | { levelDbfs: number }
+  | {
+      take: { frames: AudioFrame[]; veryQuiet: boolean; cutAtLimit: boolean };
+    }
+);
+
 /**
  * What the page asks of the worker, beside the messages of the bridge.
  * `soundPort` is the other end of the worklet's port, or null when there is no
  * speaker any more. `listening` is the time of listening whose frames count, or
- * null for none.
+ * null for none. `take` is one take of a recording, whose frames are those of
+ * its time of listening, or null when the recording is over.
  */
 type SoundRequest =
   | { soundPort: MessagePort | null }
   | { listening: number | null }
+  | { take: { listening: number; kind: TakeKind } | null }
   | { microphoneQuiet: true };
 
 /** The page's way to the sound of its core. */
@@ -46,6 +63,16 @@ export interface CoreSound {
    * `call.mute` that goes with it.
    */
   microphoneQuiet(): void;
+  /**
+   * Record one take, in place of `listen`: no frame goes out until
+   * `endRecording`. The takes of one recording have the same number, and a
+   * recording never has that of another time of listening.
+   */
+  startTake(listening: number, kind: TakeKind): void;
+  /** Drops a take that runs. */
+  endRecording(): void;
+  /** Gives a function that stops it. */
+  onRecorded(listener: (recorded: Recorded) => void): () => void;
 }
 
 export function coreSoundOf(worker: Worker): CoreSound {
@@ -56,6 +83,17 @@ export function coreSoundOf(worker: Worker): CoreSound {
     leave: () => ask({ soundPort: null }),
     listen: (listening) => ask({ listening: listening ?? null }),
     microphoneQuiet: () => ask({ microphoneQuiet: true }),
+    startTake: (listening, kind) => ask({ take: { listening, kind } }),
+    endRecording: () => ask({ take: null }),
+    onRecorded(listener) {
+      const hear = ({
+        data,
+      }: MessageEvent<{ recorded?: Recorded } | string>) => {
+        if (typeof data === "object" && data?.recorded) listener(data.recorded);
+      };
+      worker.addEventListener("message", hear);
+      return () => worker.removeEventListener("message", hear);
+    },
   };
 }
 
@@ -67,6 +105,9 @@ export interface SoundingCore {
   setListening(isListening: boolean): void;
   microphoneFrame(bytes: Uint8Array): void;
   microphoneQuiet(): void;
+  /** Until `endRecording` a frame goes to the recording, and never out. */
+  startTake(recordingNumber: number, isWakeWord: boolean): void;
+  endRecording(): void;
 }
 
 /** In the worker: does what the page asks. Any other message is passed over. */
@@ -78,6 +119,12 @@ export function soundRequests(core: SoundingCore) {
     if ("listening" in request) {
       allowed = request.listening as number | null;
       core.setListening(allowed !== null);
+    }
+    if ("take" in request) {
+      const take = request.take as { listening: number; kind: TakeKind } | null;
+      allowed = take?.listening ?? null;
+      if (take) core.startTake(take.listening, take.kind === "wake_word");
+      else core.endRecording();
     }
     if ("microphoneQuiet" in request) core.microphoneQuiet();
     if (!("soundPort" in request)) return;

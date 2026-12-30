@@ -100,6 +100,8 @@ use crate::storage::{DeviceStore, now};
 use crate::system_calendar::household_calendar;
 use crate::timer_fold::fold_timer_events;
 
+/// The cards about the voice that were closed.
+mod closed_cards;
 /// Filing a bug report or a suggestion.
 mod feedback;
 /// The answers of a device that home removed.
@@ -1686,6 +1688,9 @@ impl DeviceCopy {
         }
         if let Some(Ok(choice)) = message.decode::<DeviceRefusedChangeDismiss>() {
             return self.settle_refused(&choice.change_id, false).await;
+        }
+        if let Some(reply) = closed_cards::answer(&self.store, message).await {
+            return reply;
         }
         if message.is::<DeviceRoomLightReadingsRead>() {
             return room_light_answer(&self.store, None).await;

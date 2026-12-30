@@ -27,6 +27,7 @@ import {
 } from "@heem/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { connectServer } from "../chat/conversation";
+import { enrolmentAppOf } from "../enrolment/enrolmentApp";
 import { usePlatform } from "../platform/PlatformProvider";
 import { workingKeys } from "../settings/commandKeys";
 import { MicrophoneSetting } from "../settings/MicrophoneSetting";
@@ -189,11 +190,15 @@ export function SetupScreen(props: {
     if ((await ownServer?.connection()) !== inviteConnection.current)
       await giveInvite();
   };
+  // The device was granted, or only the voice step was left.
+  const handled = useRef(false);
   const [signInProblem, setSignInProblem] = useState("");
   // Nor of a code, which works once: the person signs in again.
   useEffect(() => {
     if (!ownServer || pane !== "device" || kind !== "personal") return;
     return ownServer.bridge.on("session.connect_failed", () => {
+      // Signed in already: only the state of the voice is still waited for.
+      if (handled.current) return;
       setSignInProblem(
         "The connection to the server was lost. Sign in once more.",
       );
@@ -211,7 +216,6 @@ export function SetupScreen(props: {
     setConnectProblem(problem);
   }, []);
   const [wakeWords, setWakeWords] = useState<WakeWordName[]>([]);
-  const handled = useRef(false);
   // The app opens; the voice pane (and its enrolment) is unmounted.
   const finish = useCallback(() => {
     setPane("finished");
@@ -443,20 +447,27 @@ export function SetupScreen(props: {
         stepIndex={steps - 1}
         onStart={() => setPane("recording")}
         onNotNow={finish}
+        onShowCertificate={
+          enrolment?.needsCertificate?.()
+            ? platform.openCertificatePage
+            : undefined
+        }
       />
     );
   }
   if (pane === "recording" && enrolment) {
     return (
-      <Backdrop className="flex min-h-screen flex-col">
+      // The height that is in view: the button is at the bottom of it.
+      <Backdrop className="flex min-h-dvh flex-col">
         <SetupTop stepCount={steps} step={steps - 1} />
-        <div className="mx-auto flex min-h-0 w-full max-w-[480px] flex-1 flex-col p-3">
+        <div className="mx-auto box-border flex w-full max-w-[480px] flex-1 flex-col p-3 pb-[calc(var(--s-3)+var(--safe-bottom,0px))]">
           <EnrolmentArea
             bridge={bridge}
             recorder={enrolment.recorder}
-            app={isPhoneApp ? "phone" : "desktop"}
+            app={enrolmentAppOf({ isPhoneApp, ...platform })}
             startAtOnce
             onOpenSystemSettings={platform.openAppSettings}
+            onShowCertificate={platform.openCertificatePage}
             microphonePicker={
               isPhoneApp || !microphone ? undefined : (
                 <MicrophoneSetting api={microphone} />
@@ -464,6 +475,7 @@ export function SetupScreen(props: {
             }
             onDone={finish}
             onStopped={() => setPane("voice")}
+            onNotNow={isWebApp ? finish : undefined}
           />
         </div>
       </Backdrop>

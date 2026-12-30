@@ -1,5 +1,5 @@
 import { startAppFrame } from "@heem/app-frame";
-import type { AppPlatform } from "@heem/app-frame/platform";
+import { type AppPlatform, PlatformProvider } from "@heem/app-frame/platform";
 import { SetupScreen, WaitingPane } from "@heem/app-frame/setup-screens";
 import type { Bridge, WaitingRegistration } from "@heem/bridge";
 import type {
@@ -214,8 +214,9 @@ export function WebApp({
       });
       // Both listen from here on, before the core's first message is read.
       const framePlatform = platformOfFrame(platform, {
-        begin: resetRules.begin,
-        restart,
+        reset: { begin: resetRules.begin, restart },
+        bridge,
+        sound,
       });
       const wiring = startAppFrame(bridge, framePlatform);
       session.current = followSignIn(bridge, platform, {
@@ -380,12 +381,19 @@ export function WebApp({
       />
     );
   }
-  if (view.at === "set_up" && opened) {
+  // One element for both: the set-up goes on with its last step.
+  if ((view.at === "set_up" || view.at === "voice_step") && opened) {
     return (
       <SetUp
         bridge={opened.bridge}
+        platform={opened.framePlatform}
+        isAtVoiceStep={view.at === "voice_step"}
+        isSignedIn={signedInDevice !== undefined}
         onWaiting={(registration, steps) =>
           session.current?.keepWaiting(registration, steps)
+        }
+        onVoiceStepOver={(isSettled) =>
+          session.current?.finishVoiceStep(isSettled)
         }
       />
     );
@@ -395,21 +403,33 @@ export function WebApp({
 }
 
 /**
- * A browser that is not set up. What comes before the welcome goes here, as a
- * pane of its own in place of `SetupScreen`: "Heem on the Home Screen", for
- * Safari on an iPhone.
+ * A browser that is not set up, or only has the step for the voice left. What
+ * comes before the welcome goes here, as a pane of its own in place of
+ * `SetupScreen`: "Heem on the Home Screen", for Safari on an iPhone.
  */
 function SetUp(props: {
   bridge: Bridge;
+  platform: AppPlatform;
+  isAtVoiceStep: boolean;
+  isSignedIn: boolean;
   onWaiting: (registration: WaitingRegistration, steps: number) => void;
+  onVoiceStepOver: (isSettled: boolean) => void;
 }) {
+  const isSettled = useRef(false);
   return (
-    <SetupScreen
-      bridge={props.bridge}
-      walk={false}
-      onWaiting={props.onWaiting}
-      // `followSignIn` hears that the sign-in is stored, and opens the app.
-      onFinished={() => {}}
-    />
+    <PlatformProvider platform={props.platform}>
+      <SetupScreen
+        bridge={props.bridge}
+        walk={false}
+        onlyVoiceStep={props.isAtVoiceStep}
+        signedIn={props.isSignedIn}
+        onWaiting={props.onWaiting}
+        // It shows only now. A page that is loaded anew comes back to it.
+        onVoiceStepDone={() => {
+          isSettled.current = true;
+        }}
+        onFinished={() => props.onVoiceStepOver(isSettled.current)}
+      />
+    </PlatformProvider>
   );
 }

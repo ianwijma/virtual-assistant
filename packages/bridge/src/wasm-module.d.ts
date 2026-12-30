@@ -37,5 +37,7 @@ declare module "#heem-bridge-wasm-app" {
     setListening(isListening: boolean): void;
     microphoneFrame(bytes: Uint8Array): void;
     microphoneQuiet(): void;
+    startTake(recordingNumber: number, isWakeWord: boolean): void;
+    endRecording(): void;
   }
 }

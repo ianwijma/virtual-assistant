@@ -1,8 +1,19 @@
 // The contract between the enrolment flow (useEnrolment) and the views.
 // The flow works out which screen shows; the views only draw it.
+import { useWidthClass } from "../layout/width";
+import type { RecorderFailure } from "./recorder";
 
-/** Which app draws the screen: the desktop shows a microphone picker. */
-export type EnrolmentApp = "desktop" | "phone";
+/**
+ * Which app draws the screen: the desktop shows a microphone picker, and a
+ * browser has words of its own.
+ */
+export type EnrolmentApp = "desktop" | "phone" | "browser";
+
+/** Whether the app draws it as on a phone. A browser does so while it is narrow. */
+export function useDrawnAsPhone(app: EnrolmentApp | undefined): boolean {
+  const isNarrow = useWidthClass() === "narrow";
+  return app === "phone" || (app === "browser" && isNarrow);
+}
 
 /** One wake word to record, with the assistant it belongs to. */
 export type WakeWordName = { phrase: string; assistantName: string };
@@ -38,7 +49,7 @@ export type EnrolmentScreen =
   /** Screen 4. */
   | {
       kind: "microphone_failed";
-      reason: "microphone_not_allowed" | "microphone_not_found";
+      reason: RecorderFailure;
       /** Names the assistant in the banner "Juno cannot use the microphone." */
       assistantName?: string;
     }
@@ -92,5 +103,6 @@ export type EnrolmentActions = {
   keepVoice: () => void;
   deleteVoice: () => void;
   openSystemSettings: () => void;
+  showCertificate: () => void;
   back: () => void;
 };

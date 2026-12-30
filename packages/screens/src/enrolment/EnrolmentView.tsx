@@ -13,6 +13,7 @@ import {
   Chip,
   Icon,
   IconSymbol,
+  Link,
   Loader,
   PageHead,
   Row,
@@ -29,7 +30,9 @@ import { CaptionCard } from "./CaptionCard";
 import {
   aboutSeconds,
   aboutSecondsNewWakeWords,
+  certificateWords,
   enrolmentSentence,
+  failureWords,
   firstAssistantName,
   readAndSay,
   sayNewWakeWords,
@@ -38,13 +41,14 @@ import {
 import { FigureStage } from "./FigureStage";
 import { LevelMeter } from "./LevelMeter";
 import { StepsStrip } from "./StepsStrip";
-import type {
-  EnrolmentActions,
-  EnrolmentApp,
-  EnrolmentScreen,
-  FigureOnScreen,
-  TakePrompt,
-  WakeWordName,
+import {
+  type EnrolmentActions,
+  type EnrolmentApp,
+  type EnrolmentScreen,
+  type FigureOnScreen,
+  type TakePrompt,
+  useDrawnAsPhone,
+  type WakeWordName,
 } from "./screen";
 import { TakeDots } from "./TakeDots";
 
@@ -61,6 +65,8 @@ export type EnrolmentViewProps = {
    * the catalogue's placeholder character stands in.
    */
   figure?: (figure: FigureOnScreen, size: number) => ReactNode;
+  /** The set-up in a browser: without a microphone the person can go on. */
+  onNotNow?: () => void;
 };
 
 const hint = "The same setting as in Sound.";
@@ -85,8 +91,9 @@ export function EnrolmentView({
   level,
   microphonePicker,
   figure,
+  onNotNow,
 }: EnrolmentViewProps) {
-  const phone = app === "phone";
+  const phone = useDrawnAsPhone(app);
   const picker = phone ? null : microphonePicker;
 
   const stage = (
@@ -191,8 +198,9 @@ export function EnrolmentView({
 
   const root = (children: ReactNode) => (
     <div
-      // Not positioned: a sheet fills the page the app puts this area in.
-      className={`flex h-full flex-col ${phone ? "gap-2" : "gap-3"} [&>*]:min-w-0`}
+      // Not positioned: a sheet fills the page the app puts this area in. It
+      // grows with a page that has only a least height, where `h-full` is none.
+      className={`flex h-full flex-1 flex-col ${phone ? "gap-2" : "gap-3"} [&>*]:min-w-0`}
     >
       {children}
     </div>
@@ -222,58 +230,64 @@ export function EnrolmentView({
       );
 
     case "microphone_failed": {
-      const notAllowed = screen.reason === "microphone_not_allowed";
+      const { reason } = screen;
       const who = screen.assistantName ?? "Your assistant";
+      const words = failureWords(reason, app);
       return root(
         <>
           <Banner kind="warning">
-            {notAllowed
-              ? `${who} cannot use the microphone.`
-              : "No microphone found."}
+            {reason === "microphone_not_found"
+              ? "No microphone found."
+              : `${who} cannot use the microphone.`}
           </Banner>
           {centre(
             <>
               <IconSymbol className="size-[56px]!">
                 <Icon icon={MicrophoneSlash} />
               </IconSymbol>
-              <h3 className={titleClass}>
-                {notAllowed ? "Allow the microphone" : "Connect a microphone"}
-              </h3>
-              <p className={textClass}>
-                {notAllowed
-                  ? phone
-                    ? "Heem is not allowed to use the microphone. Allow it in your phone’s settings, then come back."
-                    : "Heem is not allowed to use the microphone. Unlock the computer, or allow it in its settings, then try again."
-                  : phone
-                    ? "Plug one in, then try again."
-                    : "Plug one in, or choose another below."}
-              </p>
+              <h3 className={titleClass}>{words.title}</h3>
+              <p className={textClass}>{words.text}</p>
             </>,
           )}
           {picker}
+          {onNotNow ? (
+            <div className="flex flex-none justify-center">
+              <Link onClick={onNotNow}>Not now</Link>
+            </div>
+          ) : null}
           {buttons(
-            notAllowed && phone
+            // Trying again changes nothing until the page is loaded anew.
+            reason === "no_certificate"
               ? [
                   {
-                    key: "settings",
-                    label: "Open settings",
+                    key: "certificate",
+                    label: certificateWords.button,
                     kind: "primary",
-                    onClick: actions.openSystemSettings,
-                  },
-                  {
-                    key: "again",
-                    label: "Try again",
-                    onClick: actions.tryAgain,
+                    onClick: actions.showCertificate,
                   },
                 ]
-              : [
-                  {
-                    key: "again",
-                    label: "Try again",
-                    kind: "primary",
-                    onClick: actions.tryAgain,
-                  },
-                ],
+              : reason === "microphone_not_allowed" && app === "phone"
+                ? [
+                    {
+                      key: "settings",
+                      label: "Open settings",
+                      kind: "primary",
+                      onClick: actions.openSystemSettings,
+                    },
+                    {
+                      key: "again",
+                      label: "Try again",
+                      onClick: actions.tryAgain,
+                    },
+                  ]
+                : [
+                    {
+                      key: "again",
+                      label: "Try again",
+                      kind: "primary",
+                      onClick: actions.tryAgain,
+                    },
+                  ],
           )}
         </>,
       );

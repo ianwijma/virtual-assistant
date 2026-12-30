@@ -2,7 +2,7 @@ import { Microphone, X } from "@heem/assets/icons";
 import { Button, Card, Icon } from "@heem/ui";
 import { useEffect, useState } from "react";
 import type { ClosedCards } from "./recorder";
-import type { EnrolmentApp } from "./screen";
+import { type EnrolmentApp, useDrawnAsPhone } from "./screen";
 
 /** The name this card is kept under in the closed cards of the device. */
 export const enrolmentCardName = "voice_enrolment";
@@ -42,8 +42,8 @@ export function EnrolmentCard({
     };
   }, [closedCards]);
 
+  const phone = useDrawnAsPhone(app);
   if (voiceRecorded || closed !== false) return null;
-  const phone = app === "phone";
   return (
     <Card
       className={phone ? "w-full" : "w-[380px]"}

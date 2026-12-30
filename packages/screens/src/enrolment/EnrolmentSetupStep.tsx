@@ -1,6 +1,6 @@
 import { Microphone } from "@heem/assets/icons";
 import { Icon, Link, SetupPane } from "@heem/ui";
-import { aboutSeconds, readAndSay } from "./copy";
+import { aboutSeconds, certificateWords, readAndSay } from "./copy";
 import type { WakeWordName } from "./screen";
 
 export type EnrolmentSetupStepProps = {
@@ -12,6 +12,11 @@ export type EnrolmentSetupStepProps = {
   onStart: () => void;
   onNotNow: () => void;
   onBack?: () => void;
+  /**
+   * Given in a browser that does not trust the certificate of home: the step
+   * says so, and shows how in place of Start.
+   */
+  onShowCertificate?: () => void;
 };
 
 /**
@@ -26,6 +31,7 @@ export function EnrolmentSetupStep({
   onStart,
   onNotNow,
   onBack,
+  onShowCertificate,
 }: EnrolmentSetupStepProps) {
   return (
     <SetupPane
@@ -33,10 +39,18 @@ export function EnrolmentSetupStep({
       step={stepIndex}
       onBack={onBack}
       symbol={<Icon icon={Microphone} />}
-      title={`Teach ${assistantName} your voice`}
-      lead={`About ${aboutSeconds(wakeWords.length)} seconds. ${readAndSay(wakeWords)} It stays on your home server.`}
-      continueLabel="Start"
-      onContinue={onStart}
+      title={
+        onShowCertificate
+          ? certificateWords.title
+          : `Teach ${assistantName} your voice`
+      }
+      lead={
+        onShowCertificate
+          ? certificateWords.text
+          : `About ${aboutSeconds(wakeWords.length)} seconds. ${readAndSay(wakeWords)} It stays on your home server.`
+      }
+      continueLabel={onShowCertificate ? certificateWords.button : "Start"}
+      onContinue={onShowCertificate ?? onStart}
       alternative={
         <div className="flex justify-center">
           <Link onClick={onNotNow}>Not now</Link>

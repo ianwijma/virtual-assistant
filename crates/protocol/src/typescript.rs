@@ -658,6 +658,10 @@ pub fn protocol_ts() -> String {
     o.message::<device_copy::DeviceEnrolmentRead>();
     o.message::<device_copy::DeviceEnrolment>();
     o.message::<device_copy::DeviceEnrolmentChanged>();
+    o.message::<device_copy::DeviceClosedCardsRead>();
+    o.message::<device_copy::DeviceCardClose>();
+    o.message::<device_copy::DeviceWakeWordCardClose>();
+    o.message::<device_copy::DeviceClosedCards>();
     o.message::<device_copy::DeviceListCreate>();
     o.message::<device_copy::DeviceListRename>();
     o.message::<device_copy::DeviceListKindChange>();

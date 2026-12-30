@@ -1,22 +1,24 @@
 //! The voice of the web app: it joins the page's microphone and speaker with the
-//! connection. The page opens both, and says when the microphone may be heard.
+//! connection, and with the recording of the person's voice. The page opens both,
+//! and says when the microphone may be heard.
 
-use std::cell::{Cell, OnceCell, RefCell};
+use std::cell::{OnceCell, RefCell};
 use std::sync::{Arc, Weak};
 
 use futures::FutureExt;
 use heem_bridge::Ui;
-use heem_bridge::relay::{RelayCore, SessionEvent, SessionId};
+use heem_bridge::enrolment_run::EnrolmentEvent;
+use heem_bridge::enrolment_take::TakeKind;
+use heem_bridge::relay::{RelayCore, SessionEvent};
 use heem_protocol::Envelope;
-use heem_protocol::audio::FRAME_SAMPLES;
 use heem_protocol::voice::VoiceState;
 use js_sys::{Function, Uint8Array};
+use serde_json::json;
 use wasm_bindgen::JsValue;
 
+use crate::microphone_way::{MICROPHONE_FRAME_BYTES, MicrophoneWay};
+use crate::saved_copy::Notices;
 use crate::speech_player::{Output, Round, SpeechPlayer};
-
-/// Bytes in one frame of the microphone.
-const MICROPHONE_FRAME_BYTES: usize = FRAME_SAMPLES * 2;
 
 /// The silence that is sent when the microphone goes quiet: 0.8 s, more than the
 /// 0.6 s after which the server takes a turn as ended.
@@ -26,25 +28,19 @@ pub struct BrowserVoice {
     player: RefCell<SpeechPlayer>,
     /// The page's speaker, while it has one.
     speaker: RefCell<Option<Function>>,
-    /// The signed-in connection. No sound goes out without one.
-    session: Cell<Option<SessionId>>,
-    /// The connection the page listens for. A call ends with its connection, and
-    /// the page may hear of that only after the next one is there.
-    listening_for: Cell<Option<SessionId>>,
-    /// The connection a call of this page is on. The relay says so itself, so a
-    /// page that is late cannot send the sound of a call that is over.
-    call_on: Cell<Option<SessionId>>,
+    microphone: MicrophoneWay,
+    /// Where the page hears what is recorded.
+    notices: Notices,
     link: OnceCell<(Weak<RelayCore>, Ui)>,
 }
 
 impl BrowserVoice {
-    pub fn new() -> Self {
+    pub fn new(notices: Notices) -> Self {
         Self {
             player: RefCell::new(SpeechPlayer::new()),
             speaker: RefCell::new(None),
-            session: Cell::new(None),
-            listening_for: Cell::new(None),
-            call_on: Cell::new(None),
+            microphone: MicrophoneWay::new(),
+            notices,
             link: OnceCell::new(),
         }
     }
@@ -54,15 +50,15 @@ impl BrowserVoice {
         let _ = self.link.set((Arc::downgrade(relay), ui));
         let voice = self.clone();
         // It runs under the relay's lock: it only notes this.
-        relay.on_call(move |is_on| voice.call_on.set(voice.session.get().filter(|_| is_on)));
+        relay.on_call(move |is_on| voice.microphone.set_call(is_on));
     }
 
     pub fn on_session_event(&self, event: &SessionEvent) {
         match event {
             SessionEvent::Started(_) => {}
-            SessionEvent::SignedIn(session) => self.session.set(Some(*session)),
-            SessionEvent::Ended(session) if self.session.get() == Some(*session) => {
-                self.session.set(None);
+            SessionEvent::SignedIn(session) => self.microphone.set_session(Some(*session)),
+            SessionEvent::Ended(session) if self.microphone.session() == Some(*session) => {
+                self.microphone.set_session(None);
                 self.run(SpeechPlayer::on_session_ended);
             }
             SessionEvent::Ended(_) => {}
@@ -100,17 +96,50 @@ impl BrowserVoice {
 
     /// The page starts to listen, on the connection of now, or stops.
     pub fn set_listening(&self, is_listening: bool) {
-        self.listening_for
-            .set(self.session.get().filter(|_| is_listening));
+        self.microphone.set_listening(is_listening);
+    }
+
+    /// The page wants one take of its recording `recording_number`.
+    pub fn start_take(&self, recording_number: u32, kind: TakeKind) {
+        self.microphone.start_take(recording_number, kind);
+    }
+
+    pub fn end_recording(&self) {
+        self.microphone.end_recording();
     }
 
     pub fn on_microphone_frame(&self, bytes: Vec<u8>) {
-        let session = self.session.get();
-        let is_heard = session.is_some()
-            && self.listening_for.get() == session
-            && self.call_on.get() == session;
-        if is_heard && bytes.len() == MICROPHONE_FRAME_BYTES {
+        if let Some(bytes) = self.microphone.on_frame(bytes) {
             self.send_sound(bytes);
+        }
+        self.tell_recorded();
+    }
+
+    /// Tell the page what the last frame did to the recording.
+    fn tell_recorded(&self) {
+        let (recording_number, events) = self.microphone.take_events();
+        for event in events {
+            let recorded = match event {
+                EnrolmentEvent::Level { level_dbfs } => json!({
+                    "recordingNumber": recording_number,
+                    "levelDbfs": level_dbfs,
+                }),
+                EnrolmentEvent::Take {
+                    frames,
+                    very_quiet,
+                    cut_at_limit,
+                } => json!({
+                    "recordingNumber": recording_number,
+                    "take": {
+                        "frames": frames,
+                        "veryQuiet": very_quiet,
+                        "cutAtLimit": cut_at_limit,
+                    },
+                }),
+                // The page opens the microphone, so it knows of a failure first.
+                EnrolmentEvent::Failed { .. } => continue,
+            };
+            self.notices.tell(json!({ "recorded": recorded }));
         }
     }
 
@@ -122,7 +151,7 @@ impl BrowserVoice {
     }
 
     fn send_sound(&self, bytes: Vec<u8>) {
-        if let Some((relay, session)) = self.relay().zip(self.session.get()) {
+        if let Some((relay, session)) = self.relay().zip(self.microphone.session()) {
             // A browser's socket takes it at once, so the sound keeps its place
             // between the messages.
             let _ = relay.send_binary(session, bytes).now_or_never();
@@ -147,7 +176,7 @@ impl BrowserVoice {
                 }
                 Output::Played(played) => {
                     let Some(relay) = self.relay() else { continue };
-                    if let Some(session) = self.session.get() {
+                    if let Some(session) = self.microphone.session() {
                         let _ = relay.send_message_in(session, &played).now_or_never();
                     }
                     if let Some((_, ui)) = self.link.get() {

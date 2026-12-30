@@ -1,6 +1,8 @@
 // The voice enrolment screens of the board, drawn from sample screens (no hook,
 // no bridge). Open `enrolment.html?screen=5&app=phone&scheme=light`.
-// `screen` is 1 to 18, or 3b, 4b, 13a, 13b and 14b. `app` is phone or desktop.
+// `screen` is 1 to 18, or 3b, 4b, 13a, 13b and 14b, and for a browser 4c and 4d.
+// `app` is phone, desktop or browser, which a window under 600 wide draws as a
+// phone.
 
 import { HeemIconProvider } from "@heem/assets/icons";
 import {
@@ -16,6 +18,7 @@ import { createRoot } from "react-dom/client";
 import {
   type ClosedCards,
   type EnrolmentActions,
+  type EnrolmentApp,
   EnrolmentCard,
   EnrolmentNewWakeWordCard,
   type EnrolmentScreen,
@@ -29,7 +32,11 @@ import "./styles.css";
 
 const params = new URLSearchParams(location.search);
 const screenId = params.get("screen") ?? "5";
-const app = params.get("app") === "desktop" ? "desktop" : "phone";
+const asked = params.get("app");
+const app: EnrolmentApp =
+  asked === "desktop" || asked === "browser" ? asked : "phone";
+const inPhoneFrame =
+  app === "phone" || (app === "browser" && window.innerWidth < 600);
 const dark = params.get("scheme") === "dark";
 
 const juno = { phrase: "Hey Juno", assistantName: "Juno" };
@@ -88,6 +95,13 @@ function sampleScreen(id: string): EnrolmentScreen | undefined {
         kind: "microphone_failed",
         reason:
           app === "phone" ? "microphone_not_found" : "microphone_not_allowed",
+        assistantName: "Juno",
+      };
+    case "4c":
+    case "4d":
+      return {
+        kind: "microphone_failed",
+        reason: id === "4c" ? "microphone_in_use" : "no_certificate",
         assistantName: "Juno",
       };
     case "5":
@@ -197,6 +211,7 @@ const actions: EnrolmentActions = {
   keepVoice: noop,
   deleteVoice: noop,
   openSystemSettings: noop,
+  showCertificate: noop,
   back: noop,
 };
 
@@ -300,7 +315,7 @@ function Frame({
   children: ReactNode;
   screen?: EnrolmentScreen;
 }) {
-  return app === "phone" ? (
+  return inPhoneFrame ? (
     <PhoneFrame>{children}</PhoneFrame>
   ) : (
     <DesktopFrame title={screen}>{children}</DesktopFrame>
@@ -384,7 +399,7 @@ function Demo() {
           actions={actions}
           app={app}
           level={-10}
-          microphonePicker={<SamplePicker />}
+          microphonePicker={app === "browser" ? undefined : <SamplePicker />}
         />
       </Frame>
     ) : (

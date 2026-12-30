@@ -13,6 +13,9 @@ const silentSound: CoreSound = {
   leave() {},
   listen() {},
   microphoneQuiet() {},
+  startTake() {},
+  endRecording() {},
+  onRecorded: () => () => {},
 };
 
 /**

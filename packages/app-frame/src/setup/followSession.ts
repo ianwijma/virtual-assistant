@@ -8,7 +8,7 @@ import { rejectsDevice } from "../rejectsDevice";
  * says, until the page says that the step is done: it was shown once, or home
  * has the voice already.
  */
-const voiceStepLocation = "setup_voice";
+export const voiceStepLocation = "setup_voice";
 export const voiceStepDoneLocation = "setup_voice_done";
 
 /** What the main window does as the core says who is signed in. */

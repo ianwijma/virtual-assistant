@@ -1,7 +1,7 @@
 # Voice enrolment screens
 
 The screens where a person records their voice and deletes it, in the
-desktop app and the phone app. Part of [the visual design](README.md).
+desktop app, the phone app and a personal web app. Part of [the visual design](README.md).
 What enrolling does is in
 [speaker identification](../technical/voice/speaker-identification.md).
 
@@ -17,8 +17,8 @@ The recording step in motion is on
 
 ### Where it is
 
-- **The page "Your voice" is in the Voice group of the settings,** in both
-  apps.
+- **The page "Your voice" is in the Voice group of the settings,** in each
+  of them.
 - **The app's first set-up has a step for it,** which a person can skip
   with "Not now". It is the last step, right after the pane with the
   device's name and room (decision 1957), on a person's own phone,
@@ -88,6 +88,7 @@ The recording step in motion is on
   | Used by another app | The microphone is not available | Another app may be using it. Close that app, then try again. | Try again |
   | No certificate | This device needs a certificate | The browser gives Heem no microphone without the certificate of your home. | Show how |
 
+  In the set-up of the web app each of these pages also has "Not now".
 - **Leaving halfway asks first:** "Stop recording? Nothing is kept." The
   recordings are then thrown away. Every way out of a running recording
   asks (decision 1965): within the settings, and also leaving the

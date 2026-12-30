@@ -6,6 +6,7 @@ import type {
   HouseholdList,
   HouseholdTimer,
   Notification,
+  VoicePartState,
 } from "@heem/bridge";
 
 const MINUTE = 60_000;
@@ -110,6 +111,32 @@ const lines: ConversationLine[] = [
   },
 ];
 
+/** Ada has recorded nothing yet. */
+const voiceParts: VoicePartState[] = [
+  {
+    part: { kind: "sentence", index: 1, text: "Glue the sheet to the wall." },
+    recordings_kept: 0,
+    recordings_needed: 1,
+    to_record: true,
+  },
+  {
+    part: {
+      kind: "wake_word",
+      phrase: "Hey Juno",
+      assistant,
+      assistant_name: "Juno",
+    },
+    recordings_kept: 0,
+    recordings_needed: 5,
+    to_record: true,
+  },
+];
+
+const closedCards: [type: string, body: object] = [
+  "device_copy.closed_cards",
+  { card_names: [], wake_word_phrases: [] },
+];
+
 /** The answer to each thing that is read: the type and the body of a message. */
 export const fakeHomeAnswers: Record<string, [type: string, body: object]> = {
   "device_copy.settings_read": [
@@ -134,6 +161,13 @@ export const fakeHomeAnswers: Record<string, [type: string, body: object]> = {
     "conversations.lines",
     { conversation_id: "dinner", assistant, lines, has_more: false },
   ],
+  "device_copy.enrolment_read": [
+    "device_copy.enrolment",
+    { state: { parts: voiceParts } },
+  ],
+  "device_copy.closed_cards_read": closedCards,
+  "device_copy.card_close": closedCards,
+  "device_copy.wake_word_card_close": closedCards,
   "devices.household_read": ["devices.household", { household_devices: [] }],
   "clipboard.send_targets_read": [
     "clipboard.send_targets",

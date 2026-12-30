@@ -28,4 +28,17 @@ impl DeviceStore {
             )
             .map_err(port_error)
     }
+
+    /// The cards the person closed, in alphabetical order.
+    pub fn closed_card_names(&self) -> Result<Vec<String>, PortError> {
+        let connection = self.lock()?;
+        let mut statement = connection
+            .prepare("SELECT card_name FROM closed_cards ORDER BY card_name")
+            .map_err(port_error)?;
+        statement
+            .query_map([], |row| row.get(0))
+            .map_err(port_error)?
+            .collect::<Result<Vec<String>, _>>()
+            .map_err(port_error)
+    }
 }

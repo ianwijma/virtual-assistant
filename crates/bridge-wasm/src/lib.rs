@@ -30,6 +30,9 @@ mod keep_alive;
 #[cfg(all(feature = "saved-copy", target_arch = "wasm32"))]
 mod log_lines;
 
+#[cfg(any(test, all(feature = "saved-copy", target_arch = "wasm32")))]
+mod microphone_way;
+
 #[cfg(target_arch = "wasm32")]
 mod network;
 

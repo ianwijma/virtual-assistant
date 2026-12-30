@@ -41,10 +41,7 @@ export function PersonalApp({
     <SoundNotice
       problem={problem}
       onTryAgain={sound.tryAgain}
-      // Home serves it without a certificate, on the plain address.
-      onShowCertificate={() =>
-        void platform.openPage(`http://${window.location.hostname}/`)
-      }
+      onShowCertificate={() => platform.openCertificatePage?.()}
     />
   );
   return (

@@ -95,7 +95,17 @@ export interface AppPlatform {
     onFailed: () => void,
   ): () => void;
   /** The recorder of the person's voice, and the cards about it they put away. */
-  enrolment?: { recorder: EnrolmentRecorder; closedCards: ClosedCards };
+  enrolment?: {
+    recorder: EnrolmentRecorder;
+    closedCards: ClosedCards;
+    /**
+     * Whether the browser gives no microphone, since it does not trust the
+     * certificate of home. Left out: it does.
+     */
+    needsCertificate?(): boolean;
+  };
+  /** Opens the page that explains the certificate of home. Only a browser has it. */
+  openCertificatePage?(): void;
 
   /** Takes over the system's back button. Returns the way to give it back. */
   onBackButton?(listener: () => void): () => void;
