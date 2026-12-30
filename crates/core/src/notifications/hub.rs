@@ -2007,22 +2007,25 @@ impl NotificationHub {
             .notifications
             .get(&delivery.notification_id)
             .filter(|stored| stored.notification.section != Section::Settled);
-        let sendable = open.is_some_and(|stored| {
-            self.copy_for_placed(&stored.notification, &placement)
-                .is_some()
-        });
+        // The first send of a report to a device that cannot be placed: it may be the
+        // household's. Once sent, it is known not to be.
+        let is_unplaced_report = placement.unknown()
+            && delivery.delivery_id.is_none()
+            && open.is_some_and(|stored| stored.notification.feedback_report_key.is_some());
+        // A device removed just now is never placed again: it gets nothing.
+        let is_removed = is_unplaced_report && self.directory.device_is_removed(&delivery.device);
+        let sendable = !is_removed
+            && open.is_some_and(|stored| {
+                self.copy_for_placed(&stored.notification, &placement)
+                    .is_some()
+            });
         // The directory could not say whose the device is, for a personal
         // approval or question, as when it cannot be read. Nothing of it goes
         // there, and its delivery waits, so it still reaches its owner once
-        // the lookup works again. The first send of a report waits too: the
-        // device may be the household's. Once sent, it is known not to be.
-        let unknown = placement.unknown()
-            && open.is_some_and(|stored| {
-                only_for_owner(&stored.notification).is_some()
-                    || (stored.notification.feedback_report_key.is_some()
-                        && delivery.delivery_id.is_none()
-                        && !self.directory.device_is_removed(&delivery.device))
-            });
+        // the lookup works again. The first send of a report waits too.
+        let unknown = (is_unplaced_report && !is_removed)
+            || (placement.unknown()
+                && open.is_some_and(|stored| only_for_owner(&stored.notification).is_some()));
         if unknown {
             // Not sent, and not lost: tried again on the next tick.
             if delivery.delivery_id.is_some() {
@@ -3889,6 +3892,20 @@ mod tests {
             at(Weekday::Monday, 12),
         );
         assert!(out.is_empty());
+    }
+
+    #[test]
+    fn a_tablet_removed_while_a_report_is_sent_gets_nothing_and_nothing_waits_for_it() {
+        let mut hub = hub();
+        let monday = at(Weekday::Monday, 12);
+        // Removed after the routing, and its connection is still open.
+        let tablet = device("old-tablet");
+        hub.device_connected(&tablet, Timestamp(0), monday);
+        let mut report = new_notification(NotificationOwner::Household, "Feedback");
+        report.feedback_report_key = Some("r1".to_owned());
+        let (_, out) = hub.post_to_device(report, tablet, Arrival::Sound, Timestamp(1), monday);
+        assert!(out.is_empty());
+        assert!(hub.held.is_empty());
     }
 
     #[test]
