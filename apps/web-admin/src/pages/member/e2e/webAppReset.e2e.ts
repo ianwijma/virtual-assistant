@@ -1,10 +1,10 @@
 /// <reference types="node" />
-import type { DevicesListed } from "@heem/bridge";
 import { expect, type Page, test } from "@playwright/test";
-import { ADMIN, ask, setUp, signIn } from "./panelSteps";
+import { ADMIN, devicesNamed, setUp, signIn } from "./panelSteps";
 import { startTestServer } from "./testServer";
 import {
   area,
+  confirmAction,
   heading,
   isSetUpAsPersonal,
   setUpAsPersonal,
@@ -26,9 +26,7 @@ test.use({
 async function confirm(webApp: Page, action: string, word: string) {
   await area(webApp, "Settings").click();
   await webApp.getByRole("button", { name: "Dangerous actions" }).click();
-  await webApp.getByRole("button", { name: action }).click();
-  await webApp.getByPlaceholder("Type it here").fill(word);
-  await webApp.getByRole("button", { name: action }).click();
+  await confirmAction(webApp, action, word);
 }
 
 test("a personal browser is signed out, and reset without home", async ({
@@ -47,24 +45,17 @@ test("a personal browser is signed out, and reset without home", async ({
     await expect(
       panel.getByRole("button", { name: "Open web app" }),
     ).toBeVisible();
-    /** The devices of this name that home knows. It asks as the panel. */
-    const devicesNamed = async (name: string) => {
-      const answer = await ask(panel, "devices.list", {});
-      expect(answer.type).toBe("devices.listed");
-      const { devices } = answer.body as DevicesListed;
-      return devices.filter((one) => one.name === name && !one.revoked);
-    };
 
     const webApp = await context.newPage();
     await webApp.goto(webAppAddress(server));
 
     await test.step("signed out", async () => {
       await setUpAsPersonal(webApp, server, "Laptop");
-      expect(await devicesNamed("Laptop")).toHaveLength(1);
+      expect(await devicesNamed(panel, "Laptop")).toHaveLength(1);
       await confirm(webApp, "Sign out", "Sign out");
       await expect(heading(webApp, "Hello")).toBeVisible();
       await expect(webApp).toHaveURL(webAppAddress(server));
-      expect(await devicesNamed("Laptop")).toEqual([]);
+      expect(await devicesNamed(panel, "Laptop")).toEqual([]);
       await webApp.reload();
       await expect(heading(webApp, "Hello")).toBeVisible();
     });
@@ -86,7 +77,7 @@ test("a personal browser is signed out, and reset without home", async ({
       await expect(heading(webApp, "Hello")).toBeVisible();
       // Home did not hear of it: an admin removes the device.
       await panel.reload();
-      expect(await devicesNamed("Old laptop")).toHaveLength(1);
+      expect(await devicesNamed(panel, "Old laptop")).toHaveLength(1);
       await expect(
         panel.getByRole("button", { name: "Open web app" }),
       ).toBeVisible();
