@@ -371,7 +371,8 @@ An open page rings from its own copy, with or without home. The rules are in
   somebody stops it.
 - **After a sleep the page first hears from home what happened.** An alarm that
   was due meanwhile may have rung on another device. It is held back until the
-  copy has caught up, or for 15 seconds when home does not answer.
+  copy has caught up. Without a connection it waits 15 seconds, and never longer
+  than a minute.
 - **A household page also rings for another device that was silent.** Home sends
   it that ring, and it shows and sounds in the same way.
 
