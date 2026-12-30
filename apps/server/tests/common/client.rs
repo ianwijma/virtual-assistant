@@ -10,7 +10,9 @@ use futures::{SinkExt, StreamExt};
 use heem_protocol::ids::{Credential, PersonId};
 use heem_protocol::people::{InvitePerson, PersonInvited, Role};
 use heem_protocol::session::{Capabilities, Hello, PROTOCOL_VERSION, Welcome};
-use heem_protocol::setup::{MailSecurity, SetupMailAccount, SetupSaved};
+use heem_protocol::setup::{
+    MailSecurity, SetupAiProvider, SetupHousehold, SetupMailAccount, SetupSaved,
+};
 use heem_protocol::signin::{
     CodeSent, DeviceForm, DeviceKind, Granted, Register, SignInAccepted, SignInCode, SignInEmail,
 };
@@ -290,6 +292,30 @@ impl TestClient {
             .await;
         invited.person
     }
+}
+
+/// Finish the first set-up: choose the household's address and make its assistant.
+/// No web app gets in before that.
+pub async fn finish_set_up(admin: &mut TestClient) {
+    let _: SetupSaved = admin
+        .ask(&SetupHousehold {
+            household_name: "Casa Test".to_string(),
+            interface_language: "en".to_string(),
+            time_zone: None,
+            household_address: "casa.invalid".to_string(),
+            household_address_confirmed: true,
+        })
+        .await;
+    let _: SetupSaved = admin
+        .ask(&SetupAiProvider {
+            assistant_name: "Heem".to_string(),
+            language: "en".to_string(),
+            provider_name: "openrouter".to_string(),
+            model_name: String::new(),
+            api_key: "sk-test-key".to_string(),
+            household_address: "casa.invalid".to_string(),
+        })
+        .await;
 }
 
 fn mail_count_to(sink: &SmtpSink, email: &str) -> usize {
