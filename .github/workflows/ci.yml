@@ -152,3 +152,12 @@ jobs:
       - name: The saved copy and talking in a browser
         if: ${{ !cancelled() }}
         run: HEEM_VOICE_MODELS="$HOME/.cache/heem-voice-models" just e2e-saved-copy
+
+      # What Playwright wrote of each failed test, mostly with what the page showed.
+      # The tests of the saved copy print that in the log too.
+      - uses: actions/upload-artifact@v7
+        if: ${{ failure() }}
+        with:
+          name: failed-pages-${{ github.run_attempt }}
+          path: target/e2e*/**/error-context.md
+          if-no-files-found: ignore

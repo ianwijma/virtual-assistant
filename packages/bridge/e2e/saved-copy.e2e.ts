@@ -125,6 +125,8 @@ test("a cleared copy is gone, also for a tab that was paused", async ({
     await expectStored(older, "of_the_older_tab");
     // The tab that clears opened first, so the paused one has the copy.
     const clearing = await openTab(context);
+    // It has the copy: one that is still opening it would fail at the next tab.
+    await expectKeptLocation(clearing, "of_the_older_tab");
     const paused = await openTab(context);
     await expectKeptLocation(paused, "of_the_older_tab");
     await pauseTab(paused);
