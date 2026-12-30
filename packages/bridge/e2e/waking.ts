@@ -50,7 +50,7 @@ declare global {
 }
 
 /** Before the page loads: keeps what goes to its core and back, and its microphones. */
-const trace = (page: Page) =>
+export const trace = (page: Page) =>
   page.addInitScript(() => {
     const kept: WebAppTrace = { sent: [], received: [], microphones: [] };
     window.webAppTrace = kept;

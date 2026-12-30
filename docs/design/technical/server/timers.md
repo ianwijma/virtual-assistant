@@ -84,8 +84,8 @@ Status: draft. Only the outline is decided.
   matches their timer. The reference is added in a small contract pull
   request of its own.
 - **A ringing alarm snoozed from its card returns after 10 minutes.** The
-  card sends no time. A due reminder keeps the default, the person's
-  morning time on the next day (see
+  device that snoozes says when that is. A due reminder keeps the default, the
+  person's morning time on the next day (see
   [notifications](notifications-and-routing.md)).
 - **A small package of its own, "Timer commands from a client",** builds
   the messages a client sends to pause, resume, add time to, cancel and

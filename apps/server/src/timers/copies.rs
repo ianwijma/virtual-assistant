@@ -19,10 +19,8 @@ use crate::notifications::NotificationService;
 
 /// The devices that hold their own copy, read from the identity tables.
 ///
-/// A device whose form is phone, tablet or desktop (the installed apps), or a
-/// household device that never said its form. An admin panel holds none, and nor
-/// does a web app yet: it gets its own timers in a later slice, so until then the
-/// server rings it itself. A revoked device holds nothing.
+/// A device whose form is phone, tablet, desktop or web app, or a household device
+/// that never said its form. An admin panel holds none, nor does a revoked device.
 pub struct TableCopyHolders {
     db: Database,
     /// The live connections, which say whether a web app can ring now. Without
@@ -48,13 +46,12 @@ impl TableCopyHolders {
 
 impl TimerCopyHolders for TableCopyHolders {
     fn holds_own_copy(&self, device: &DeviceId) -> bool {
-        // 'web_app' is added here together with the page that rings.
         self.is_one(
             device,
             "SELECT 1 FROM devices d \
              LEFT JOIN device_forms f ON f.device_id = d.device_id \
              WHERE d.device_id = ?1 AND d.revoked_at IS NULL \
-               AND (f.device_form IN ('phone', 'tablet', 'desktop') \
+               AND (f.device_form IN ('phone', 'tablet', 'desktop', 'web_app') \
                     OR (d.device_kind = 'household' AND f.device_form IS NULL))",
         )
     }
@@ -74,9 +71,7 @@ impl TimerCopyHolders for TableCopyHolders {
     }
 
     fn can_ring_now(&self, device: &DeviceId) -> bool {
-        // A web app that holds no copy does not say it: the server rings it itself.
         !self.is_web_app(device)
-            || !self.holds_own_copy(device)
             || self
                 .connections
                 .as_ref()
@@ -214,7 +209,7 @@ mod tests {
     use crate::identity::{Identity, NewDevice};
 
     #[test]
-    fn only_the_installed_apps_hold_their_own_copy() {
+    fn every_client_but_the_admin_panel_holds_its_own_copy() {
         let db = Database::open_in_memory().unwrap();
         let clock = Arc::new(FakeClock::new(Timestamp(1_000)));
         let identity = Identity::new(db.clone(), clock);
@@ -225,8 +220,8 @@ mod tests {
         assert_eq!(person.role, Role::Admin);
         let holders = TableCopyHolders::new(db);
         for (id, kind, form, holds) in [
-            ("d1", DeviceKind::Personal, DeviceForm::WebApp, false),
-            ("d2", DeviceKind::Household, DeviceForm::WebApp, false),
+            ("d1", DeviceKind::Personal, DeviceForm::WebApp, true),
+            ("d2", DeviceKind::Household, DeviceForm::WebApp, true),
             ("d3", DeviceKind::Personal, DeviceForm::AdminPanel, false),
             ("d4", DeviceKind::Personal, DeviceForm::Desktop, true),
             ("d5", DeviceKind::Household, DeviceForm::Tablet, true),

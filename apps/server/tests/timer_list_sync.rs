@@ -7,7 +7,7 @@ mod common;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use common::client::TestClient;
+use common::client::{TestClient, finish_set_up};
 use common::{SmtpSink, start_server};
 use heem_core::fakes::MemoryDeviceTimerStore;
 use heem_core::lists::{ListEditor, ListView, add_item_change};
@@ -369,6 +369,70 @@ async fn a_cut_off_device_fires_its_due_timer_and_it_does_not_ring_again() {
             .is_none_or(|n| n.section == Section::Settled),
         "the fallback is still open: {settled:?}"
     );
+
+    server.shutdown().await;
+}
+
+#[tokio::test]
+async fn an_open_web_app_that_stays_silent_has_the_setters_phone_rung_after_ten_seconds() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let mut admin = TestClient::connect(&server).await;
+    admin.hello(None).await;
+    admin.set_mail_account(&sink).await;
+    admin.sign_in_personal(&sink, ADMIN_EMAIL).await;
+    finish_set_up(&mut admin).await;
+    let mut devices = Vec::new();
+    for form in [DeviceForm::WebApp, DeviceForm::Phone] {
+        let mut device = TestClient::connect(&server).await;
+        device.hello(None).await;
+        let granted = device
+            .sign_in_personal_as(&sink, ADMIN_EMAIL, form, Capabilities::default())
+            .await;
+        devices.push((device, granted));
+    }
+    let (mut phone, _) = devices.pop().unwrap();
+    let (mut web_app, granted) = devices.pop().unwrap();
+
+    let set = timer_set(
+        "5b0f0f0e-0000-4000-8000-000000000012",
+        granted.person.clone(),
+        &granted.device,
+        1000,
+    );
+    push_accepted(
+        &mut web_app,
+        set_timer_change(ChangeId("web-timer".into()), LogId::Household, &set),
+    )
+    .await;
+
+    // The page is connected and says nothing: its browser blocks the sound. The test
+    // client itself gives up on a phone that hears nothing for so long.
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(9);
+    let ring = loop {
+        let envelope = envelope_before(&mut phone, deadline)
+            .await
+            .expect("the phone rings in time")
+            .expect("the phone stays connected");
+        if let Some(Ok(delivered)) = envelope.decode::<NotificationDelivered>()
+            && let Some(ring) = delivered.notification.timer_ring
+        {
+            break ring;
+        }
+    };
+    assert_eq!(ring.timer_id, set.timer_id);
+    assert!(now().0 >= ring.due_at.0 + 10_000, "the phone rang too soon");
+
+    // The page itself is not sent the ring.
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(1);
+    while let Some(next) = envelope_before(&mut web_app, deadline).await {
+        let envelope = next.expect("the web app stays connected");
+        if let Some(Ok(delivered)) = envelope.decode::<NotificationDelivered>() {
+            assert!(delivered.notification.timer_ring.is_none());
+        }
+    }
 
     server.shutdown().await;
 }

@@ -62,7 +62,32 @@ vi.mock("./sound/soundDevices", async (original) => {
   return { ...real, browserSoundDevices };
 });
 
+/** The speaker that rings. jsdom has none, unless a test says otherwise. */
+const alarm = vi.hoisted(() => ({ canPlay: false, isOn: false }));
+vi.mock("./sound/ringSpeaker", () => ({
+  openRingSpeaker() {
+    if (!alarm.canPlay) throw new Error("no audio context");
+    let clock = 0;
+    return {
+      load: async () => {},
+      isRunning: () => true,
+      isInterrupted: () => false,
+      time: () => clock++,
+      resume() {},
+      pause() {},
+      startAlarm() {
+        alarm.isOn = true;
+      },
+      stopAlarm() {
+        alarm.isOn = false;
+      },
+      close() {},
+    };
+  },
+}));
+
 afterEach(() => {
+  alarm.canPlay = false;
   // Before the count: it closes a microphone that is still open.
   cleanup();
   devices.openMicrophones = 0;
@@ -1028,6 +1053,61 @@ test("the idle screen says in one bar what is wrong: the wake word first, then t
   expect(missing()).toHaveLength(1);
 });
 
+// jsdom plays nothing, as a browser that wants a touch first.
+test("one bar says that an alarm needs a touch, until one is due or was missed", async () => {
+  const needsTouch = () =>
+    screen.queryAllByText("Heem can ring here after one touch.");
+  const rings = (ring_state?: string): Message => [
+    "device_copy.timer_rings",
+    {
+      rings: ring_state
+        ? [
+            {
+              timer_id: "wake",
+              timer_kind: "alarm",
+              label: "Wake up",
+              due_at: Date.now() - 60_000,
+              minute_of_day: 420,
+              due_since: Date.now() - 60_000,
+              ring_state,
+            },
+          ]
+        : [],
+      has_timer_to_ring: true,
+    },
+  ];
+  const household = await openHousehold(listening(true));
+  await household.say(...rings());
+  // The bar of the wake word waits for the same touch.
+  expect(notHeard()).toHaveLength(1);
+  expect(needsTouch()).toEqual([]);
+  await press("Start listening");
+  expect(needsTouch()).toHaveLength(1);
+  await household.say(...rings("due"));
+  expect(needsTouch()).toEqual([]);
+  expect(screen.getByText(/^07:00 · Touch the screen/)).toBeTruthy();
+  expect(isIdle()).toBe(true);
+  cleanup();
+
+  const personal = await openPage({
+    "device_copy.identity_read": signedInAs,
+    "device_copy.web_app_listening_read": listening(false),
+  });
+  await personal.say(...welcome("d1", "ada"));
+  await personal.say(...rings());
+  expect(needsTouch()).toHaveLength(1);
+  await personal.say(...rings("missed"));
+  expect(needsTouch()).toEqual([]);
+  expect(screen.getByText("Missed at 07:00")).toBeTruthy();
+  await press("Stop");
+  expect(screen.queryByText("Missed at 07:00")).toBeNull();
+  expect(personal.bodiesOf("device_copy.timer_stop")).toHaveLength(1);
+  // Home removed it: what would ring is not this browser's any more.
+  await personal.say(...rings("missed"));
+  await personal.say(...welcome());
+  expect(screen.queryByText("Missed at 07:00")).toBeNull();
+});
+
 test("a touch that began on the bar does not open the areas", async () => {
   await openHousehold(listening(true));
   // The bar goes during the touch, and the idle screen lies under the finger.
@@ -1492,6 +1572,47 @@ test("a reset without home clears what the web app keeps, and nothing of the adm
   expect(Object.keys(localStorage)).toEqual([]);
   expect(Object.keys(sessionStorage)).toEqual(["heem.tab"]);
 });
+
+test.each([
+  ["Reset this app", "Reset"],
+  ["Sign out", "Sign out"],
+] as const)(
+  "nothing rings any more once it begins: %s",
+  async (action, word) => {
+    alarm.canPlay = true;
+    HTMLDialogElement.prototype.showModal ??= () => {};
+    HTMLDialogElement.prototype.close ??= () => {};
+    // The core does not answer that the sign-in is forgotten, so the rest waits.
+    const { say, end, clearCopy, bodiesOf } = await openPage({
+      "device_copy.identity_read": signedInAs,
+      "devices.revoke": ["devices.done", { device: "d1" }],
+    });
+    await say(...welcome("d1", "ada"));
+    const due_at = Date.now();
+    const ring = {
+      timer_id: "wake",
+      timer_kind: "alarm",
+      label: "Wake up",
+      due_at,
+      due_since: due_at,
+      ring_state: "due",
+    };
+    await say("device_copy.timer_rings", {
+      rings: [ring],
+      has_timer_to_ring: true,
+    });
+    const sounding = () => bodiesOf("device_copy.timers_sounding");
+    await waitFor(() => expect(sounding()).toHaveLength(1));
+    expect(alarm.isOn).toBe(true);
+
+    await end((events) => events.onOwnRemoval("removed"));
+    await confirm(action, word);
+    expect(clearCopy).not.toHaveBeenCalled();
+    expect(alarm.isOn).toBe(false);
+    expect(sounding().at(-1)).toEqual({ sounding_rings: [] });
+    expect(screen.queryByText("Wake up")).toBeNull();
+  },
+);
 
 test("a sign-out that is not cleared is only cleared again, also by a new page", async () => {
   const refuse = async () => {

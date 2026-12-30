@@ -833,6 +833,12 @@ All of these are in [the digest email](design/technical/server/digest-email.md).
      Reading: the whole screen, with "Touch the screen to hear it". Once it is
      missed the card takes its place, so the page can be used again.
      (from decisions 2766 and 2768) [web app]
+192. A web app wakes up from a sleep, and an alarm was due meanwhile. Does it
+     ring at once?
+     Reading: no. It may have rung on another device, so the page first asks
+     home. Without a connection it waits 15 seconds, and never longer than a
+     minute.
+     (from the reviews of slice 12) [web app]
 
 ## 1. Now
 

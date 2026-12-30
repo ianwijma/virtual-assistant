@@ -4,7 +4,7 @@ mod common;
 
 use std::time::Duration;
 
-use common::client::{TestClient, code_sent_to};
+use common::client::{TestClient, code_sent_to, finish_set_up};
 use common::{SmtpSink, start_server};
 use heem_core::settings::{INTERFACE_LANGUAGE, SettingOwner};
 use heem_core::timers::{NewTimer, TimerKind, Timers};
@@ -822,29 +822,6 @@ async fn web_app_hello(client: &mut TestClient, credential: Option<&Credential>)
             time_zone: None,
         })
         .await
-}
-
-/// Finish the first set-up: choose the household's address and make its assistant.
-async fn finish_set_up(admin: &mut TestClient) {
-    let _: SetupSaved = admin
-        .ask(&SetupHousehold {
-            household_name: "Casa Test".to_string(),
-            interface_language: "en".to_string(),
-            time_zone: None,
-            household_address: "casa.invalid".to_string(),
-            household_address_confirmed: true,
-        })
-        .await;
-    let _: SetupSaved = admin
-        .ask(&SetupAiProvider {
-            assistant_name: "Heem".to_string(),
-            language: "en".to_string(),
-            provider_name: "openrouter".to_string(),
-            model_name: String::new(),
-            api_key: "sk-test-key".to_string(),
-            household_address: "casa.invalid".to_string(),
-        })
-        .await;
 }
 
 #[tokio::test]
