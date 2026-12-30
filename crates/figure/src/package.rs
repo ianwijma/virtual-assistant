@@ -65,6 +65,28 @@ impl FigurePackage {
     }
 }
 
+/// The still picture of the figure for these choices, option name to choice name. `None` when
+/// the package holds none. An unknown or missing choice falls back to the first. The model is
+/// not read, so this also works where the figure cannot be drawn.
+pub fn still_picture(
+    bytes: &[u8],
+    choices: &BTreeMap<String, String>,
+) -> Result<Option<Vec<u8>>, FigureError> {
+    let mut archive = ZipArchive::new(Cursor::new(bytes)).map_err(zip_error)?;
+    let manifest_text = String::from_utf8(read_entry(&mut archive, MANIFEST_FILE)?)
+        .map_err(|_| FigureError::Manifest("it is not UTF-8 text".to_string()))?;
+    let manifest = Manifest::parse(&manifest_text)?;
+    let first = BTreeMap::new();
+    for wanted in [choices, &first] {
+        if let Some(path) = manifest.still_picture_path(wanted)
+            && let Ok(picture) = read_entry(&mut archive, path)
+        {
+            return Ok(Some(picture));
+        }
+    }
+    Ok(None)
+}
+
 /// Writes a stored (uncompressed) zip from named files.
 pub fn write_zip(files: &[(String, Vec<u8>)]) -> Result<Vec<u8>, FigureError> {
     let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
@@ -167,7 +189,10 @@ fn drop_missing_meshes(
 }
 
 /// Packs a built figure folder into a stored zip: `figure.toml` (from `manifest_path`), the model,
-/// every file under `clips/`, and `LICENCE` if it sits next to the manifest.
+/// every file under `clips/`, the textures and the still picture of every choice, and `LICENCE`
+/// if it sits next to the manifest. The still pictures are read from next to the manifest too:
+/// they are kept in the repository, and the built folder is not. A named file that is missing
+/// is an error.
 pub fn pack_folder(built_dir: &Path, manifest_path: &Path) -> Result<Vec<u8>, FigureError> {
     let manifest_bytes = read_file(manifest_path)?;
     let manifest_text = String::from_utf8(manifest_bytes.clone())
@@ -177,6 +202,8 @@ pub fn pack_folder(built_dir: &Path, manifest_path: &Path) -> Result<Vec<u8>, Fi
     let model = read_file(&built_dir.join(&manifest.model))?;
     let manifest_bytes =
         drop_missing_meshes(&manifest.model, &model, &manifest_text, manifest_bytes)?;
+    // Without the choices that were dropped: the package names no picture of those.
+    let packed_manifest = Manifest::parse(&String::from_utf8_lossy(&manifest_bytes))?;
     let mut files = vec![
         (MANIFEST_FILE.to_string(), manifest_bytes),
         (manifest.model.clone(), model),
@@ -212,6 +239,19 @@ pub fn pack_folder(built_dir: &Path, manifest_path: &Path) -> Result<Vec<u8>, Fi
         ));
     }
     if let Some(folder) = manifest_path.parent() {
+        let picture_paths: BTreeSet<&String> = packed_manifest
+            .options
+            .iter()
+            .flat_map(|option| &option.choices)
+            .filter_map(|choice| choice.preview.as_ref())
+            .collect();
+        for picture_path in picture_paths {
+            let file = folder.join(picture_path);
+            if !file.is_file() {
+                return Err(FigureError::MissingFile(picture_path.clone()));
+            }
+            files.push((picture_path.clone(), read_file(&file)?));
+        }
         let licence = folder.join("LICENCE");
         if licence.is_file() {
             files.push(("LICENCE".to_string(), read_file(&licence)?));
@@ -307,6 +347,40 @@ mod tests {
         assert_eq!(
             error,
             FigureError::MissingFile("clips/idle.vrma".to_string())
+        );
+    }
+
+    #[test]
+    fn a_choice_gives_its_picture_and_any_other_the_first() {
+        let manifest = format!(
+            "{MANIFEST}\n[[option]]\nname = \"colour\"\n\
+             [[option.choice]]\nname = \"pink\"\npreview = \"previews/pink.webp\"\n\
+             [[option.choice]]\nname = \"gold\"\npreview = \"previews/gold.webp\"\n\
+             [[option.choice]]\nname = \"plain\"\n\
+             [[option.choice]]\nname = \"lost\"\npreview = \"previews/lost.webp\"\n"
+        );
+        let zip = write_zip(&[
+            (MANIFEST_FILE.to_string(), manifest.into_bytes()),
+            ("previews/pink.webp".to_string(), b"pink".to_vec()),
+            ("previews/gold.webp".to_string(), b"gold".to_vec()),
+        ])
+        .unwrap();
+        let picture = |choices: &[(&str, &str)]| {
+            let choices = choices
+                .iter()
+                .map(|(option, choice)| (option.to_string(), choice.to_string()))
+                .collect();
+            still_picture(&zip, &choices).unwrap().unwrap()
+        };
+        assert_eq!(picture(&[("colour", "gold")]), b"gold");
+        for other in ["pink", "unknown", "plain", "lost"] {
+            assert_eq!(picture(&[("colour", other)]), b"pink", "{other}");
+        }
+        assert_eq!(picture(&[]), b"pink");
+        // A package without pictures is no error.
+        assert_eq!(
+            still_picture(&axolotl_zip(), &BTreeMap::new()).unwrap(),
+            None
         );
     }
 

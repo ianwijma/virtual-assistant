@@ -11,12 +11,12 @@ function canDrawFigure() {
 
 /**
  * What the web app can do. The core says the same each time it connects, and
- * the sound of a call adds to it. Without WebGL 2 no figure shows at all, so
- * `character` is left out then.
+ * the sound of a call adds to it. Without WebGL 2 the figure's still picture
+ * shows.
  */
 export const capabilities: Capabilities = {
   screen: true,
   text_input: true,
   web_app: true,
-  ...(canDrawFigure() && { character: "live" }),
+  character: canDrawFigure() ? "live" : "still",
 };

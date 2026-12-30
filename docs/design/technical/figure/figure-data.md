@@ -232,8 +232,8 @@ our own. Parts are shown or hidden for an accessory, such as the bee's.
 Only the chosen texture is loaded.
 
 - **Every colour's textures are in the package,** and the first choice's in
-  the model too. The packages are 1.9 MB (axolotl), 2.1 MB (bee) and 6.4 MB
-  (butterfly).
+  the model too. With the still pictures the packages are 2.1 MB (axolotl),
+  2.2 MB (bee) and 6.6 MB (butterfly).
 - **The chosen texture takes the place of the model's own,** which is freed.
   So a figure uses the same memory in every colour.
 - **When the choice changes while the figure shows,** it goes on the figure
@@ -248,7 +248,7 @@ label = "Colour"
 name = "gold"
 label = "Gold"
 textures = { body = "textures/body-gold.png", face = "textures/face-gold.png" }
-preview = "previews/colour-gold.png"
+preview = "previews/colour-gold.webp"
 ```
 
 glTF has a standard for choices of materials, `KHR_materials_variants`,
@@ -350,6 +350,7 @@ figures/
     axolotl.blend        the model, its shapes and every clip as an action
     figure.toml          the manifest, written by hand
     textures/            the painted texture of each choice
+    previews/            the still picture of each choice, made by a script
     LICENCE              CC BY-SA 4.0
     package/             the built package, committed
 ```
@@ -365,9 +366,10 @@ figures/
 2. **Animate** each clip as a Blender action on the humanoid bones and the
    expressions. Part motion is written as drivers in the manifest.
 3. **Build** with one command, which runs Blender without its window and a
-   script from the repository. It exports the model with the VRM Add-on,
-   each action as a `.vrma` file, renders the still pictures of each
-   choice, and packs the result.
+   script from the repository. It exports the model with the VRM Add-on
+   and each action as a `.vrma` file. The result is packed, and a second
+   script draws the still picture of each choice from the package and
+   packs it again.
 4. **Check** the package with the check tool below.
 5. **Review** the contact sheet: every tag, state and choice drawn in one
    picture.
@@ -384,16 +386,27 @@ for the options a file does hold, such as the bee's kinds. The textures of
 every colour, kind and pattern are in the package beside the model.
 
 **Packing.** A small tool in the `figure` crate, `figure-pack`, packs a
-built figure folder with its manifest and the textures of its choices into
-a stored zip. The Blender build
-calls it as its last step later; until then it is run by hand after the
-build.
+built figure folder with its manifest and the textures and still pictures
+of its choices into a stored zip. A picture that the manifest names and
+that is missing is an error; a choice without a picture is a warning. The
+Blender build calls it as its last step later; until then it is run by
+hand after the build.
 
-**`LICENCE` and `preview.png`.** The packages lack them for now, since the
-figure folders hold no `LICENCE` and no still pictures are made yet. A
-`LICENCE` file (CC BY-SA 4.0) is added to each figure folder and packed in
-a small pull request; the preview comes with the still pictures in step 5
-of the build.
+**The still pictures** are in the package, one for each choice, named by
+the choice's `preview`:
+
+- **The look:** the whole figure in its idle pose, smiling, turned
+  slightly to the side, on a see-through ground.
+- **They are drawn with the renderer of the live figure,** with its light
+  and its framing, so a picture stands as large as the live figure: 640 by
+  640 pixels, in WebP, under 30 KB each.
+- **They are read without WebGL,** and without reading the model.
+- **An unknown or missing choice,** or one without a picture, shows the
+  picture of the first choice.
+
+**`LICENCE`.** The packages lack it for now, since the figure folders hold
+none. A `LICENCE` file (CC BY-SA 4.0) is added to each figure folder and
+packed in a small pull request.
 
 **The three first figures** are made in the order of
 [the build](README.md): the axolotl, then the bee, then the butterfly.

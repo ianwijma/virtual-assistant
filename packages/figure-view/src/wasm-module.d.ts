@@ -4,6 +4,11 @@
 // so the type check passes whether or not the folder exists.
 declare module "#heem-figure-wasm" {
   export default function init(input?: unknown): Promise<unknown>;
+  /** The still picture for the choices, `undefined` when the package holds none. */
+  export function stillPicture(
+    packageBytes: Uint8Array,
+    choicesJson: string,
+  ): Uint8Array | undefined;
   export class FigureHandle {
     constructor(packageBytes: Uint8Array, seed: number);
     modelBytes(): Uint8Array;

@@ -304,52 +304,52 @@ label = "Colour"
 name = "pink"
 label = "Pink"
 textures = { body = "textures/body-pink.png", face = "textures/face-pink.png" }
-preview = "previews/colour-pink.png"
+preview = "previews/colour-pink.webp"
 
 [[option.choice]]
 name = "wild"
 label = "Wild"
 textures = { body = "textures/body-wild.png", face = "textures/face-wild.png" }
-preview = "previews/colour-wild.png"
+preview = "previews/colour-wild.webp"
 
 [[option.choice]]
 name = "gold"
 label = "Gold"
 textures = { body = "textures/body-gold.png", face = "textures/face-gold.png" }
-preview = "previews/colour-gold.png"
+preview = "previews/colour-gold.webp"
 
 [[option.choice]]
 name = "cyan"
 label = "Cyan"
 textures = { body = "textures/body-cyan.png", face = "textures/face-cyan.png" }
-preview = "previews/colour-cyan.png"
+preview = "previews/colour-cyan.webp"
 
 [[option.choice]]
 name = "blue"
 label = "Blue"
 textures = { body = "textures/body-blue.png", face = "textures/face-blue.png" }
-preview = "previews/colour-blue.png"
+preview = "previews/colour-blue.webp"
 
 [[option.choice]]
 name = "lavender"
 label = "Lavender"
 textures = { body = "textures/body-lavender.png", face = "textures/face-lavender.png" }
-preview = "previews/colour-lavender.png"
+preview = "previews/colour-lavender.webp"
 
 [[option.choice]]
 name = "mint"
 label = "Mint"
 textures = { body = "textures/body-mint.png", face = "textures/face-mint.png" }
-preview = "previews/colour-mint.png"
+preview = "previews/colour-mint.webp"
 
 [[option.choice]]
 name = "albino"
 label = "Albino"
 textures = { body = "textures/body-albino.png", face = "textures/face-albino.png" }
-preview = "previews/colour-albino.png"
+preview = "previews/colour-albino.webp"
 
 [[option.choice]]
 name = "melanoid"
 label = "Melanoid"
 textures = { body = "textures/body-melanoid.png", face = "textures/face-melanoid.png" }
-preview = "previews/colour-melanoid.png"
+preview = "previews/colour-melanoid.webp"
