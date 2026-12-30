@@ -883,6 +883,39 @@ impl Message for DeviceClosedCards {
     const TYPE: &'static str = "device_copy.closed_cards";
 }
 
+/// Page to core: read when this web app hears the wake word. Answered with
+/// [`DeviceWebAppListening`], or with `device_copy.read_failed`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct DeviceWebAppListeningRead {}
+
+impl Message for DeviceWebAppListeningRead {
+    const TYPE: &'static str = "device_copy.web_app_listening_read";
+}
+
+/// Page to core: the person chose when this web app hears the wake word. Answered
+/// as [`DeviceWebAppListeningRead`] is, once it is really stored.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct DeviceWebAppListeningChoose {
+    /// It hears the wake word while its page is open and in view.
+    pub while_page_in_view: bool,
+}
+
+impl Message for DeviceWebAppListeningChoose {
+    const TYPE: &'static str = "device_copy.web_app_listening_choose";
+}
+
+/// Core to page: when this web app hears the wake word now.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct DeviceWebAppListening {
+    /// It hears the wake word while its page is open and in view.
+    pub while_page_in_view: bool,
+}
+
+impl Message for DeviceWebAppListening {
+    const TYPE: &'static str = "device_copy.web_app_listening";
+}
+
 /// Page to core: make a list in the device's copy. The core saves it to the outbox.
 /// Answered by `device_copy.list_saved`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]

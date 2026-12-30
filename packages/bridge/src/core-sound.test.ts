@@ -45,10 +45,14 @@ test("the worklet's port joins the speaker and the microphone with the core", as
   core.microphoneFrame.mockClear();
   worklet.postMessage(new Uint8Array([5]).buffer);
   page.listen(undefined);
-  page.listen(2);
+  page.listen(2, "wake_word");
   await settle();
   expect(core.microphoneFrame).not.toHaveBeenCalled();
-  expect(core.setListening.mock.calls).toEqual([[true], [false], [true]]);
+  expect(core.setListening.mock.calls).toEqual([
+    [true, false],
+    [false, false],
+    [true, true],
+  ]);
   worklet.postMessage({ listening: 2 });
   worklet.postMessage(new Uint8Array([6]).buffer);
   await settle();

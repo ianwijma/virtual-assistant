@@ -43,6 +43,7 @@ mod unconfirmed_receipts;
 pub mod waiting_feedback_reports;
 mod waiting_household_registration;
 mod wallpaper_pictures;
+mod web_app_listening;
 
 #[cfg(test)]
 mod tests;
@@ -1011,6 +1012,8 @@ fn empty_sync_state(transaction: &rusqlite::Transaction<'_>) -> Result<(), PortE
         "waiting_household_registration",
         "own_voice_recorded",
         "sign_in_refusals",
+        // Whoever signs in next switches it on themselves.
+        "web_app_listening_setting",
         // The server tells them again after the next sign-in.
         "server_addresses",
         "person_photos",

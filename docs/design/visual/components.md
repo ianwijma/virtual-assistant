@@ -668,7 +668,8 @@ Drawn on [the approval view page](components/composed/approval-view.html).
 - **A message that was not sent shows the bubble, the note "Not sent" and a
   small Try again button under it,** at the person's side.
 - **A large card in a conversation is the full width of the thread.**
-- **An empty conversation says "Say something, or type below."**
+- **An empty conversation says "Say something, or type below."** In a call
+  without a microphone it says "Type below."
 - **A long conversation fades at the top where it scrolls away,** over 20.
 - **The advanced mode shows a small line under the assistant's bubble,**
   with the exact names of the tools: "Screen composed. Tools:

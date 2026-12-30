@@ -173,6 +173,27 @@ async fn a_card_about_the_voice_stays_closed() {
     let _not_saved: DeviceCopyReadFailed = ask(&full, "device_copy.card_close", close).await;
 }
 
+#[tokio::test]
+async fn whether_a_web_app_hears_the_wake_word_is_kept_until_home_removes_it() {
+    use heem_protocol::device_copy::{DeviceCopyReadFailed, DeviceWebAppListening};
+
+    let read = "device_copy.web_app_listening_read";
+    let choose = "device_copy.web_app_listening_choose";
+    let on = json!({ "while_page_in_view": true });
+    let (copy, _store, _dir) = offline_copy();
+    let at_first: DeviceWebAppListening = ask(&copy, read, json!({})).await;
+    assert!(!at_first.while_page_in_view);
+    let _chosen: DeviceWebAppListening = ask(&copy, choose, on.clone()).await;
+    let kept: DeviceWebAppListening = ask(&copy, read, json!({})).await;
+    assert!(kept.while_page_in_view);
+
+    copy.on_server_text(&welcome(None));
+    let _hidden: DeviceCopyReadFailed = ask(&copy, read, json!({})).await;
+
+    let (full, _store, _dir) = full_copy();
+    let _not_saved: DeviceCopyReadFailed = ask(&full, choose, on).await;
+}
+
 /// The step stays while the page is elsewhere, such as without home.
 #[tokio::test]
 async fn the_voice_step_is_left_until_the_page_says_that_it_is_done() {

@@ -1,6 +1,7 @@
-// Joins a call, and the recording of the person's voice, with the sound of the
-// browser: it opens the microphone at the touch that starts one, lets go of it
-// while the page is hidden, and says what is wrong when it does not work.
+// Joins a call, the recording of the person's voice and the wake word with the
+// sound of the browser: it opens the microphone at the touch that starts one,
+// lets go of it while the page is hidden, and says what is wrong when it does not
+// work.
 import type { Bridge, Capabilities, MessageId, Messages } from "@heem/bridge";
 import type { CoreSound, Recorded, TakeKind } from "@heem/bridge/core-sound";
 import {
@@ -14,6 +15,12 @@ import {
 /** What is wrong. `no_sound`: the browser does not play, or not without a touch. */
 export type SoundProblem = MicrophoneFailure | "no_sound";
 
+/**
+ * Why the wake word is not heard. `needs_touch`: the browser may ask the person
+ * for the microphone, or does not play yet, so it waits for a touch.
+ */
+export type WakeWordProblem = MicrophoneFailure | "needs_touch";
+
 /** How long the browser may take to start playing. */
 export const PLAYING_WAIT_MS = 1000;
 
@@ -24,8 +31,11 @@ export const PLAYING_WAIT_MS = 1000;
  */
 export const ALLOWING_WAIT_MS = 5000;
 
-/** Why the microphone is wanted. It goes to one of them at a time. */
-type Purpose = "recording" | "call";
+/** Why the microphone is wanted. It goes to one of them at a time, the first. */
+type Purpose = "recording" | "call" | "wake_word";
+
+/** A touch anywhere: a browser takes these as leave to play. */
+const TOUCHES = ["click", "touchend", "keydown"] as const;
 
 export interface RecordingEvents {
   onRecorded(recorded: Recorded): void;
@@ -43,8 +53,17 @@ export interface BrowserSound {
   bridge: Bridge;
   /** Only in a call. */
   problem(): SoundProblem | undefined;
-  /** Called when the problem changed. Gives a function that stops it. */
+  /** Only outside a call and a recording, while home can be reached. */
+  wakeWordProblem(): WakeWordProblem | undefined;
+  /** Whether home hears the wake word from here now. */
+  hearsWakeWord(): boolean;
+  /** Called when one of these three changed. Gives a function that stops it. */
   subscribe(listener: () => void): () => void;
+  /**
+   * Listen for the wake word while the page is in view, or not any more.
+   * `isTouched`: called in the touch itself, so the browser may ask the person.
+   */
+  setWakeWord(isOn: boolean, isTouched: boolean): void;
   /** Call it at a touch. Talking goes on in the same call once it works. */
   tryAgain(): void;
   /**
@@ -87,6 +106,21 @@ export function createBrowserSound({
   /** The recording that is on, with the take it is at. */
   let recording: { kind: TakeKind; events: RecordingEvents } | undefined;
 
+  /** The person switched on that the wake word is heard. */
+  let isWakeWordOn = false;
+  /** Home has this browser signed in on the open connection. */
+  let isConnected = false;
+  /** The browser may be asked for its sound: there was a touch, or it asks nobody. */
+  let isStarted = false;
+  /** Without a touch it did not work. Until something is heard. */
+  let needsTouch = false;
+  /** Counts the looks at what the browser allows. Only the last one counts. */
+  let looks = 0;
+  /** The person muted a conversation that is no call. It ends with it. */
+  let isTurnMuted = false;
+  /** Ended here, until home says so: what is still on its way must not sound. */
+  let isEnding = false;
+
   let microphone: OpenMicrophone | undefined;
   /** It is open, and gone or silent by itself. */
   let isLost = false;
@@ -114,14 +148,21 @@ export function createBrowserSound({
   // What was told last, so that only a change is told.
   let isMutedAtHome = false;
   let toldCapabilities = "";
-  let toldProblem: SoundProblem | undefined;
+  let toldListeners = "";
 
   const isVisible = () => page.visibilityState === "visible";
   const hasMicrophone = () =>
     microphone !== undefined && !isLost && isVisible();
 
+  /**
+   * Also while the page is hidden, where only the microphone is let go of: the
+   * assistant finishes what it says.
+   */
+  const wantsWakeWord = () => isWakeWordOn && isConnected && isStarted;
+
   /** Something needs the browser's sound. A muted call does too. */
-  const isWanted = () => recording !== undefined || call !== undefined;
+  const isWanted = () =>
+    recording !== undefined || call !== undefined || wantsWakeWord();
 
   /**
    * What the microphone has to go to. None while the whole way from it to the
@@ -131,7 +172,8 @@ export function createBrowserSound({
     if (!hasMicrophone() || !isJoined) return undefined;
     // First: no word of a recording may be heard in the call.
     if (recording) return "recording";
-    return call !== undefined && !isMuted ? "call" : undefined;
+    if (call !== undefined) return isMuted ? undefined : "call";
+    return wantsWakeWord() && !isTurnMuted ? "wake_word" : undefined;
   };
 
   /** It is not known yet whether the microphone and the sound will work. */
@@ -143,6 +185,14 @@ export function createBrowserSound({
   const whatIsWrong = (): SoundProblem | undefined =>
     microphoneProblem ?? (hasNoSound ? "no_sound" : undefined);
   const problem = () => (call === undefined ? undefined : whatIsWrong());
+  const wakeWordProblem = (): WakeWordProblem | undefined => {
+    if (!isWakeWordOn || !isConnected || call !== undefined || recording) {
+      return undefined;
+    }
+    if (microphoneProblem) return microphoneProblem;
+    return needsTouch || hasNoSound ? "needs_touch" : undefined;
+  };
+  const hearsWakeWord = () => hearing === "wake_word";
 
   const tellMute = (muted: boolean) => {
     // The silence goes first: it ends the turn of what was said until now.
@@ -154,6 +204,8 @@ export function createBrowserSound({
   const tellCapabilities = () => {
     // What a recording opens is not there for home to use.
     if (recording && call === undefined) return;
+    // The speaker is back in a moment.
+    if (isEnding) return;
     const now: Capabilities = { ...capabilities };
     if (hasMicrophone()) now.microphone = true;
     if (isJoined && isVisible()) now.speaker = true;
@@ -167,28 +219,33 @@ export function createBrowserSound({
 
   /**
    * No frame goes out after this, also none that is on its way. So it comes
-   * before the message that says that the person is not heard.
+   * before the message that says that the person is not heard. `next`: what the
+   * microphone goes to after it.
    */
-  const stopListening = () => {
+  const stopListening = (next?: Purpose) => {
     if (!hearing) return;
-    if (hearing === "recording") core.endRecording();
+    const before = hearing;
+    if (before === "recording") core.endRecording();
     else core.listen(undefined);
     hearing = undefined;
     output?.hear(undefined);
+    // No mute goes with it, so the silence alone ends the turn of what was said.
+    if (before === "wake_word" && next !== "call") core.microphoneQuiet();
   };
 
   /** Join the microphone with the core, or take it away, as it now stands. */
   const applyHearing = () => {
     const next = purpose();
     if (next === hearing) return;
-    stopListening();
+    stopListening(next);
     if (!next || !microphone || !output) return;
     // Before the first word is recorded, home knows that the person is muted.
     if (recording && call !== undefined && !isMutedAtHome) tellMute(true);
     hearing = next;
+    needsTouch = false;
     listening++;
     if (recording) core.startTake(listening, recording.kind);
-    else core.listen(listening);
+    else core.listen(listening, call === undefined ? "wake_word" : "call");
     try {
       output.hear({ microphone, listening });
     } catch (error) {
@@ -216,9 +273,22 @@ export function createBrowserSound({
       return;
     }
     tellCapabilities();
-    if (problem() === toldProblem) return;
-    toldProblem = problem();
+    followTouches(wakeWordProblem() === "needs_touch");
+    const now = `${problem()} ${wakeWordProblem()} ${hearsWakeWord()}`;
+    if (now === toldListeners) return;
+    toldListeners = now;
     for (const listener of listeners) listener();
+  };
+
+  /**
+   * Any touch on the page starts it, not only the one on the button. It is seen on
+   * its way down, so that no page can keep it, and goes on to where it was meant.
+   */
+  const followTouches = (isFollowed: boolean) => {
+    for (const touch of TOUCHES) {
+      if (isFollowed) page.addEventListener(touch, tryAgain, true);
+      else page.removeEventListener(touch, tryAgain, true);
+    }
   };
 
   const leaveCore = () => {
@@ -249,7 +319,7 @@ export function createBrowserSound({
       clearTimeout(playingCheck);
       playingCheck = undefined;
       hasNoSound = false;
-      if (isOutputReady && !isJoined && isWanted()) {
+      if (isOutputReady && !isJoined && isWanted() && !isEnding) {
         try {
           core.join(output.openCorePort());
           isJoined = true;
@@ -269,11 +339,18 @@ export function createBrowserSound({
     playingCheck = setTimeout(() => {
       playingCheck = undefined;
       if (!output || output.isPlaying()) return;
-      // A recording waits for the person's answer about the microphone: with one
-      // that is open, a browser plays without another touch.
-      if (recording && call === undefined && isOpening) return checkPlaying();
+      // Outside a call it waits for the person's answer about the microphone:
+      // with one that is open, a browser plays without another touch.
+      if (call === undefined && isOpening && !microphoneProblem) {
+        return checkPlaying();
+      }
       leaveCore();
       hasNoSound = true;
+      // The browser's sign for it must not say that somebody listens.
+      if (call === undefined && !recording && !microphoneProblem) {
+        needsTouch = true;
+        closeMicrophone();
+      }
       update();
     }, PLAYING_WAIT_MS);
   };
@@ -283,6 +360,7 @@ export function createBrowserSound({
     console.warn("web app: this browser plays no sound", error);
     closeOutput();
     hasNoSound = true;
+    needsTouch = isWakeWordOn;
     // Without the way to the core it would be open for nothing. What is wrong
     // with the microphone itself is still told, such as the certificate.
     if (microphone) closeMicrophone();
@@ -378,13 +456,47 @@ export function createBrowserSound({
     update();
   };
 
-  /** Everything a call or a recording needs. It opens what is not open. */
+  /** Everything that a purpose needs. It opens what is not open. */
   const openSound = () => {
     if (isClosed) return;
     openOutput();
     if (output) void openMicrophone();
     else if (!devices.mayOpenMicrophone()) microphoneProblem = "no_certificate";
     update();
+  };
+
+  /**
+   * Listen for the wake word without a touch: after the page was loaded, when it
+   * is seen again, and when home is back. Only where the browser then asks the
+   * person nothing. Else it waits for a touch.
+   */
+  const startByItself = async () => {
+    if (isClosed || !isWakeWordOn || !isConnected || !isVisible()) return;
+    const look = ++looks;
+    const isAtHand =
+      call !== undefined || recording !== undefined || hasMicrophone();
+    // Without a certificate nobody is asked, and the person is told why.
+    if (!isAtHand && devices.mayOpenMicrophone()) {
+      isStarted = false;
+      const isAllowed = await devices.isMicrophoneAllowed();
+      // A touch was sooner, or it is not wanted any more.
+      if (look !== looks || isStarted || isClosed) return;
+      if (!isAllowed) {
+        needsTouch = true;
+        update();
+        return;
+      }
+    }
+    isStarted = true;
+    openSound();
+  };
+
+  const tryAgain = () => {
+    if (call === undefined && !isWakeWordOn) return;
+    isStarted = true;
+    // Safari can leave one that was interrupted silent for good.
+    if (hasNoSound) closeOutput();
+    openSound();
   };
 
   /** Let go of the sound, once nothing wants it. */
@@ -400,6 +512,24 @@ export function createBrowserSound({
   const callOver = () => {
     if (call === undefined) return;
     call = undefined;
+    releaseSound();
+    update();
+  };
+
+  /** A conversation that is no call is over, or home answered its end. */
+  const turnOver = () => {
+    isTurnMuted = false;
+    isEnding = false;
+    checkPlaying();
+    update();
+  };
+
+  const onDisconnected = () => {
+    isConnected = false;
+    isTurnMuted = false;
+    isEnding = false;
+    looks++;
+    callOver();
     releaseSound();
     update();
   };
@@ -421,15 +551,34 @@ export function createBrowserSound({
       update();
       return id;
     }
+    if (type === "call.mute") {
+      isTurnMuted = (body as Messages["call.mute"]).muted;
+      // Before the message, so that the silence ends the turn at home.
+      update();
+    }
     if (type === "call.end" && hearing === "call") stopListening();
     const id = bridge.send(type, body, options);
     if (type === "call.start") {
       call = id;
       isMuted = false;
       isMutedAtHome = false;
+      // The mute of the conversation before it may still hold at home.
+      if (isTurnMuted) tellMute(false);
+      isTurnMuted = false;
+      isEnding = false;
+      isStarted = true;
       openSound();
     }
-    if (type === "call.end") callOver();
+    if (type === "call.end") {
+      isTurnMuted = false;
+      // The microphone stays, and the assistant stops at once.
+      if (wantsWakeWord() && !recording) {
+        isEnding = true;
+        leaveCore();
+      }
+      callOver();
+      update();
+    }
     return id;
   };
 
@@ -442,7 +591,10 @@ export function createBrowserSound({
       update();
       paused?.events.onPaused();
     } else if (call !== undefined) openSound();
-    else if (output) openOutput();
+    else {
+      if (output) openOutput();
+      void startByItself();
+    }
   };
   page.addEventListener("visibilitychange", onVisibility);
 
@@ -456,33 +608,63 @@ export function createBrowserSound({
     }),
     bridge.on("voice.closed", (_, { re }) => {
       if (re !== undefined && re === call) callOver();
+      // A typed turn in a call that ends is no end of the call.
+      else if (call === undefined) turnOver();
     }),
     bridge.on("permission.denied", (_, { re }) => {
       if (re !== undefined && re === call) callOver();
+      else if (isEnding) turnOver();
     }),
     // The call is lost with its connection.
-    bridge.on("session.connect_failed", callOver),
-    bridge.on("session.welcome", () => {
+    bridge.on("session.connect_failed", onDisconnected),
+    bridge.on("session.welcome", ({ device }) => {
       callOver();
+      if (device === undefined) onDisconnected();
+      else isConnected = true;
+      isTurnMuted = false;
+      isEnding = false;
+      // The core listens on one connection only: this one needs it anew.
+      if (hearing === "wake_word") stopListening();
       // Home has those of the hello now.
       toldCapabilities = JSON.stringify(capabilities);
       update();
+      void startByItself();
+    }),
+    // At the end of the set-up no other welcome comes.
+    bridge.on("signin.granted", () => {
+      isConnected = true;
+      void startByItself();
     }),
   ];
 
   return {
     bridge: { ...bridge, send },
     problem,
+    wakeWordProblem,
+    hearsWakeWord,
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    tryAgain() {
-      if (call === undefined) return;
-      // Safari can leave one that was interrupted silent for good.
-      if (hasNoSound) closeOutput();
-      openSound();
+    setWakeWord(isOn, isTouched) {
+      if (isClosed || isOn === isWakeWordOn) return;
+      isWakeWordOn = isOn;
+      looks++;
+      if (isOn) {
+        if (isTouched && isConnected) tryAgain();
+        else void startByItself();
+        return;
+      }
+      isStarted = false;
+      needsTouch = false;
+      isTurnMuted = false;
+      isEnding = false;
+      releaseSound();
+      // Also where one is kept after a call: the person wants nobody to listen.
+      if (!isWanted()) closeMicrophone();
+      update();
     },
+    tryAgain,
     startTake(kind, events) {
       if (isClosed) return;
       if (!isVisible()) return events.onPaused();
@@ -493,6 +675,7 @@ export function createBrowserSound({
       // What was wrong before, such as in the call, is tried anew.
       if (!recording && microphoneProblem) closeMicrophone();
       recording = { kind, events };
+      isStarted = true;
       // The next take of the same recording.
       if (hearing === "recording") return core.startTake(listening, kind);
       if (hasNoSound) closeOutput();
@@ -503,6 +686,8 @@ export function createBrowserSound({
       isClosed = true;
       for (const stop of stops) stop();
       page.removeEventListener("visibilitychange", onVisibility);
+      followTouches(false);
+      isWakeWordOn = false;
       call = undefined;
       recording = undefined;
       closeMicrophone();

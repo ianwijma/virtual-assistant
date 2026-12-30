@@ -2,9 +2,12 @@
 // it has addresses (a browser): `timeline`, `lists/<list id>`, `settings/look`.
 import { listIdOfSlotKey, listSlotKey, screenAreas } from "@heem/screens";
 import type { AppPlatform } from "./platform/platform";
-import { settingsGroups } from "./settings/store";
+import { listeningPageId, settingsGroups } from "./settings/store";
 
-/** A page of the frame. The settings without a group: the list of groups. */
+/**
+ * A page of the frame. The settings without a group: the list of groups.
+ * `groupId` can also be `listeningPageId`.
+ */
 export type FramePage =
   | { screen: "main"; areaKey: string }
   | { screen: "settings"; groupId?: string };
@@ -16,7 +19,7 @@ export function addressOf(page: FramePage): string {
   if (page.screen === "settings") {
     return page.groupId === undefined
       ? SETTINGS
-      : `${SETTINGS}/${encodeURIComponent(page.groupId)}`;
+      : `${SETTINGS}/${page.groupId}`;
   }
   const listId = listIdOfSlotKey(page.areaKey);
   return listId === undefined
@@ -34,6 +37,7 @@ type Parts = Pick<
   | "listening"
   | "enrolment"
   | "phoneSettings"
+  | "webAppListening"
   | "cardText"
   | "systemNotifications"
   | "appUpdate"
@@ -66,6 +70,9 @@ export function pageAt(
   parts: Parts,
 ): FramePage | undefined {
   if (address === undefined) return undefined;
+  if (address === `${SETTINGS}/${listeningPageId}` && parts.webAppListening) {
+    return { screen: "settings", groupId: listeningPageId };
+  }
   const [first, second, ...rest] = address.split("/");
   if (rest.length > 0 || second === "") return undefined;
   let name: string | undefined;

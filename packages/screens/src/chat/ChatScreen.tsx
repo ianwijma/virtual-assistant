@@ -46,6 +46,8 @@ export type ChatScreenProps = {
   entries: ConversationEntry[];
   /** The assistant hears the person: "Listening..." under the last bubble. */
   listening?: boolean;
+  /** A call is on without a microphone: the person can only type. */
+  microphoneMissing?: boolean;
   widthClass: WidthClass;
   /** Earlier conversations, listed by day. */
   conversations: ConversationSummary[];
@@ -117,6 +119,7 @@ export function ChatScreen({
   unreachable,
   entries,
   listening,
+  microphoneMissing,
   widthClass,
   conversations,
   conversationsKnown = true,
@@ -194,6 +197,7 @@ export function ChatScreen({
       <Conversation
         entries={entries}
         listening={listening}
+        microphoneMissing={microphoneMissing}
         textSize={textSize}
         className="min-h-[0] flex-1"
       />

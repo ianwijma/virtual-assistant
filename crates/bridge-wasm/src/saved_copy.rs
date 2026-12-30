@@ -15,6 +15,7 @@ use wasm_bindgen::prelude::*;
 
 use crate::browser::{WasmBridge, connection_address};
 use crate::browser_host::BrowserHost;
+use crate::microphone_way::ListensFor;
 use crate::network::BrowserNetwork;
 use crate::voice::BrowserVoice;
 
@@ -236,12 +237,18 @@ impl WasmBridge {
         }
     }
 
-    /// The page starts to listen, or stops. Frames of the microphone go out only
-    /// in between, and only on the connection it started on.
+    /// The page starts to listen, for a call or for the wake word, or stops.
+    /// Frames of the microphone go out only in between, and only on the
+    /// connection it started on. For a call they need that call too.
     #[wasm_bindgen(js_name = setListening)]
-    pub fn set_listening(&self, is_listening: bool) {
+    pub fn set_listening(&self, is_listening: bool, is_for_wake_word: bool) {
         if let Some(voice) = &self.voice {
-            voice.set_listening(is_listening);
+            let listens_for = if is_for_wake_word {
+                ListensFor::WakeWord
+            } else {
+                ListensFor::Call
+            };
+            voice.set_listening(is_listening.then_some(listens_for));
         }
     }
 

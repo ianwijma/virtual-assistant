@@ -76,6 +76,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { createPortal } from "react-dom";
 import { createSeenCards } from "../chat/seenCards";
@@ -219,6 +220,11 @@ export type DesktopScreensProps = {
    * only during a call.
    */
   callNotice?: ReactNode;
+  /**
+   * Why the wake word is not heard, for the top of every area. A problem of a
+   * call, and a call that was lost, go before it.
+   */
+  wakeWordNotice?: ReactNode;
   /** The one playback of the app, kept above every page. */
   playback: MediaPlayback;
   /** Called for each card that arrives. */
@@ -245,6 +251,9 @@ const householdBarKeys = ["assistant", "lists", "timeline", "chat"];
 
 /** The four where the assistant has a window of its own. */
 const windowBarKeys = ["overview", "lists", "timeline", "chat"];
+
+/** An app that does not say otherwise hears the wake word. */
+const alwaysHears = { subscribe: () => () => {}, get: () => true };
 
 function notificationEmail(notificationId: string): EmailReference {
   return { kind: "notification", notification_id: notificationId };
@@ -282,6 +291,7 @@ export function DesktopScreens({
   assistantWindow,
   onReachHome,
   callNotice,
+  wakeWordNotice,
   playback,
   onCard,
   onOpenPlayer,
@@ -293,7 +303,7 @@ export function DesktopScreens({
 }: DesktopScreensProps) {
   const {
     canTalk,
-    hearsWakeWord = true,
+    hearsWakeWord: liveHearsWakeWord = alwaysHears,
     tellsLostCall,
     leftOutAreas,
     openCardPage,
@@ -301,6 +311,10 @@ export function DesktopScreens({
     pageAddresses,
     systemNotifications,
   } = usePlatform();
+  const hearsWakeWord = useSyncExternalStore(
+    liveHearsWakeWord.subscribe,
+    liveHearsWakeWord.get,
+  );
   // An open list has an address of its own, so it is a key here too.
   const listsHaveKeys = pageAddresses !== undefined;
   // A page a card points at. The address may be private, so a failure is told
@@ -813,7 +827,11 @@ export function DesktopScreens({
           if (callAgain()) setOpenKey("assistant");
         }}
       />
+    ) : session.signedIn ? (
+      wakeWordNotice
     ) : undefined);
+  // Outside a call the sentence of an empty chat stays as it is.
+  const isCallUnheard = live && listeningNow?.microphoneMissing;
   const callProps = {
     assistantName,
     figure,
@@ -913,6 +931,7 @@ export function DesktopScreens({
             }
             speakerChip={speakerChip}
             entries={conversation.entries}
+            microphoneMissing={isCallUnheard}
             textSize={chatTextSize}
             onSend={emailWords.send}
             draft={emailWords.draft}
@@ -1057,6 +1076,7 @@ export function DesktopScreens({
           {...assistantChoice}
           assistantId={chatAssistantId}
           entries={conversation.entries}
+          microphoneMissing={isCallUnheard}
           widthClass={widthClass}
           conversations={conversations}
           conversationsKnown={chatsKnown || householdDevice}

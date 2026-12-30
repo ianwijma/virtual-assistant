@@ -45,6 +45,8 @@ function setUp({ keepsMicrophone = false } = {}) {
     failure: undefined as MicrophoneFailure | undefined,
     /** The browser asks the person, who does not answer. */
     isAsking: false,
+    /** It opens the microphone without asking the person. */
+    isAllowed: false,
     outputFails: false,
     hasNoAudio: false,
     portFails: false,
@@ -75,6 +77,7 @@ function setUp({ keepsMicrophone = false } = {}) {
       } satisfies OpenMicrophone;
     },
     mayOpenMicrophone: () => browser.failure !== "no_certificate",
+    isMicrophoneAllowed: async () => browser.isAllowed,
     openOutput(onChange) {
       if (browser.hasNoAudio) throw new Error("no audio context");
       browser.play = (isPlaying) => {
@@ -117,7 +120,12 @@ function setUp({ keepsMicrophone = false } = {}) {
     core: {
       join: () => sent.push("join"),
       leave: () => sent.push("leave"),
-      listen: (listening) => sent.push(`listen ${listening ?? "no more"}`),
+      listen: (listening, listensFor) =>
+        sent.push(
+          listening === undefined
+            ? "listen no more"
+            : `listen ${listening}${listensFor === "wake_word" ? " for the wake word" : ""}`,
+        ),
       microphoneQuiet: () => sent.push("quiet"),
       startTake: (listening, kind) => sent.push(`take ${listening} ${kind}`),
       endRecording: () => sent.push("recording over"),
@@ -155,12 +163,163 @@ function setUp({ keepsMicrophone = false } = {}) {
     /** The same, also without what is only for the core's own worker. */
     news: () => allNews().filter((what) => !what.startsWith("listen")),
     async startCall() {
-      sound.bridge.send("call.start", { assistant: "jeff" });
+      const id = sound.bridge.send("call.start", { assistant: "jeff" });
       await settle();
+      return id;
     },
     say: (type: string, re?: number) => listeners.get(type)?.({}, { re }),
+    /** Home has this browser signed in, on a new connection. */
+    connect() {
+      listeners.get("session.welcome")?.({ device: "d1" }, {});
+      return settle();
+    },
+    touch: (how = "click") => {
+      page.dispatchEvent(new Event(how));
+      return settle();
+    },
   };
 }
+
+/** A page of a person who switched the wake word on, and what the browser allows. */
+async function setUpListening(isAllowed: boolean, isPlaying = true) {
+  const set = setUp();
+  Object.assign(set.browser, { isAllowed, isPlaying });
+  set.sound.setWakeWord(true, false);
+  await set.connect();
+  return set;
+}
+
+test("the wake word is heard without a call, and not while the page is hidden or switched off", async () => {
+  const { sound, browser, allNews, sent, show } = await setUpListening(true);
+  expect(sent).toContain("session.capabilities");
+  expect(allNews()).toEqual(["join", "listen 1 for the wake word"]);
+  expect(sound.hearsWakeWord()).toBe(true);
+  expect(sound.wakeWordProblem()).toBeUndefined();
+
+  await show("hidden");
+  // The silence ends the turn of what was said. No mute: it is no call.
+  expect(allNews()).toEqual(["listen no more", "quiet"]);
+  expect(browser.openMicrophones).toBe(0);
+  expect(sound.hearsWakeWord()).toBe(false);
+  await show("visible");
+  expect(allNews()).toEqual(["listen 2 for the wake word"]);
+
+  sound.setWakeWord(false, true);
+  expect(allNews()).toEqual(["listen no more", "quiet", "leave"]);
+  expect(browser.openMicrophones).toBe(0);
+  await show("visible");
+  expect(browser.openMicrophones).toBe(0);
+});
+
+test("a call takes the microphone from the wake word, and its end gives it back", async () => {
+  const { sound, browser, allNews, startCall, say } =
+    await setUpListening(true);
+  allNews();
+  await startCall();
+  expect(allNews()).toEqual(["call.start", "listen no more", "listen 2"]);
+  sound.bridge.send("call.end", {});
+  // What the assistant said stops at once, and stays away until home has ended it.
+  expect(allNews()).toEqual(["listen no more", "call.end", "leave"]);
+  expect(browser.droppedSpeech).toBe(1);
+  expect(browser.openMicrophones).toBe(1);
+  say("voice.closed", 1);
+  expect(allNews()).toEqual(["join", "listen 3 for the wake word"]);
+  expect(browser.openCount).toBe(1);
+
+  // Home ended the call itself.
+  const call = await startCall();
+  expect(sound.hearsWakeWord()).toBe(false);
+  say("voice.closed", call);
+  expect(sound.hearsWakeWord()).toBe(true);
+  expect(browser.openCount).toBe(1);
+});
+
+test("a recording goes before the wake word", async () => {
+  const { sound, allNews, startTake } = await setUpListening(true);
+  allNews();
+  await startTake();
+  expect(allNews()).toEqual(["listen no more", "quiet", "take 2 sentence"]);
+  sound.endRecording();
+  expect(allNews()).toEqual(["recording over", "listen 3 for the wake word"]);
+});
+
+test("Mute and End work in a conversation that the wake word started", async () => {
+  const { sound, allNews, say } = await setUpListening(true);
+  allNews();
+  sound.bridge.send("call.mute", { muted: true });
+  expect(allNews()).toEqual(["listen no more", "quiet", "call.mute true"]);
+  expect(sound.wakeWordProblem()).toBeUndefined();
+  // The mute ends with the conversation.
+  say("voice.closed");
+  expect(allNews()).toEqual(["listen 2 for the wake word"]);
+
+  sound.bridge.send("call.mute", { muted: true });
+  sound.bridge.send("call.mute", { muted: false });
+  allNews();
+  sound.bridge.send("call.end", {});
+  expect(allNews()).toEqual(["call.end", "listen no more", "quiet", "leave"]);
+  say("voice.closed");
+  expect(sound.hearsWakeWord()).toBe(true);
+});
+
+test("without home nobody listens, and it goes on once home is back", async () => {
+  const { sound, browser, say, connect, allNews } = await setUpListening(true);
+  say("session.connect_failed");
+  expect(browser.openMicrophones).toBe(0);
+  expect(sound.wakeWordProblem()).toBeUndefined();
+  allNews();
+  await connect();
+  expect(allNews()).toEqual(["join", "listen 2 for the wake word"]);
+  // Also when the page hears of the new connection only.
+  await connect();
+  expect(allNews()).toContain("listen 3 for the wake word");
+});
+
+test("a browser that may ask the person waits for a touch, anywhere", async () => {
+  for (const how of ["click", "touchend", "keydown"]) {
+    const { sound, browser, touch } = await setUpListening(false);
+    expect(browser.openCount).toBe(0);
+    expect(sound.wakeWordProblem()).toBe("needs_touch");
+    await touch(how);
+    expect(sound.hearsWakeWord()).toBe(true);
+    expect(sound.wakeWordProblem()).toBeUndefined();
+    // The next touches are nothing to it.
+    await touch(how);
+    expect(browser.openCount).toBe(1);
+  }
+});
+
+test("a browser that does not play without a touch waits for one, with no microphone open", async () => {
+  const { sound, browser, touch } = await setUpListening(true, false);
+  expect(sound.wakeWordProblem()).toBeUndefined();
+  await vi.advanceTimersByTimeAsync(PLAYING_WAIT_MS);
+  expect(sound.wakeWordProblem()).toBe("needs_touch");
+  expect(browser.openMicrophones).toBe(0);
+  browser.isPlaying = true;
+  await touch();
+  expect(sound.hearsWakeWord()).toBe(true);
+});
+
+test("what is wrong with the microphone is told in place of the wait for a touch", async () => {
+  const { sound, browser, touch } = await setUpListening(false);
+  browser.failure = "refused";
+  await touch();
+  expect(sound.wakeWordProblem()).toBe("refused");
+  // Only its button asks again.
+  await touch();
+  expect(browser.openCount).toBe(1);
+  browser.failure = undefined;
+  sound.tryAgain();
+  await settle();
+  expect(sound.hearsWakeWord()).toBe(true);
+
+  // Nobody can be asked without a certificate, so that is told at once.
+  const { sound: untrusted, browser: other, connect } = setUp();
+  other.failure = "no_certificate";
+  untrusted.setWakeWord(true, false);
+  await connect();
+  expect(untrusted.wakeWordProblem()).toBe("no_certificate");
+});
 
 test("a call opens the microphone at the touch, and lets go of it at its end", async () => {
   const { sound, browser, allNews, startCall } = setUp();
