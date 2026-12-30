@@ -70,6 +70,7 @@ import { closedWindow } from "./settings/closedWindow";
 import { deviceForm } from "./setup/device-form";
 import { followSession, voiceStepDoneLocation } from "./setup/followSession";
 import { SetupScreen } from "./setup/SetupScreen";
+import { watchGlanceBars } from "./tablet/lastGlanceBars";
 import { TabletRoot } from "./tablet/TabletRoot";
 
 type Screen = "setup" | "main" | "settings";
@@ -107,6 +108,7 @@ export function startAppFrame(bridge: Bridge, platform: AppPlatform) {
   const session = watchSession(notificationHub.bridge);
   watchVoiceState(notificationHub.bridge);
   watchQuietState(notificationHub.bridge);
+  watchGlanceBars(notificationHub.bridge);
   /** Opens the admin panel, or a page of it, and gives why that failed. */
   const openPanelPage = async (page?: string, mayOpen?: () => boolean) => {
     // Nobody would answer: a browser would show an empty tab until then.

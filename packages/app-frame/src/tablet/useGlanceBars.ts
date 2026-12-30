@@ -3,6 +3,7 @@ import { glanceBarsToProps } from "@heem/screens";
 import type { GlanceBarProps } from "@heem/ui";
 import { useEffect, useMemo, useState } from "react";
 import { useSession } from "../screens/useSession";
+import { watchGlanceBars } from "./lastGlanceBars";
 
 // The snapshot is kept under the id of the device that received it, so a tablet
 // paired again to another household never shows the earlier one's bars. It moves
@@ -36,16 +37,18 @@ export function useGlanceBars(bridge: Bridge, now: Date): GlanceBarProps[] {
   const { deviceId } = useSession(bridge);
   const [bars, setBars] = useState<GlanceBar[]>([]);
   useEffect(() => {
-    setBars(deviceId ? readSaved(deviceId) : []);
-  }, [deviceId]);
-  useEffect(
-    () =>
-      bridge.on("glance.bars", (body) => {
-        setBars(body.bars);
-        if (deviceId) save(deviceId, body.bars);
-      }),
-    [bridge, deviceId],
-  );
+    const store = watchGlanceBars(bridge);
+    const show = (sent: GlanceBar[]) => {
+      setBars(sent);
+      if (deviceId) save(deviceId, sent);
+    };
+    if (store.latest) show(store.latest);
+    else setBars(deviceId ? readSaved(deviceId) : []);
+    store.listeners.add(show);
+    return () => {
+      store.listeners.delete(show);
+    };
+  }, [bridge, deviceId]);
   return useMemo(
     () =>
       glanceBarsToProps(bars, now, (timerId) => {

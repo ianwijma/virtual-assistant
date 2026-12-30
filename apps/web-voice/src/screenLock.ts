@@ -54,8 +54,9 @@ export function createScreenLock(
       given.addEventListener("release", () => {
         if (lock !== given) return;
         lock = undefined;
-        tell(undefined);
+        // First: whoever is told may close it.
         askingAgain = setTimeout(ask, ASK_AGAIN_MS);
+        tell(undefined);
       });
       tell("held");
     } catch {
