@@ -22,6 +22,9 @@ const SILENCE_AFTER_S = 60;
 
 export const TURN_WAIT_MS = 60_000;
 
+/** The address that `setUpHome` gives the household: `/app` opens only there. */
+export const HOUSEHOLD_HOST = "casa.invalid";
+
 /** Stands in for OpenRouter, and gives the same answer to everything. */
 async function startLanguageModel() {
   const model = createServer((request, response) => {
@@ -41,10 +44,15 @@ async function startLanguageModel() {
   };
 }
 
-/** A WAV file: mono 16-bit, with silence around the words. */
-function wavOf(samples: number[]) {
-  const before = SILENCE_BEFORE_S * SPEECH_RATE;
-  const count = before + samples.length + SILENCE_AFTER_S * SPEECH_RATE;
+/** A WAV file: mono 16-bit, with silence before the first words and after each. */
+function wavOf(sentences: number[][], silenceAfterS: number) {
+  const after = silenceAfterS * SPEECH_RATE;
+  let count = SILENCE_BEFORE_S * SPEECH_RATE;
+  const starts = sentences.map((samples) => {
+    const start = count;
+    count += samples.length + after;
+    return start;
+  });
   const file = Buffer.alloc(44 + count * 2);
   file.write("RIFF", 0);
   file.writeUInt32LE(36 + count * 2, 4);
@@ -58,18 +66,20 @@ function wavOf(samples: number[]) {
   file.writeUInt16LE(16, 34);
   file.write("data", 36);
   file.writeUInt32LE(count * 2, 40);
-  samples.forEach((sample, index) => {
-    file.writeInt16LE(sample, 44 + (before + index) * 2);
+  sentences.forEach((samples, at) => {
+    samples.forEach((sample, index) => {
+      file.writeInt16LE(sample, 44 + ((starts[at] ?? 0) + index) * 2);
+    });
   });
   return file;
 }
 
-/** The arguments of a Chromium whose microphone plays this file. */
-export const microphoneFrom = (questionFile: string) => [
+/** The arguments of a Chromium whose microphone plays this file, once or again and again. */
+export const microphoneFrom = (questionFile: string, isRepeated = false) => [
   "--use-fake-device-for-media-stream",
   // Every microphone is allowed, without a question.
   "--use-fake-ui-for-media-stream",
-  `--use-file-for-fake-audio-capture=${questionFile}%noloop`,
+  `--use-file-for-fake-audio-capture=${questionFile}${isRepeated ? "" : "%noloop"}`,
 ];
 
 // The small Chromium of Playwright knows no permission for a microphone: it has
@@ -91,7 +101,20 @@ export const allowMicrophone = (tab: Page) =>
  * A home that can talk: set up, with its speech models and the question in a
  * file. `stop` it at the end of the test.
  */
-export async function startTalkingHome(browserType: BrowserType) {
+export async function startTalkingHome(
+  browserType: BrowserType,
+  {
+    assistantName,
+    questions = [QUESTION],
+    silenceAfterS = SILENCE_AFTER_S,
+  }: {
+    assistantName?: string;
+    /** What the file says, one after the other. */
+    questions?: string[];
+    /** After each of them. */
+    silenceAfterS?: number;
+  } = {},
+) {
   const model = await startLanguageModel();
   process.env.HEEM_TEST_OPENROUTER_URL = model.url;
   const stopModel = () => {
@@ -118,56 +141,57 @@ export async function startTalkingHome(browserType: BrowserType) {
   try {
     await inBrowser(browserType, async (context) => {
       const tab = await openTab(context);
-      const answers = await setUpHome(tab, server, [
-        // The server takes the rest only from a device it knows.
-        {
-          type: "signin.register",
-          body: {
-            kind: "personal",
-            form: "admin_panel",
-            name: "Set-up",
-            capabilities: { screen: true },
+      const spoken = [...questions, ANSWER];
+      const answers = await setUpHome(
+        tab,
+        server,
+        [
+          // The server takes the rest only from a device it knows.
+          {
+            type: "signin.register",
+            body: {
+              kind: "personal",
+              form: "admin_panel",
+              name: "Set-up",
+              capabilities: { screen: true },
+            },
           },
-        },
-        {
-          type: "setup.speech",
-          body: {
-            speech_to_text_provider: "local",
-            text_to_speech_provider: "local",
-            language: "en",
-            voice: VOICE,
+          {
+            type: "setup.speech",
+            body: {
+              speech_to_text_provider: "local",
+              text_to_speech_provider: "local",
+              language: "en",
+              voice: VOICE,
+            },
           },
-        },
-        // The assistant shows a figure, so a device is sent its package.
-        { type: "assistants.list", body: {} },
-        {
-          type: "assistants.change",
-          body: { figure: { figure_id: "axolotl", choices: {} } },
-          until: "assistants.changed",
-        },
-        ...(server.hasSpeechModels
-          ? []
-          : [{ type: "models.download", body: {} }]),
-        {
-          type: "speech.test_voice",
-          body: { voice_id: VOICE, language: "en", sentence: QUESTION },
-          until: "speech.voice_tested",
-        },
-        {
-          type: "speech.test_voice",
-          body: { voice_id: VOICE, language: "en", sentence: ANSWER },
-          until: "speech.voice_tested",
-        },
-      ]);
-      const [question = [], answer = []] = answers
-        .slice(-2)
+          // The assistant shows a figure, so a device is sent its package.
+          { type: "assistants.list", body: {} },
+          {
+            type: "assistants.change",
+            body: { figure: { figure_id: "axolotl", choices: {} } },
+            until: "assistants.changed",
+          },
+          ...(server.hasSpeechModels
+            ? []
+            : [{ type: "models.download", body: {} }]),
+          ...spoken.map((sentence) => ({
+            type: "speech.test_voice",
+            body: { voice_id: VOICE, language: "en", sentence },
+            until: "speech.voice_tested",
+          })),
+        ],
+        assistantName,
+      );
+      const samplesOf = answers
+        .slice(-spoken.length)
         .map(({ body }) =>
           (body as Messages["speech.voice_tested"]).frames.flatMap(
             ({ samples }) => samples,
           ),
         );
-      answerSamples = answer.length;
-      await writeFile(questionFile, wavOf(question));
+      answerSamples = samplesOf.pop()?.length ?? 0;
+      await writeFile(questionFile, wavOf(samplesOf, silenceAfterS));
     });
   } catch (error) {
     await stop();

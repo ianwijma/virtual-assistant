@@ -10,14 +10,12 @@ import { SET_UP_WAIT_MS } from "./home";
 import {
   ANSWER,
   allowMicrophone,
+  HOUSEHOLD_HOST,
   microphoneFrom,
   refuseMicrophone,
   startTalkingHome,
   TURN_WAIT_MS,
 } from "./talking";
-
-/** The address that `setUpHome` gives the household: `/app` opens only there. */
-const HOUSEHOLD_HOST = "casa.invalid";
 
 const PHONE = { width: 390, height: 844 };
 const COMPUTER = { width: 1280, height: 800 };
