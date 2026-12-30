@@ -305,6 +305,8 @@ pub struct DeviceCopy {
     timer_rings: timer_rings::TimerRings,
     /// What rings on this device changed.
     timer_rings_notice: Arc<Notice<DeviceTimerRings>>,
+    /// Home is needed now, and there is no connection.
+    home_wanted_notice: Arc<Notice<()>>,
     /// Whether failed saves made the pages read again just now.
     read_again: Mutex<ReadAgain>,
     /// [`READ_AGAIN_WAIT`] but in tests.
@@ -366,6 +368,7 @@ impl DeviceCopy {
             timer_fold: futures::lock::Mutex::new(()),
             timer_rings: timer_rings::TimerRings::default(),
             timer_rings_notice: Arc::new(Notice::default()),
+            home_wanted_notice: Arc::new(Notice::default()),
             read_again: Mutex::new(ReadAgain::Quiet),
             read_again_wait: READ_AGAIN_WAIT,
         }

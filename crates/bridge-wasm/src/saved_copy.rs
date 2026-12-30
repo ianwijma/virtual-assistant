@@ -210,6 +210,12 @@ impl WasmBridge {
             }
         });
         tell_page_of_changes(&relay, &ui, &copy);
+        copy.home_wanted_notice().set({
+            let relay = relay.clone();
+            move |()| {
+                relay.retry_now();
+            }
+        });
         // Events that an earlier run saved and did not take in.
         copy.fold_saved_timers().await;
         wasm_bindgen_futures::spawn_local({

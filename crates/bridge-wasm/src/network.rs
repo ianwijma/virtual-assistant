@@ -88,14 +88,12 @@ impl Network for BrowserNetwork {
         }
         // Counted from the open: the dial may have taken long.
         *keep_alive.borrow_mut() = KeepAlive::new(js_sys::Date::now());
-        let pings = send_pings(socket.socket.clone(), keep_alive, frames_in.clone());
-        let (pings, pinger) = abortable(pings);
+        let (pings, pinger) = abortable(send_pings(socket.socket.clone(), keep_alive, frames_in));
         wasm_bindgen_futures::spawn_local(async move {
             let _ = pings.await;
         });
         Ok(Box::new(BrowserConnection {
             socket,
-            frames_in,
             frames: RefCell::new(Some(frames_out)),
             pinger,
             silent_frames: Cell::new(0),
@@ -156,8 +154,6 @@ impl Drop for HandledSocket {
 /// An open `WebSocket`.
 struct BrowserConnection {
     socket: HandledSocket,
-    /// To end the frames.
-    frames_in: mpsc::UnboundedSender<Frame>,
     frames: RefCell<Option<mpsc::UnboundedReceiver<Frame>>>,
     pinger: AbortHandle,
     /// Frames of silence since the last sound that went out.
@@ -207,7 +203,5 @@ impl Connection for BrowserConnection {
 
     async fn close(&self) {
         let _ = self.socket.socket.close();
-        // The browser waits for the answer of a home that may be gone.
-        self.frames_in.close_channel();
     }
 }

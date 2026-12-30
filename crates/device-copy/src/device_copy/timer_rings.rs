@@ -211,6 +211,12 @@ impl DeviceCopy {
         self.timer_rings_notice.clone()
     }
 
+    /// The notice fired when home is needed now, and there is no connection: the
+    /// host ends the relay's pause before its next try.
+    pub fn home_wanted_notice(&self) -> std::sync::Arc<Notice<()>> {
+        self.home_wanted_notice.clone()
+    }
+
     /// Ring what the page says is heard, and tell it what is due: at the next
     /// moment something changes, every [`LONGEST_WAIT_MS`] at the latest, and right
     /// after the page said something or the timers changed. Only for a host whose
@@ -264,7 +270,7 @@ impl DeviceCopy {
         }
         let mut rings = self.look_at_rings(&timers, now, calendar)?;
         self.ask_home(now).await;
-        self.end_dead_connection(now);
+        self.want_home_for_a_held_ring(now);
 
         let sounding = lock(&self.timer_rings.sounding).clone();
         let heard: Vec<_> = rings
@@ -320,8 +326,8 @@ impl DeviceCopy {
             .store
             .signed_in_generation()?
             .and_then(|own| next_change_at(&timers, &rings, &own.device, now, calendar));
-        let grace_ends_at = lock(&self.timer_rings.held_back).next_grace_ends_at(now);
-        let next = changes_at.into_iter().chain(grace_ends_at).min();
+        let held_told_at = lock(&self.timer_rings.held_back).next_told_at(now);
+        let next = changes_at.into_iter().chain(held_told_at).min();
         let wait_ms = next.map_or(LONGEST_WAIT_MS, |at| (at.0 - now.0).min(LONGEST_WAIT_MS));
         Ok(StepEnd::Next(Duration::from_millis(wait_ms.max(1) as u64)))
     }
@@ -411,22 +417,20 @@ impl DeviceCopy {
             return;
         };
         let session = sender.session();
-        let Some(question) = lock(&self.timer_rings.held_back).to_ask(session) else {
+        let Some(question) = lock(&self.timer_rings.held_back).to_ask(session, now) else {
             return;
         };
-        let note = |ping| lock(&self.timer_rings.held_back).asked(question, session, ping, now);
+        let note = |ping| lock(&self.timer_rings.held_back).asked(question, session, ping);
         sender.send_signed_in(&Ping {}, note).await;
     }
 
-    /// End a connection on which home does not answer. After a sleep it may look
-    /// open for a long time.
-    fn end_dead_connection(&self, now: Timestamp) {
-        let Some(sender) = lock(&self.session).clone() else {
-            return;
-        };
-        if lock(&self.timer_rings.held_back).gives_up(sender.session(), now) {
-            self.host
-                .start_task(Box::pin(async move { sender.end_session().await }));
+    /// Ask for a new try to reach home while a ring is held back without a
+    /// connection: after a sleep the next one may be half a minute away. At each
+    /// step, since the network may not be there yet at the first.
+    fn want_home_for_a_held_ring(&self, now: Timestamp) {
+        let is_connected = lock(&self.last_up_to_date).is_signed_in();
+        if !is_connected && lock(&self.timer_rings.held_back).holds_a_ring(now) {
+            self.home_wanted_notice.fire(());
         }
     }
 

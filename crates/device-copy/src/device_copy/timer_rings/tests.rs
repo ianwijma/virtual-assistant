@@ -1,4 +1,4 @@
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use heem_bridge::relay::{DeviceCopyHost, DeviceCopyReply, SessionEvent, SessionId, SessionSender};
@@ -16,7 +16,7 @@ use heem_protocol::timers::{
 use heem_protocol::{Message, MessageId};
 use serde_json::{Value, json};
 
-use super::held_back::GRACE_MS;
+use super::held_back::{GRACE_MS, HELD_AT_MOST_MS};
 use super::*;
 use crate::host::{HomeFiles, Host, Task};
 use crate::storage::DeviceStore;
@@ -398,26 +398,91 @@ async fn what_fell_due_during_a_sleep_waits_until_the_copy_caught_up() {
 }
 
 #[tokio::test]
-async fn a_connection_that_is_dead_after_a_sleep_is_ended_and_asked_on_the_next() {
+async fn a_slow_home_keeps_its_connection_and_the_ring_waits_for_it() {
     let morning = 2 * HOUR;
     let web_app = WebApp::with(eggs()).await;
     web_app.step(1_000).await;
     let mut home = web_app.connect().await;
     web_app.step(morning).await;
-    assert!(next_ping(&mut home).await.is_some());
-    web_app.step(morning + held_back::ANSWER_WAIT_MS).await;
-    assert_eq!(next_ping(&mut home).await, None);
+    let ping = next_ping(&mut home).await.unwrap();
+    // The backlog takes longer than the grace.
+    for now in (morning..morning + HELD_AT_MOST_MS).step_by(3_000) {
+        assert_eq!(web_app.step(now).await, None);
+    }
+    // It is asked once, and its connection is not ended, also not in a call.
+    assert!(home.try_recv().is_none());
+    assert!(
+        lock(&web_app.copy.session)
+            .as_ref()
+            .is_some_and(SessionSender::is_open)
+    );
+    web_app.server_says(2, TIMER_RANG, rang(60_000, None)).await;
+    web_app.home_answers(ping);
+    assert_eq!(web_app.step(morning + HELD_AT_MOST_MS).await, None);
 
-    web_app
-        .copy
-        .on_session_event(&SessionEvent::Ended(SessionId(1)));
-    assert_eq!(web_app.step(morning + 6_000).await, None);
-    // On the next one it is asked once the follow has gone out.
+    // Without an answer the ring does not wait for minutes, and nobody is asked
+    // for it any more.
+    let web_app = WebApp::with(eggs()).await;
+    let _home = web_app.connect().await;
+    web_app.step(morning).await;
+    let end = morning + HELD_AT_MOST_MS;
+    assert_eq!(web_app.step(end - 1).await, None);
+    let missed = Some((DeviceTimerRingState::Missed, 60_000));
+    assert_eq!(web_app.step(end).await, missed);
     let mut held_back = lock(&web_app.copy.timer_rings.held_back);
-    let next = SessionId(2);
-    assert_eq!(held_back.to_ask(next), None);
-    held_back.follow_sent(next);
-    assert!(held_back.to_ask(next).is_some());
+    held_back.follow_sent(SessionId(2));
+    assert_eq!(held_back.to_ask(SessionId(2), Timestamp(end)), None);
+}
+
+#[tokio::test]
+async fn a_dead_connection_that_ended_leaves_time_for_the_next_one() {
+    let morning = 2 * HOUR;
+    let web_app = WebApp::with(eggs()).await;
+    let _home = web_app.connect().await;
+    web_app.step(morning).await;
+    // The keep-alive found out.
+    assert_eq!(web_app.step(morning + 20_000).await, None);
+    let ended = SessionEvent::Ended(SessionId(1));
+    web_app.copy.on_session_event(&ended);
+    let end = morning + 20_000 + GRACE_MS;
+    assert_eq!(web_app.step(end - 1).await, None);
+    {
+        // On the next one it is asked once the follow has gone out.
+        let mut held_back = lock(&web_app.copy.timer_rings.held_back);
+        let (next, now) = (SessionId(2), Timestamp(end - 1));
+        assert_eq!(held_back.to_ask(next, now), None);
+        held_back.follow_sent(next);
+        assert!(held_back.to_ask(next, now).is_some());
+    }
+    let missed = Some((DeviceTimerRingState::Missed, 60_000));
+    assert_eq!(web_app.step(end).await, missed);
+    // Home that comes later does not take it back.
+    let _home = web_app.connect().await;
+    assert_eq!(web_app.step(end + 1_000).await, missed);
+}
+
+#[tokio::test]
+async fn home_is_tried_at_once_while_a_ring_is_held_back_without_it() {
+    let web_app = WebApp::with(eggs()).await;
+    let tries = Arc::new(AtomicUsize::new(0));
+    web_app.copy.home_wanted_notice().set({
+        let tries = tries.clone();
+        move |()| {
+            tries.fetch_add(1, Ordering::SeqCst);
+        }
+    });
+    // Nothing is due, then it slept, and the first try fails.
+    for (now, wanted) in [(1_000, 0), (HOUR, 1), (HOUR + 3_000, 2)] {
+        web_app.step(now).await;
+        assert_eq!(tries.load(Ordering::SeqCst), wanted);
+    }
+    // Not while home is connected, nor once the ring is told.
+    let _home = web_app.connect().await;
+    web_app.step(HOUR + 4_000).await;
+    let ended = SessionEvent::Ended(SessionId(1));
+    web_app.copy.on_session_event(&ended);
+    web_app.step(HOUR + 4_000 + GRACE_MS).await;
+    assert_eq!(tries.load(Ordering::SeqCst), 2);
 }
 
 #[tokio::test]
