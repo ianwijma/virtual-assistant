@@ -206,8 +206,6 @@ struct Placement {
     device: DeviceId,
     person: Option<PersonId>,
     household: bool,
-    /// The admins. A household always has one: nobody means the directory could not say.
-    admins: Vec<PersonId>,
 }
 
 impl Placement {
@@ -1895,18 +1893,7 @@ impl NotificationHub {
             device: device.clone(),
             person: self.directory.person_of_device(device),
             household: self.directory.is_household_device(device),
-            admins: self.directory.admins(),
         }
-    }
-
-    /// Whether a report must wait: the directory could not say just now whose the device
-    /// is, or who the admins are. A removed device is never placed again: nothing waits
-    /// for it. Nor does anything for a household device, which never gets a report.
-    fn report_waits(&self, notification: &Notification, placement: &Placement) -> bool {
-        notification.feedback_report_key.is_some()
-            && !placement.household
-            && (placement.person.is_none() || placement.admins.is_empty())
-            && !self.directory.device_is_removed(&placement.device)
     }
 
     /// [`Self::copy_for`], for a device already placed.
@@ -1927,15 +1914,16 @@ impl NotificationHub {
         let mut notification = notification.clone();
         // A report is for an admin to review: nobody else learns which it is. Without a
         // rule that names this device or its person it gets nothing of it, also when they
-        // were an admin before. A household device never gets it, whatever the rules say,
-        // nor does a device the directory cannot place.
+        // were an admin before. A household device never gets it, whatever the rules say.
         if notification.feedback_report_key.is_some() {
-            let person = placement.person.as_ref()?;
-            if placement.admins.is_empty() {
+            if placement.household {
                 return None;
             }
-            if !placement.admins.contains(person) {
-                if !a_rule_names(&notification, &self.rules, &placement.device, Some(person)) {
+            let person = placement.person.as_ref();
+            if !person.is_some_and(|person| self.directory.admins().contains(person)) {
+                if person.is_some()
+                    && !a_rule_names(&notification, &self.rules, &placement.device, person)
+                {
                     return None;
                 }
                 notification.feedback_report_key = None;
@@ -2024,13 +2012,17 @@ impl NotificationHub {
                 .is_some()
         });
         // The directory could not say whose the device is, for a personal
-        // approval or question or a report, as when it cannot be read. Nothing
-        // of it goes there, and its delivery waits, so it still reaches its
-        // owner or the admin once the lookup works again.
-        let unknown = open.is_some_and(|stored| {
-            (only_for_owner(&stored.notification).is_some() && placement.unknown())
-                || self.report_waits(&stored.notification, &placement)
-        });
+        // approval or question, as when it cannot be read. Nothing of it goes
+        // there, and its delivery waits, so it still reaches its owner once
+        // the lookup works again. The first send of a report waits too: the
+        // device may be the household's. Once sent, it is known not to be.
+        let unknown = placement.unknown()
+            && open.is_some_and(|stored| {
+                only_for_owner(&stored.notification).is_some()
+                    || (stored.notification.feedback_report_key.is_some()
+                        && delivery.delivery_id.is_none()
+                        && !self.directory.device_is_removed(&delivery.device))
+            });
         if unknown {
             // Not sent, and not lost: tried again on the next tick.
             if delivery.delivery_id.is_some() {
@@ -2332,28 +2324,13 @@ impl NotificationHub {
         resent: Option<DeliveryId>,
         out: &mut Vec<Outgoing>,
     ) {
-        let placement = self.place(device);
-        let stored = self.notifications.get(id);
-        let waits =
-            stored.is_some_and(|stored| self.report_waits(&stored.notification, &placement));
-        let copy = stored.and_then(|stored| self.copy_for_placed(&stored.notification, &placement));
+        let copy = self
+            .notifications
+            .get(id)
+            .and_then(|stored| self.copy_for(&stored.notification, device));
         let Some((notification, _)) = copy else {
-            if waits {
-                // Not lost: it waits among the unconfirmed, as a delivery does, and is
-                // tried again on the next tick. In the queue it would hold up the rest.
-                let delivery_id = self.delivery_id_for(resent);
-                self.keep_unconfirmed(Unconfirmed {
-                    waiting: true,
-                    ..Unconfirmed::new(UnconfirmedRecord {
-                        notification_id: id.clone(),
-                        device: device.clone(),
-                        delivery_id,
-                        message: UnconfirmedMessage::Changed,
-                        live_tries: 0,
-                    })
-                });
-            } else if let Some(resent) = &resent {
-                // Nothing the device may see: a change sent before is done.
+            // Nothing the device may see: a change sent before is done.
+            if let Some(resent) = &resent {
                 self.unconfirmed
                     .retain(|unconfirmed| &unconfirmed.sent.delivery_id != resent);
             }
@@ -2882,8 +2859,6 @@ mod tests {
         inner: MemoryDirectory,
         failing: std::sync::atomic::AtomicBool,
         failing_lookups: std::sync::atomic::AtomicUsize,
-        /// Set while the admins cannot be read.
-        failing_admins: std::sync::atomic::AtomicBool,
     }
 
     impl FlakyDirectory {
@@ -2916,12 +2891,6 @@ mod tests {
             self.inner.web_apps_of(person)
         }
         fn admins(&self) -> Vec<PersonId> {
-            if self
-                .failing_admins
-                .load(std::sync::atomic::Ordering::SeqCst)
-            {
-                return Vec::new();
-            }
             self.inner.admins()
         }
         fn devices_of(&self, person: &PersonId) -> Vec<DeviceId> {
@@ -2951,7 +2920,6 @@ mod tests {
                 ),
             failing: std::sync::atomic::AtomicBool::new(true),
             failing_lookups: std::sync::atomic::AtomicUsize::new(0),
-            failing_admins: std::sync::atomic::AtomicBool::new(false),
         });
         let mut hub = NotificationHub::new(directory.clone(), Box::new(|| "n1".to_owned()));
         let monday = at(Weekday::Monday, 12);
@@ -2982,7 +2950,7 @@ mod tests {
     }
 
     #[test]
-    fn a_report_is_not_lost_while_its_device_cannot_be_looked_up() {
+    fn the_first_send_of_a_report_waits_while_its_device_cannot_be_looked_up() {
         use std::sync::atomic::Ordering::SeqCst;
         let directory = Arc::new(FlakyDirectory {
             inner: MemoryDirectory::new()
@@ -2992,7 +2960,6 @@ mod tests {
                 .add_device(device("tablet"), "Tablet", None, false),
             failing: std::sync::atomic::AtomicBool::new(false),
             failing_lookups: std::sync::atomic::AtomicUsize::new(0),
-            failing_admins: std::sync::atomic::AtomicBool::new(false),
         });
         let mut count = 0;
         let mut hub = NotificationHub::new(
@@ -3017,39 +2984,25 @@ mod tests {
             names
         };
 
-        // Nothing goes out while no device can be placed, also not to a browser that opens.
+        // The device may be the household's: nothing is delivered. The browser only lists
+        // it, and a change goes to people's own devices alone.
         directory.failing.store(true, SeqCst);
-        let (id, out) = hub.post(report, Timestamp(1), monday);
+        let (_, out) = hub.post(report, Timestamp(1), monday);
         assert!(out.is_empty());
-        let web = device("web");
-        assert!(hub.device_connected(&web, Timestamp(2), monday).is_empty());
-        assert!(hub.tick(Timestamp(3), monday).is_empty());
+        assert!(hub.tick(Timestamp(2), monday).is_empty());
+        let opened = hub.device_connected(&device("web"), Timestamp(3), monday);
+        assert_eq!(reached(&opened), ["web"]);
 
-        // Then the admin gets it on both, and the tablet the rule names nothing.
+        // Then the admin gets it on their phone, and the tablet the rule names nothing.
         directory.failing.store(false, SeqCst);
-        assert_eq!(reached(&hub.tick(Timestamp(4), monday)), ["phone", "web"]);
+        assert_eq!(reached(&hub.tick(Timestamp(4), monday)), ["phone"]);
+        assert!(hub.tick(Timestamp(5), monday).is_empty());
 
-        // What is sent again waits in the same way, also while the admins cannot be read.
-        // Another notification in the queue is not held up by it.
-        for (failing, time) in [(&directory.failing, 10), (&directory.failing_admins, 20)] {
-            hub.device_disconnected(&web);
-            hub.tell_changed(&id);
-            let mut plain = new_notification(ian(), "email");
-            plain.arrival_override = Some(Arrival::Silent);
-            hub.post_to_device(plain, web.clone(), Arrival::Sound, Timestamp(time), monday);
-            failing.store(true, SeqCst);
-            let out = hub.device_connected(&web, Timestamp(time + 1), monday);
-            assert_eq!(reached(&out), ["web"]);
-            assert!(matches!(&out[0].message,
-                OutgoingMessage::Delivered(sent) if sent.notification.notification_id != id));
-            failing.store(false, SeqCst);
-            let out = hub.tick(Timestamp(time + 2), monday);
-            assert_eq!(reached(&out), ["web"]);
-            assert!(matches!(&out[0].message,
-                OutgoingMessage::Changed(sent) if sent.notification.notification_id == id));
-            // The devices confirm everything.
-            hub.unconfirmed.clear();
-        }
+        // Sent before, it is known to be a person's device: sent again it does not wait.
+        hub.device_disconnected(&device("phone"));
+        directory.failing.store(true, SeqCst);
+        let again = hub.device_connected(&device("phone"), Timestamp(6), monday);
+        assert_eq!(reached(&again), ["phone"]);
     }
 
     #[test]
@@ -3061,7 +3014,6 @@ mod tests {
                 .add_device(device("phone"), "Phone", Some(person("ian")), true),
             failing: std::sync::atomic::AtomicBool::new(false),
             failing_lookups: std::sync::atomic::AtomicUsize::new(0),
-            failing_admins: std::sync::atomic::AtomicBool::new(false),
         };
         let mut silent = rule(RuleWhat::Everything, &["phone"], Arrival::Silent);
         silent.owner = NotificationOwner::Household;
@@ -3286,8 +3238,6 @@ mod tests {
             Arc::new(
                 MemoryDirectory::new()
                     .add_person(person("ian"), "Ian", is_admin)
-                    // There is always an admin.
-                    .add_person(person("ana"), "Ana", true)
                     .add_device(device("phone"), "Phone", Some(person("ian")), true)
                     .add_web_app(device("web"), "Browser", person("ian")),
             )
