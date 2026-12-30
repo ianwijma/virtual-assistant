@@ -1,7 +1,32 @@
+import { HeemIconProvider } from "@heem/assets/icons";
+import { ReducedMotionProvider } from "@heem/ui";
 import "./styles.css";
-import { isMeasuringPage } from "./measure/isMeasuringPage";
+import { createRoot } from "react-dom/client";
+import { App } from "./App";
+import { clearCopy, keepWorkerScript, openBridge } from "./bridge";
+import { browserPlatform } from "./browserPlatform";
+import { PLACE_LOCK_NAME } from "./placeLock";
+import { createTabPlace } from "./tabPlace";
 
-// The app already does things when its code is read, such as clearing old
-// notifications. So a page that only measures must not read it.
-if (isMeasuringPage(window.location.href)) import("./measure/figure");
-else import("./startApp");
+const core = {
+  open: openBridge,
+  clearCopy,
+  prepareClearing: () => void keepWorkerScript(),
+};
+
+// No StrictMode: the bridge is opened once.
+const root = document.getElementById("root");
+// An old browser has no `navigator.locks`.
+const place = createTabPlace(navigator.locks, PLACE_LOCK_NAME);
+if (root) {
+  createRoot(root).render(
+    // No `light` or `dark` class: the tokens follow the device's appearance.
+    <div className="min-h-[100dvh] bg-bg text-text">
+      <ReducedMotionProvider reduced={false}>
+        <HeemIconProvider>
+          <App place={place} core={core} platform={browserPlatform} />
+        </HeemIconProvider>
+      </ReducedMotionProvider>
+    </div>,
+  );
+}

@@ -1,6 +1,8 @@
-// The page at `?measure=figure`: it draws the default figure as on the stage, at
-// rest and speaking, and shows how fast this device does that. It needs no
-// sign-in, no home and no touch. See docs/reference/listening-pages.md.
+// The page `/app/measure-figure.html`: it draws the default figure as on the stage,
+// at rest and speaking, and shows how fast this device does that. It needs no
+// sign-in and no touch, and nothing of the app runs in it. See
+// docs/reference/listening-pages.md.
+import "../styles.css";
 import { createRoot } from "react-dom/client";
 import figurePackageUrl from "../../../../figures/butterfly/package/butterfly.zip?url";
 import { type FrameTimes, measureFigure } from "./measureFigure";

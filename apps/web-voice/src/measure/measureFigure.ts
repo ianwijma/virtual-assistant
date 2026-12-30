@@ -58,11 +58,6 @@ async function watchFrames(
 ): Promise<FrameTimes> {
   await wait(SETTLE_MS);
   const workMs: number[] = [];
-  let wasHidden = document.hidden;
-  const onVisibility = () => {
-    wasHidden = true;
-  };
-  document.addEventListener("visibilitychange", onVisibility);
   const startedMs = performance.now();
   player.watchFrames((ms) => workMs.push(ms));
   const stopWatchingGaps = watchGaps();
@@ -72,12 +67,8 @@ async function watchFrames(
   } finally {
     player.watchFrames(null);
     gapsMs = stopWatchingGaps();
-    document.removeEventListener("visibilitychange", onVisibility);
   }
   const seconds = (performance.now() - startedMs) / 1000;
-  if (wasHidden) {
-    throw new Error("the page was not in view all the time. Load it again.");
-  }
   if (workMs.length === 0) throw new Error("no frame was drawn");
   const sorted = workMs.sort((a, b) => a - b);
   // Its event may still be on the way. This gives the context the figure has.
@@ -122,19 +113,27 @@ export async function measureFigure(
   packageUrl: string,
   onStep: (step: string) => void,
 ) {
-  // From then on every frame is drawn on nothing, and takes no time.
-  let onContextLost = () => {};
-  const contextLost = new Promise<never>((_, reject) => {
-    onContextLost = () => reject(graphicsLost());
+  let breakOff: (error: Error) => void = () => {};
+  const broken = new Promise<never>((_, reject) => {
+    breakOff = reject;
   });
   // It is thrown by the wait of that moment, or by the next one.
-  contextLost.catch(() => {});
-  canvas.addEventListener("webglcontextlost", onContextLost);
+  broken.catch(() => {});
   const wait: Wait = (ms) =>
     Promise.race([
-      contextLost,
+      broken,
       new Promise<void>((resolve) => setTimeout(resolve, ms)),
     ]);
+  // From then on every frame is drawn on nothing, and takes no time.
+  const onContextLost = () => breakOff(graphicsLost());
+  canvas.addEventListener("webglcontextlost", onContextLost);
+  // A page out of view draws nothing, and begins anew when it is back.
+  const onVisibility = () =>
+    breakOff(
+      new Error("the page was not in view all the time. Load it again."),
+    );
+  if (document.hidden) onVisibility();
+  document.addEventListener("visibilitychange", onVisibility);
 
   // The screen must stay on. Where that cannot be asked, a touch does it.
   const screenLock = await navigator.wakeLock
@@ -156,6 +155,7 @@ export async function measureFigure(
   } finally {
     stopSpeaking();
     canvas.removeEventListener("webglcontextlost", onContextLost);
+    document.removeEventListener("visibilitychange", onVisibility);
     player?.dispose();
     screenLock?.release().catch(() => {});
   }

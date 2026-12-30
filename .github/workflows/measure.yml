@@ -12,6 +12,7 @@ on:
     paths:
       - .github/workflows/measure.yml
       - packages/bridge/e2e/measure/**
+      - apps/web-voice/measure-figure.html
       - apps/web-voice/src/measure/**
 
 concurrency:

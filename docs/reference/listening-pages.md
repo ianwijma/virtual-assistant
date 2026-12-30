@@ -45,7 +45,7 @@ while nobody speaks.
 | Missed | No conversation began |
 | Extra wakes | Conversations that belong to no phrase |
 | First message | From when the last sound of the sentence with the wake phrase was really sent to the first message of the conversation, also of the late ones. The server's wait for silence is in it |
-| Work left after the last sound | How long the server was still busy once the sound stopped. It is done after one second in a row in which it does next to nothing |
+| Work left after the last sound | How long the server was still busy once the sound stopped. It is done after one second in a row in which it does next to nothing. "Still busy after 30 s" when that did not come |
 | Sound sent late by at most | How far the program that plays the pages fell behind |
 | Looked at the server late by at most | How late the same program was with its looks at the server after the last sound |
 | Highest `bufferedAmount` of one page | In bytes: the most that the socket of one page had not handed to the system yet. That program can cause it, and so can a server that does not read |
@@ -105,7 +105,8 @@ tablet of about five years old. See
 
 ### How it is measured
 
-- The web app has a page for it, at `/app/?measure=figure`. It draws the
+- The web app has a page for it, `/app/measure-figure.html`. It is a file
+  of its own, and nothing of the app runs in it. It draws the
   default figure, the butterfly, at the size of the stage: about 30
   seconds at rest and about 30 seconds speaking.
 - It needs no sign-in: the figure's package comes with the web app, and
@@ -162,7 +163,8 @@ itself, and on no other.
 ### On a tablet
 
 1. Charge it, and close other apps.
-2. Open the household's address with `/app/?measure=figure` behind it.
+2. Open the household's address, with `https://` before it and
+   `/app/measure-figure.html` behind it.
 3. Leave it in view and do not touch it, for a little over a minute. A
    page that went out of view says so: load it again.
 4. Meanwhile, look whether the figure stutters. No number shows that.

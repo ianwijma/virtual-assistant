@@ -76,8 +76,8 @@ interface Row extends Usage {
   missed: number;
   /** Wakes that belong to no phrase. */
   extraWakes: number;
-  /** How long the server worked on after the last sound. */
-  workLeftS: number;
+  /** How long the server worked on after the last sound. `null`: it never rested. */
+  workLeftS: number | null;
   senderLateMs: number;
   /** The most that a look at the server after the last sound was late. */
   lookLateMs: number;
@@ -112,7 +112,7 @@ async function timeUntilDone(server: LimitedServer, lastSoundAt: number) {
     }
     last = now;
   }
-  return { workLeftS: DONE_WAIT_MS / 1000, lookLateMs };
+  return { workLeftS: null, lookLateMs };
 }
 
 /**
@@ -197,6 +197,13 @@ async function measure(
       ...heard.sentAtMs.map((sentAtMs) => sentAtMs.at(-1) ?? 0),
     );
     const left = await timeUntilDone(server, lastSoundAt);
+    // The work of a page that is gone is gone too.
+    const closed = voices.find(({ connection }) => connection.closedBecause);
+    if (closed) {
+      throw new Error(
+        `a page, after its last sound: ${closed.connection.closedBecause}`,
+      );
+    }
 
     const matched = listeners.map(({ voice, room }, page) =>
       matchWakes(voice.wakes, room, heard.sentAtMs[page] ?? []),
@@ -263,7 +270,8 @@ function keptUp(row: Row) {
   if (row.lookLateMs > MOST_PROGRAM_LATE_MS) {
     return "not usable: the work left was looked at late";
   }
-  if (row.workLeftS > MOST_WORK_LEFT_S || countLate(row) > 0) return "no";
+  const isDone = row.workLeftS !== null && row.workLeftS <= MOST_WORK_LEFT_S;
+  if (!isDone || countLate(row) > 0) return "no";
   if (row.missed > 0) return `not known: ${row.missed} missed`;
   return "yes";
 }
@@ -291,7 +299,9 @@ function tableLine(row: Row | FailedRow) {
     row.extraWakes,
     slowest === undefined ? "-" : seconds(median(row.reactions)),
     slowest === undefined ? "-" : seconds(slowest),
-    seconds(row.workLeftS),
+    row.workLeftS === null
+      ? `still busy after ${DONE_WAIT_MS / 1000} s`
+      : seconds(row.workLeftS),
     `${Math.round(row.senderLateMs)} ms`,
     `${Math.round(row.lookLateMs)} ms`,
     `${row.waitingBytes} bytes`,

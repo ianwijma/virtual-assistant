@@ -78,7 +78,7 @@ export default class FigureTable implements Reporter {
   onEnd() {
     const text = `## The figure in a slowed-down browser: a ROUGH number
 
-- **Rough:** this machine has no graphics card, so Chromium draws in software, and only the page's own thread is slowed down. It is not a tablet. A real one is measured with the page itself, at \`/app/?measure=figure\`.
+- **Rough:** this machine has no graphics card, so Chromium draws in software, and only the page's own thread is slowed down. It is not a tablet. A real one is measured with the page itself, at \`/app/measure-figure.html\`.
 - Processor of this machine: ${cpus()[0]?.model ?? "unknown"}, ${cpus().length} cores.
 - Drawn by: ${this.drawnBy}.
 - The budget: at most ${MOST_FRAMES_PER_SECOND} frames a second, and ${FRAME_BUDGET_MS} ms a frame.

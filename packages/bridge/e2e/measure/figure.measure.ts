@@ -11,7 +11,7 @@ for (const times of [1, 4, 6]) {
   }, async ({ page }) => {
     const browser = await page.context().newCDPSession(page);
     await browser.send("Emulation.setCPUThrottlingRate", { rate: times });
-    await page.goto("/app/?measure=figure");
+    await page.goto("/app/measure-figure.html");
     const result = page.locator("[data-figure-measurement]");
     const failure = page.locator("[data-figure-failure]");
     await expect(result.or(failure)).toBeVisible({ timeout: 200_000 });

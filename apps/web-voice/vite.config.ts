@@ -34,5 +34,12 @@ export default defineConfig({
     // Keep light-dark() as it is (see packages/tokens/README.md).
     cssTarget: "esnext",
     target: "esnext",
+    rolldownOptions: {
+      // The app, and a page of its own that measures the figure
+      // (docs/reference/listening-pages.md).
+      input: ["index.html", "measure-figure.html"].map((page) =>
+        fileURLToPath(new URL(page, import.meta.url)),
+      ),
+    },
   },
 });
