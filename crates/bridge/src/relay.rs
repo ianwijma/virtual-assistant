@@ -50,7 +50,7 @@ use heem_protocol::session::{
 use heem_protocol::signin::{
     Granted, Register, SignInCode, SignInEmail, SignInInvite, SignInNotSaved, WaitingForApproval,
 };
-use heem_protocol::sync::{Change, Events, Push, PushResult, RefusedChange};
+use heem_protocol::sync::{Change, Events, Followed, Push, PushResult, RefusedChange};
 use heem_protocol::voice::Closed;
 use heem_protocol::{Envelope, Message, MessageId, MessageIds};
 
@@ -153,6 +153,7 @@ pub trait DeviceCopyHost: SendOutsideWasm + SyncOutsideWasm {
 
     /// The device's sync has handled one message of the server (`sync.events`
     /// or `sync.push_result`): its events are saved and its outbox is settled.
+    /// Also `sync.followed`, when every page before it was saved.
     /// `refused` holds the changes a push result refused, as they were in the
     /// outbox before it removed them.
     async fn sync_handled(&self, _message: &Envelope, _refused: &[(Change, RefusedChange)]) {}
@@ -164,6 +165,8 @@ struct SyncRun {
     started: bool,
     /// Saving events failed: sync handles nothing more on this connection.
     stopped: bool,
+    /// A page of events could not be read, so the copy misses it.
+    has_unread_events: bool,
     /// The sign-in generation when the connection began. A later
     /// `ForgetSignIn` changes it, and sync then handles nothing more.
     generation: u64,
@@ -2159,6 +2162,12 @@ impl RelayCore {
                 }
                 Ok(None) => self.tell_sync_handled(envelope, &[]).await,
                 Err(_) => run.stopped = true,
+            }
+        } else if envelope.is::<Events>() {
+            run.has_unread_events = true;
+        } else if envelope.is::<Followed>() {
+            if !run.has_unread_events {
+                self.tell_sync_handled(envelope, &[]).await;
             }
         } else if let Some(Ok(result)) = envelope.decode::<PushResult>() {
             if let Some(re) = envelope.re {

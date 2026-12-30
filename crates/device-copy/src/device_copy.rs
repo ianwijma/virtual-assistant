@@ -84,7 +84,7 @@ use heem_protocol::people::{HouseholdMember, HouseholdPeople, HouseholdPeopleRea
 use heem_protocol::session::Welcome;
 use heem_protocol::signin::Granted;
 use heem_protocol::sync::{
-    Change, Events, LogEvent, NOT_ALLOWED, PushResult, RefusedChange, SHARE_ENDED,
+    Change, Events, Followed, LogEvent, NOT_ALLOWED, PushResult, RefusedChange, SHARE_ENDED,
     SHARE_EVENT_PREFIX,
 };
 use heem_protocol::timers::{HouseholdTimer, TimerSet};
@@ -539,9 +539,16 @@ impl DeviceCopy {
             SessionEvent::Ended(session) => {
                 *lock(&self.session) = None;
                 self.feedback_connection_ended(*session);
-                let was_signed_in = lock(&self.last_up_to_date).ended(*session);
+                let (was_signed_in, was_up_to_date) = {
+                    let mut last = lock(&self.last_up_to_date);
+                    let was_up_to_date = last.is_up_to_date();
+                    let was_signed_in = last.ended(*session);
+                    (was_signed_in, was_signed_in && was_up_to_date)
+                };
                 if was_signed_in {
                     eprintln!("heem: the connection to home ended");
+                }
+                if was_up_to_date {
                     self.keep_up_to_date_time();
                 }
                 self.tell_once_saved(&self.sync_state_notice, ());
@@ -567,12 +574,13 @@ impl DeviceCopy {
         }
     }
 
-    /// Keep that time once a minute while signed in, for an app that is killed.
+    /// Keep that time once a minute while the copy is up to date, for an app
+    /// that is killed.
     pub async fn keep_up_to_date_time_each_minute(&self) {
         loop {
             Delay::new(UP_TO_DATE_KEEP_EVERY).await;
-            let signed_in = lock(&self.last_up_to_date).is_signed_in();
-            if signed_in {
+            let is_up_to_date = lock(&self.last_up_to_date).is_up_to_date();
+            if is_up_to_date {
                 self.keep_up_to_date_time();
             }
         }
@@ -592,8 +600,8 @@ impl DeviceCopy {
             })
             .collect();
         waiting_changes.extend(self.waiting_feedback_changes()?);
-        let signed_in = lock(&self.last_up_to_date).is_signed_in();
-        let copy_up_to_date_at = if signed_in {
+        let is_up_to_date = lock(&self.last_up_to_date).is_up_to_date();
+        let copy_up_to_date_at = if is_up_to_date {
             Some(now())
         } else {
             self.store.up_to_date_at()?
@@ -1886,6 +1894,13 @@ impl DeviceCopyHost for DeviceCopy {
     }
 
     async fn sync_handled(&self, message: &Envelope, refused: &[(Change, RefusedChange)]) {
+        if message.is::<Followed>() {
+            lock(&self.last_up_to_date).followed();
+            // Kept at once, for an app that is killed within the minute.
+            self.keep_up_to_date_time();
+            self.tell_once_saved(&self.sync_state_notice, ());
+            return;
+        }
         if let Some(Ok(mut result)) = message.decode::<PushResult>() {
             // A newer value of the person's own that is sent again is not refused.
             if !result.refused.is_empty()
@@ -2754,20 +2769,31 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_copy_time_stands_still_once_the_signed_in_connection_ended() {
+    async fn the_copy_has_a_time_once_home_sent_everything() {
         let (copy, store, dir) = offline_copy();
         let time = async || sync_state_of(&copy).await.copy_up_to_date_at;
-        // A connection that never signed in sets no time.
+        let followed = Envelope::new(MessageId(1), &Followed {}).unwrap();
+        // A connection that never signed in sets no time, and neither does one
+        // that ends before home sent everything.
         copy.on_session_event(&SessionEvent::Ended(SessionId(1)));
+        copy.on_session_event(&SessionEvent::SignedIn(SessionId(2)));
+        assert_eq!(time().await, None);
+        copy.on_session_event(&SessionEvent::Ended(SessionId(2)));
         assert_eq!(time().await, None);
 
         copy.on_session_event(&SessionEvent::SignedIn(SessionId(2)));
+        copy.sync_handled(&followed, &[]).await;
         assert!(time().await.is_some());
         copy.on_session_event(&SessionEvent::Ended(SessionId(2)));
         let ended_at = time().await.expect("the time the connection ended");
 
         tokio::time::sleep(Duration::from_millis(5)).await;
         copy.on_session_event(&SessionEvent::Ended(SessionId(3)));
+        assert_eq!(time().await, Some(ended_at));
+        // The next connection keeps it until it too got everything.
+        copy.on_session_event(&SessionEvent::SignedIn(SessionId(4)));
+        assert_eq!(time().await, Some(ended_at));
+        copy.on_session_event(&SessionEvent::Ended(SessionId(4)));
         assert_eq!(time().await, Some(ended_at));
 
         // After a restart of the app the time is still known.

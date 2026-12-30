@@ -8,7 +8,9 @@ use heem_protocol::signin::{
     CodeSent, DeviceKind, Granted, Refused, RefusedReason, Register, SignInCode, SignInEmail,
     WaitingForApproval,
 };
-use heem_protocol::sync::{Accepted, Events, Follow, Push, PushResult, ReadTo, RefusedChange};
+use heem_protocol::sync::{
+    Accepted, Events, Follow, Followed, Push, PushResult, ReadTo, RefusedChange,
+};
 use heem_protocol::voice::{DeviceState, Speaker, Typed, VoiceState, VoiceText};
 use heem_protocol::{Envelope, Message, MessageId, MessageIds};
 use serde_json::json;
@@ -198,7 +200,7 @@ impl FakeServer {
                 self.capabilities = changed.capabilities;
                 Ok(())
             }
-            Follow::TYPE => self.on_follow(body(&envelope)?).await,
+            Follow::TYPE => self.on_follow(id, body(&envelope)?).await,
             ReadTo::TYPE => Ok(()),
             Push::TYPE => self.on_push(id, body(&envelope)?).await,
             Typed::TYPE => self.on_typed(body(&envelope)?).await,
@@ -290,7 +292,7 @@ impl FakeServer {
         Ok(())
     }
 
-    async fn on_follow(&mut self, follow: Follow) -> Result<(), PortError> {
+    async fn on_follow(&mut self, id: MessageId, follow: Follow) -> Result<(), PortError> {
         let Some((device, _)) = self.session.clone() else {
             return Ok(());
         };
@@ -307,7 +309,8 @@ impl FakeServer {
                 (log, after)
             })
             .collect();
-        self.flush_events().await
+        self.flush_events().await?;
+        self.send(&Followed {}, Some(id))
     }
 
     async fn on_push(&mut self, id: MessageId, push: Push) -> Result<(), PortError> {

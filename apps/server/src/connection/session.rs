@@ -79,7 +79,7 @@ use heem_protocol::signin::{
     SignInCode, SignInEmail, SignInInvite, WaitingForApproval, Withdraw, Withdrawn,
 };
 use heem_protocol::speaker::{ReportWrongMatch, SpeakerChipId};
-use heem_protocol::sync::{Accepted, Follow, NOT_ALLOWED, Push, ReadTo, RefusedChange};
+use heem_protocol::sync::{Accepted, Follow, Followed, NOT_ALLOWED, Push, ReadTo, RefusedChange};
 use heem_protocol::voice::{Closed, Played, Typed};
 use heem_protocol::{Envelope, Message, MessageId, MessageIds};
 use tokio::sync::mpsc::UnboundedSender;
@@ -3851,6 +3851,7 @@ impl Session {
         for page in pages {
             self.send(&page);
         }
+        self.reply(re, &Followed {});
         Ok(())
     }
 

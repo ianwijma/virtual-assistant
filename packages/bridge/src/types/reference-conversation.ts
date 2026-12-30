@@ -188,6 +188,15 @@ export const referenceConversation: Step[] = [
     }
   },
   {
+    "step": "server",
+    "envelope": {
+      "type": "sync.followed",
+      "id": 5,
+      "re": 5,
+      "body": {}
+    }
+  },
+  {
     "step": "disconnected"
   },
   {
@@ -269,6 +278,15 @@ export const referenceConversation: Step[] = [
     }
   },
   {
+    "step": "server",
+    "envelope": {
+      "type": "sync.followed",
+      "id": 2,
+      "re": 2,
+      "body": {}
+    }
+  },
+  {
     "step": "device",
     "envelope": {
       "type": "sync.push",
@@ -293,7 +311,7 @@ export const referenceConversation: Step[] = [
     "step": "server",
     "envelope": {
       "type": "sync.push_result",
-      "id": 2,
+      "id": 3,
       "re": 3,
       "body": {
         "accepted": [
@@ -310,7 +328,7 @@ export const referenceConversation: Step[] = [
     "step": "server",
     "envelope": {
       "type": "sync.events",
-      "id": 3,
+      "id": 4,
       "body": {
         "log": "household",
         "events": [
@@ -355,7 +373,7 @@ export const referenceConversation: Step[] = [
     "step": "server",
     "envelope": {
       "type": "voice.text",
-      "id": 4,
+      "id": 5,
       "body": {
         "line": 1,
         "from": "typed",
@@ -368,7 +386,7 @@ export const referenceConversation: Step[] = [
     "step": "server",
     "envelope": {
       "type": "voice.state",
-      "id": 5,
+      "id": 6,
       "body": {
         "state": "thinking",
         "muted": false,
@@ -380,7 +398,7 @@ export const referenceConversation: Step[] = [
     "step": "server",
     "envelope": {
       "type": "sync.events",
-      "id": 6,
+      "id": 7,
       "body": {
         "log": "household",
         "events": [
@@ -415,7 +433,7 @@ export const referenceConversation: Step[] = [
     "step": "server",
     "envelope": {
       "type": "voice.state",
-      "id": 7,
+      "id": 8,
       "body": {
         "state": "speaking",
         "muted": false,
@@ -427,7 +445,7 @@ export const referenceConversation: Step[] = [
     "step": "server",
     "envelope": {
       "type": "voice.text",
-      "id": 8,
+      "id": 9,
       "body": {
         "line": 2,
         "from": "assistant",
@@ -440,7 +458,7 @@ export const referenceConversation: Step[] = [
     "step": "server",
     "envelope": {
       "type": "voice.text",
-      "id": 9,
+      "id": 10,
       "body": {
         "line": 2,
         "from": "assistant",
@@ -453,7 +471,7 @@ export const referenceConversation: Step[] = [
     "step": "server",
     "envelope": {
       "type": "voice.text",
-      "id": 10,
+      "id": 11,
       "body": {
         "line": 2,
         "from": "assistant",
@@ -466,7 +484,7 @@ export const referenceConversation: Step[] = [
     "step": "server",
     "envelope": {
       "type": "voice.state",
-      "id": 11,
+      "id": 12,
       "body": {
         "state": "idle",
         "muted": false,
@@ -486,7 +504,7 @@ export const referenceConversation: Step[] = [
     "step": "server",
     "envelope": {
       "type": "health.pong",
-      "id": 12,
+      "id": 13,
       "re": 7,
       "body": {}
     }

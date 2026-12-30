@@ -831,6 +831,8 @@ log: LogId,
  */
 events: Array<LogEvent>, };
 
+export type Followed = Record<symbol, never>;
+
 export type ReadTo = { 
 /**
  * The log.
@@ -7477,6 +7479,7 @@ export type Messages = {
   "sync.push_result": PushResult,
   "sync.follow": Follow,
   "sync.events": Events,
+  "sync.followed": Followed,
   "sync.read_to": ReadTo,
   "voice.typed": Typed,
   "voice.text": VoiceText,

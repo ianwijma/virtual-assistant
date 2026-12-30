@@ -168,6 +168,7 @@ pub fn protocol_ts() -> String {
     o.message::<sync::Follow>();
     o.plain::<sync::LogEvent>();
     o.message::<sync::Events>();
+    o.message::<sync::Followed>();
     o.message::<sync::ReadTo>();
     // Voice.
     o.message::<voice::Typed>();

@@ -183,6 +183,15 @@ impl Message for Events {
     const TYPE: &'static str = "sync.events";
 }
 
+/// Server to device, in reply to `sync.follow`: every event there was then has
+/// been sent.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct Followed {}
+
+impl Message for Followed {
+    const TYPE: &'static str = "sync.followed";
+}
+
 /// Device to server: the device has stored the events of a log up to here.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 pub struct ReadTo {
