@@ -362,6 +362,9 @@ Sync uses these messages, in the envelope of
 - After the last page of the events there were at the follow, the server
   answers the follow with `sync.followed`, also when there were none. A
   device that handles it has everything from before it stored.
+- A device that could not save or read a page ends that connection after
+  about a minute, but not during a call or a voice recording, and follows
+  again from what it stored.
 - A change from the outbox travels in `sync.push`. Each change carries:
   - a random id the device made (a UUID), so that a change sent twice is
     applied once;
