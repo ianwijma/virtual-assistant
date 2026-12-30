@@ -240,14 +240,19 @@ approvals and questions from an assistant. How it looks is in
   when it opens. So is one that quiet hours held back, when the web app was
   closed before they ended. "Only into the history" above is about who is alerted: the
   lists still have it. The notification of a feedback report is in the lists of
-  the admins only, and only an admin can act on it. A device or a person that a
-  rule names gets it too, and can only open it. Who may have it is asked again
+  the admins only, and only an admin can act on it. A personal device or a person
+  that a rule names gets it too, and can only open it. A household device never
+  gets it, also when a rule names it. Who may have it is asked again
   at each send, so it never reaches somebody who is no admin any more.
 - **A rule with only removed devices no longer counts** (decision 2268).
   The notification goes to the fallback, as when no rule matches. While
   the rule has another device or person left, it decides, without the
   removed one. A removed person counts in the same way, and so do their
   devices.
+- **A rule with only household devices does not count for a feedback report**
+  (decision 2806). The report goes to the fallback, so the admins are still told.
+  When a rule hands it to a person whose own rule leaves no device that may have
+  it, it goes to that person's phone and open web apps.
 - **Quiet hours exist per person and per device.** What holds a
   notification back are the quiet hours of the person whose device it
   arrives on, next to the device's own. A notification a rule hands to

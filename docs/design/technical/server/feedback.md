@@ -27,9 +27,10 @@ release.
   server and nothing leaves the house yet.
 - **An admin is notified** that a report or a suggestion has arrived. It
   is an item in [Notifications](notifications-and-routing.md) of every
-  admin, routed like any household notification. One thing differs: when
+  admin, routed like any household notification. Two things differ: when
   no rule matches, it goes not only to the admin's phone and open personal
   web apps but also to the admin's own desktops, as the preview opens there.
+  It never reaches a household device, also when a rule names one.
 - **An admin reviews it** from the report's own notification on the
   desktop, which opens a preview of the GitHub issue exactly as it will
   be created. The report leaves the house, and logs can contain email

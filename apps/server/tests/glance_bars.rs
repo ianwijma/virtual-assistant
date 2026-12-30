@@ -1,6 +1,6 @@
 //! Glance bars over a real connection: an idle household tablet with an alarm set
 //! is sent at most three bars, and the alarm is one of them. A personal device is
-//! sent none.
+//! sent none. A feedback report is never a bar.
 
 mod common;
 
@@ -10,9 +10,11 @@ use common::client::TestClient;
 use common::{SmtpSink, start_server};
 use heem_core::timers::{NewTimer, TimerKind as CoreKind, Timers};
 use heem_protocol::devices::{ApproveDevice, DeviceDone, ListWaitingDevices, WaitingDevices};
+use heem_protocol::feedback::{FeedbackFiled, FeedbackKind, FileFeedback};
 use heem_protocol::glance::{GlanceBarsChanged, GlanceFact};
 use heem_protocol::session::{Capabilities, Hello, PROTOCOL_VERSION, Welcome};
 use heem_protocol::signin::{DeviceForm, DeviceKind, Granted, Register, WaitingForApproval};
+use heem_server::RunningServer;
 
 fn idle_screen() -> Capabilities {
     Capabilities {
@@ -22,22 +24,9 @@ fn idle_screen() -> Capabilities {
     }
 }
 
-#[tokio::test]
-async fn an_idle_household_tablet_is_sent_at_most_three_bars_with_the_alarm() {
-    let folder = tempfile::tempdir().unwrap();
-    let server = start_server(folder.path()).await;
-    let sink = SmtpSink::start().await;
-
-    // An admin whose own device also has an idle screen, but is personal.
-    let mut admin = TestClient::connect(&server).await;
-    admin.hello(None).await;
-    admin.set_mail_account(&sink).await;
-    let granted = admin
-        .sign_in_personal_with(&sink, "admin@example.org", idle_screen())
-        .await;
-
-    // A household tablet with an idle screen, approved by the admin.
-    let mut tablet = TestClient::connect(&server).await;
+/// A household tablet with an idle screen, approved by the admin.
+async fn connect_household_tablet(server: &RunningServer, admin: &mut TestClient) -> TestClient {
+    let mut tablet = TestClient::connect(server).await;
     tablet.hello(None).await;
     let _: WaitingForApproval = tablet
         .ask(&Register {
@@ -57,7 +46,7 @@ async fn an_idle_household_tablet_is_sent_at_most_three_bars_with_the_alarm() {
         .await;
     let (tablet_granted, _) = tablet.expect::<Granted>().await;
     drop(tablet);
-    let mut tablet = TestClient::connect(&server).await;
+    let mut tablet = TestClient::connect(server).await;
     // The device tells its capabilities again in its hello.
     let _: Welcome = tablet
         .ask(&Hello {
@@ -68,6 +57,76 @@ async fn an_idle_household_tablet_is_sent_at_most_three_bars_with_the_alarm() {
             time_zone: None,
         })
         .await;
+    tablet
+}
+
+#[tokio::test]
+async fn a_feedback_report_is_never_on_the_bars_of_a_household_tablet() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let mut admin = TestClient::connect(&server).await;
+    admin.hello(None).await;
+    admin.set_mail_account(&sink).await;
+    admin.sign_in_personal(&sink, "admin@example.org").await;
+    let mut tablet = connect_household_tablet(&server, &mut admin).await;
+
+    let _: FeedbackFiled = admin
+        .ask(&FileFeedback {
+            device_report_key: "from-the-desktop".to_string(),
+            kind: FeedbackKind::BugReport,
+            words: "The lamp ignores me".to_string(),
+            app_version: "1.2.3".to_string(),
+            platform: "linux".to_string(),
+            device_type: "Desktop".to_string(),
+            app_log_lines: Vec::new(),
+            pictures_base64: Vec::new(),
+        })
+        .await;
+    // A later notification of the household does get a bar.
+    server
+        .state
+        .notifications
+        .post_to_household("Home", "The door is open", "");
+
+    tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            let envelope = tablet.next_envelope().await.expect("the tablet is open");
+            let sent = envelope.body.to_string();
+            assert!(!sent.contains("The lamp ignores me"), "{sent}");
+            assert!(!sent.contains("Bug report"), "{sent}");
+            if let Some(message) = envelope.decode::<GlanceBarsChanged>() {
+                // The door is the only bar, once it is there.
+                let bars = message.expect("the body fits").bars;
+                assert!(bars.len() <= 1, "{bars:?}");
+                if sent.contains("The door is open") {
+                    return;
+                }
+                assert!(bars.is_empty(), "{bars:?}");
+            }
+        }
+    })
+    .await
+    .expect("the tablet is sent the bar of the door");
+
+    server.shutdown().await;
+}
+
+#[tokio::test]
+async fn an_idle_household_tablet_is_sent_at_most_three_bars_with_the_alarm() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+
+    // An admin whose own device also has an idle screen, but is personal.
+    let mut admin = TestClient::connect(&server).await;
+    admin.hello(None).await;
+    admin.set_mail_account(&sink).await;
+    let granted = admin
+        .sign_in_personal_with(&sink, "admin@example.org", idle_screen())
+        .await;
+
+    let mut tablet = connect_household_tablet(&server, &mut admin).await;
 
     // An alarm is set.
     let actor = server

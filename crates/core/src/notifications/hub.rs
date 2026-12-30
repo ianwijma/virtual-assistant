@@ -1914,8 +1914,11 @@ impl NotificationHub {
         let mut notification = notification.clone();
         // A report is for an admin to review: nobody else learns which it is. Without a
         // rule that names this device or its person it gets nothing of it, also when they
-        // were an admin before.
+        // were an admin before. A household device never gets it, whatever the rules say.
         if notification.feedback_report_key.is_some() {
+            if placement.household {
+                return None;
+            }
             let person = placement.person.as_ref();
             if !person.is_some_and(|person| self.directory.admins().contains(person)) {
                 if person.is_some()
@@ -2004,16 +2007,25 @@ impl NotificationHub {
             .notifications
             .get(&delivery.notification_id)
             .filter(|stored| stored.notification.section != Section::Settled);
-        let sendable = open.is_some_and(|stored| {
-            self.copy_for_placed(&stored.notification, &placement)
-                .is_some()
-        });
+        // The first send of a report to a device that cannot be placed: it may be the
+        // household's. Once sent, it is known not to be.
+        let is_unplaced_report = placement.unknown()
+            && delivery.delivery_id.is_none()
+            && open.is_some_and(|stored| stored.notification.feedback_report_key.is_some());
+        // A device removed just now is never placed again: it gets nothing.
+        let is_removed = is_unplaced_report && self.directory.device_is_removed(&delivery.device);
+        let sendable = !is_removed
+            && open.is_some_and(|stored| {
+                self.copy_for_placed(&stored.notification, &placement)
+                    .is_some()
+            });
         // The directory could not say whose the device is, for a personal
         // approval or question, as when it cannot be read. Nothing of it goes
         // there, and its delivery waits, so it still reaches its owner once
-        // the lookup works again.
-        let unknown = open.is_some_and(|stored| only_for_owner(&stored.notification).is_some())
-            && placement.unknown();
+        // the lookup works again. The first send of a report waits too.
+        let unknown = (is_unplaced_report && !is_removed)
+            || (placement.unknown()
+                && open.is_some_and(|stored| only_for_owner(&stored.notification).is_some()));
         if unknown {
             // Not sent, and not lost: tried again on the next tick.
             if delivery.delivery_id.is_some() {
@@ -2941,6 +2953,134 @@ mod tests {
     }
 
     #[test]
+    fn the_first_send_of_a_report_waits_while_its_device_cannot_be_looked_up() {
+        use std::sync::atomic::Ordering::SeqCst;
+        let directory = Arc::new(FlakyDirectory {
+            inner: MemoryDirectory::new()
+                .add_person(person("ian"), "Ian", true)
+                .add_device(device("phone"), "Phone", Some(person("ian")), true)
+                .add_web_app(device("web"), "Browser", person("ian"))
+                .add_device(device("tablet"), "Tablet", None, false),
+            failing: std::sync::atomic::AtomicBool::new(false),
+            failing_lookups: std::sync::atomic::AtomicUsize::new(0),
+        });
+        let mut count = 0;
+        let mut hub = NotificationHub::new(
+            directory.clone(),
+            Box::new(move || {
+                count += 1;
+                format!("n{count}")
+            }),
+        );
+        let monday = at(Weekday::Monday, 12);
+        for name in ["phone", "tablet"] {
+            hub.device_connected(&device(name), Timestamp(0), monday);
+        }
+        let mut to_tablet = rule(RuleWhat::Everything, &["tablet"], Arrival::Sound);
+        to_tablet.owner = NotificationOwner::Household;
+        hub.set_rules(vec![to_tablet]);
+        let mut report = new_notification(NotificationOwner::Household, "Feedback");
+        report.feedback_report_key = Some("r1".to_owned());
+        let reached = |out: &[Outgoing]| {
+            let mut names: Vec<String> = out.iter().map(|out| out.device.0.clone()).collect();
+            names.sort();
+            names
+        };
+
+        // The device may be the household's: nothing is delivered. The browser only lists
+        // it, and a change goes to people's own devices alone.
+        directory.failing.store(true, SeqCst);
+        let (_, out) = hub.post(report, Timestamp(1), monday);
+        assert!(out.is_empty());
+        assert!(hub.tick(Timestamp(2), monday).is_empty());
+        let opened = hub.device_connected(&device("web"), Timestamp(3), monday);
+        assert_eq!(reached(&opened), ["web"]);
+
+        // Then the admin gets it on their phone, and the tablet the rule names nothing.
+        directory.failing.store(false, SeqCst);
+        assert_eq!(reached(&hub.tick(Timestamp(4), monday)), ["phone"]);
+        assert!(hub.tick(Timestamp(5), monday).is_empty());
+
+        // Sent before, it is known to be a person's device: sent again it does not wait.
+        hub.device_disconnected(&device("phone"));
+        directory.failing.store(true, SeqCst);
+        let again = hub.device_connected(&device("phone"), Timestamp(6), monday);
+        assert_eq!(reached(&again), ["phone"]);
+    }
+
+    #[test]
+    fn a_rule_that_does_not_count_for_a_report_does_not_make_the_fallback_silent() {
+        use std::sync::atomic::Ordering::SeqCst;
+        let directory = FlakyDirectory {
+            inner: MemoryDirectory::new()
+                .add_person(person("ian"), "Ian", true)
+                .add_device(device("phone"), "Phone", Some(person("ian")), true),
+            failing: std::sync::atomic::AtomicBool::new(false),
+            failing_lookups: std::sync::atomic::AtomicUsize::new(0),
+        };
+        let mut silent = rule(RuleWhat::Everything, &["phone"], Arrival::Silent);
+        silent.owner = NotificationOwner::Household;
+        let mut hub = hub();
+        let mut report = new_notification(NotificationOwner::Household, "Feedback");
+        report.feedback_report_key = Some("r1".to_owned());
+        let id = hub.post(report, Timestamp(1), at(Weekday::Monday, 12)).0;
+        let routed = || {
+            route(
+                hub.notification(&id).unwrap(),
+                std::slice::from_ref(&silent),
+                &directory,
+                at(Weekday::Monday, 12),
+                false,
+                &BTreeSet::new(),
+            )
+        };
+        assert_eq!(routed(), [(device("phone"), Arrival::Silent)]);
+        // Whose the phone is cannot be read: the rule does not count.
+        directory.failing.store(true, SeqCst);
+        assert_eq!(routed(), [(device("phone"), Arrival::Sound)]);
+    }
+
+    #[test]
+    fn a_person_whose_own_rule_leaves_a_report_no_device_gets_it_on_their_phone() {
+        let directory = MemoryDirectory::new()
+            .add_person(person("ian"), "Ian", true)
+            .add_person(person("sam"), "Sam", false)
+            .add_device(device("sam-phone"), "Phone", Some(person("sam")), true)
+            .add_device(device("tablet"), "Tablet", None, false);
+        let mut hub = NotificationHub::new(Arc::new(directory), Box::new(|| "n".to_owned()));
+        let monday = at(Weekday::Monday, 12);
+        for name in ["sam-phone", "tablet"] {
+            hub.device_connected(&device(name), Timestamp(0), monday);
+        }
+        let to = |owner, targets| RoutingRule {
+            owner,
+            targets,
+            ..rule(RuleWhat::Everything, &[], Arrival::Sound)
+        };
+        let sam = NotificationOwner::Person {
+            person: person("sam"),
+        };
+        hub.set_rules(vec![
+            to(
+                NotificationOwner::Household,
+                vec![RuleTarget::Person(person("sam"))],
+            ),
+            to(
+                sam,
+                vec![
+                    RuleTarget::Device(device("tablet")),
+                    RuleTarget::Person(person("ian")),
+                ],
+            ),
+        ]);
+        let mut report = new_notification(NotificationOwner::Household, "Feedback");
+        report.feedback_report_key = Some("r1".to_owned());
+        let (_, out) = hub.post(report, Timestamp(1), monday);
+        let devices: Vec<&DeviceId> = out.iter().map(|out| &out.device).collect();
+        assert_eq!(devices, [&device("sam-phone")]);
+    }
+
+    #[test]
     fn without_a_rule_the_open_web_apps_get_it_next_to_the_phone() {
         let directory = MemoryDirectory::new()
             .add_person(person("ian"), "Ian", true)
@@ -3752,6 +3892,59 @@ mod tests {
             at(Weekday::Monday, 12),
         );
         assert!(out.is_empty());
+    }
+
+    #[test]
+    fn a_tablet_removed_while_a_report_is_sent_gets_nothing_and_nothing_waits_for_it() {
+        let mut hub = hub();
+        let monday = at(Weekday::Monday, 12);
+        // Removed after the routing, and its connection is still open.
+        let tablet = device("old-tablet");
+        hub.device_connected(&tablet, Timestamp(0), monday);
+        let mut report = new_notification(NotificationOwner::Household, "Feedback");
+        report.feedback_report_key = Some("r1".to_owned());
+        let (_, out) = hub.post_to_device(report, tablet, Arrival::Sound, Timestamp(1), monday);
+        assert!(out.is_empty());
+        assert!(hub.held.is_empty());
+    }
+
+    #[test]
+    fn a_household_device_never_gets_a_report_also_when_a_rule_names_it() {
+        let mut hub = hub();
+        let monday = at(Weekday::Monday, 12);
+        let tablet = device("tablet");
+        let reached = |out: &[Outgoing]| {
+            let mut names: Vec<String> = out.iter().map(|out| out.device.0.clone()).collect();
+            names.sort();
+            names
+        };
+        // Next to another device the rule still decides alone. With only household
+        // devices it does not count for a report: the admins get it as with no rule.
+        for (targets, plain_reaches, report_reaches) in [
+            (
+                &["ian-desktop", "tablet"][..],
+                &["ian-desktop", "tablet"][..],
+                &["ian-desktop"][..],
+            ),
+            (&["tablet"], &["tablet"], &["ian-desktop", "ian-phone"]),
+        ] {
+            let mut by_rule = rule(RuleWhat::Everything, targets, Arrival::Spoken);
+            by_rule.owner = NotificationOwner::Household;
+            hub.set_rules(vec![by_rule]);
+
+            let plain = new_notification(NotificationOwner::Household, "email");
+            let (_, out) = hub.post(plain, Timestamp(1), monday);
+            assert_eq!(reached(&out), plain_reaches);
+
+            let mut report = new_notification(NotificationOwner::Household, "Feedback");
+            report.feedback_report_key = Some("r1".to_owned());
+            report.also_to_desktops = true;
+            let (id, out) = hub.post(report, Timestamp(2), monday);
+            assert_eq!(reached(&out), report_reaches);
+            assert!(hub.to_speak(&id, &tablet, Timestamp(2)).is_none());
+            assert!(hub.show_on_device(&id, &tablet).is_empty());
+            assert!(!reached(&hub.tell_changed(&id)).contains(&tablet.0));
+        }
     }
 
     #[test]
