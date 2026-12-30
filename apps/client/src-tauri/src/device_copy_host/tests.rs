@@ -838,6 +838,11 @@ async fn a_list_written_while_cut_off_reaches_the_server_once() {
     let (https_port, http_port) = (server.https_addr.port(), server.http_addr.port());
     let address = format!("127.0.0.1:{https_port}");
     let key = server.server_key_fingerprint.clone();
+    // The copy has a time once home has sent everything.
+    until::<DeviceSyncState>(&mut one, "device_copy.sync_state_read", |state| {
+        state.copy_up_to_date_at.is_some()
+    })
+    .await;
     server.shutdown().await;
 
     let created: DeviceListSaved = one

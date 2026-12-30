@@ -22,7 +22,7 @@
 //! The take logic is [`crate::enrolment_take`].
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
 use heem_core::ports::{PortError, PortErrorKind};
 use heem_protocol::audio::AudioFrame;
@@ -101,6 +101,15 @@ pub struct MicrophoneWanted {
     pub wanted: bool,
 }
 
+/// How many runs are on in this program.
+static RUNS_ON: AtomicUsize = AtomicUsize::new(0);
+
+/// Whether a voice is being recorded: the relay then does not renew its
+/// connection by itself.
+pub(crate) fn is_recording_a_voice() -> bool {
+    RUNS_ON.load(Ordering::Acquire) > 0
+}
+
 /// The recorder's state: the run, its take and the capture generation.
 pub struct EnrolmentRun {
     events: EnrolmentEvents,
@@ -143,10 +152,13 @@ impl EnrolmentRun {
     /// The next generation: a run starts or ends.
     fn bump(&mut self) -> MicrophoneWanted {
         let generation = self.generation.fetch_add(1, Ordering::AcqRel) + 1;
-        MicrophoneWanted {
-            generation,
-            wanted: !generation.is_multiple_of(2),
+        let wanted = !generation.is_multiple_of(2);
+        if wanted {
+            RUNS_ON.fetch_add(1, Ordering::AcqRel);
+        } else {
+            RUNS_ON.fetch_sub(1, Ordering::AcqRel);
         }
+        MicrophoneWanted { generation, wanted }
     }
 
     /// Start a take. When no run is on, the run starts too, and the platform
@@ -218,6 +230,13 @@ impl EnrolmentRun {
     /// Whether a take is waiting for speech or recording.
     pub fn taking(&self) -> bool {
         self.take.is_some()
+    }
+}
+
+/// A recorder that goes while its run is on ends it.
+impl Drop for EnrolmentRun {
+    fn drop(&mut self) {
+        self.end();
     }
 }
 

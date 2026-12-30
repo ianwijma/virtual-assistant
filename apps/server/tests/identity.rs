@@ -8,6 +8,7 @@ use common::client::{TestClient, code_sent_to, finish_set_up};
 use common::{SmtpSink, start_server};
 use heem_core::settings::{INTERFACE_LANGUAGE, SettingOwner};
 use heem_core::timers::{NewTimer, TimerKind, Timers};
+use heem_protocol::Message;
 use heem_protocol::admin::{DeviceInvitesListed, DevicesListed, ListDeviceInvites, ListDevices};
 use heem_protocol::assistants::AssistantsAssigned;
 use heem_protocol::devices::{
@@ -28,7 +29,9 @@ use heem_protocol::signin::{
     CodeSent, DeviceForm, DeviceKind, Granted, Refused, RefusedReason, Register, SignInAccepted,
     SignInCode, SignInEmail, SignInInvite, WaitingForApproval, Withdraw, Withdrawn,
 };
-use heem_protocol::sync::{Change, Events, Follow, NOT_ALLOWED, Push, PushResult};
+use heem_protocol::sync::{
+    Change, Events, Follow, Followed, LogPosition, NOT_ALLOWED, Push, PushResult,
+};
 use heem_server::RunningServer;
 use serde_json::json;
 
@@ -1496,12 +1499,35 @@ async fn a_household_device_waits_for_approval_and_can_be_revoked() {
     assert_eq!(events.events.len(), 2);
     assert_eq!(events.events[0].kind, "list.created");
     assert_eq!(events.events[1].kind, "note.added");
+    // The server says so after the last page.
+    kitchen.expect::<Followed>().await;
 
     // A later change reaches it at once.
     let _: PushResult = admin.ask(&household_change("second")).await;
     let (events, _) = kitchen.expect::<Events>().await;
     assert_eq!(events.events.len(), 1);
     assert_eq!(events.events[0].data, json!({ "text": "second" }));
+
+    // With nothing new it says so too.
+    let pages_of = |client: &TestClient| {
+        client
+            .seen()
+            .iter()
+            .filter(|kind| *kind == Events::TYPE)
+            .count()
+    };
+    let pages_before = pages_of(&kitchen);
+    let follow = kitchen
+        .send(&Follow {
+            from: vec![LogPosition {
+                log: LogId::Household,
+                after: events.events[0].seq,
+            }],
+        })
+        .await;
+    let (_, followed) = kitchen.expect::<Followed>().await;
+    assert_eq!(followed.re, Some(follow));
+    assert_eq!(pages_of(&kitchen), pages_before);
 
     // Revoking closes its connection and cancels its credential.
     let _: DeviceDone = admin
