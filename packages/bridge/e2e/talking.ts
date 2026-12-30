@@ -138,6 +138,13 @@ export async function startTalkingHome(
   const questionFile = test.info().outputPath("question.wav");
   /** How long the answer is when it is spoken. */
   let answerSamples = 0;
+  let questionSamples: number[][] = [];
+  /** The same questions in a file of its own, with another silence after each. */
+  const questionsWithSilence = async (fileName: string, silence: number) => {
+    const file = test.info().outputPath(fileName);
+    await writeFile(file, wavOf(questionSamples, silence));
+    return file;
+  };
   try {
     await inBrowser(browserType, async (context) => {
       const tab = await openTab(context);
@@ -183,19 +190,19 @@ export async function startTalkingHome(
         ],
         assistantName,
       );
-      const samplesOf = answers
+      questionSamples = answers
         .slice(-spoken.length)
         .map(({ body }) =>
           (body as Messages["speech.voice_tested"]).frames.flatMap(
             ({ samples }) => samples,
           ),
         );
-      answerSamples = samplesOf.pop()?.length ?? 0;
-      await writeFile(questionFile, wavOf(samplesOf, silenceAfterS));
+      answerSamples = questionSamples.pop()?.length ?? 0;
+      await writeFile(questionFile, wavOf(questionSamples, silenceAfterS));
     });
   } catch (error) {
     await stop();
     throw error;
   }
-  return { server, questionFile, answerSamples, stop };
+  return { server, questionFile, questionsWithSilence, answerSamples, stop };
 }

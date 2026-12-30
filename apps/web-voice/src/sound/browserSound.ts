@@ -124,6 +124,8 @@ export function createBrowserSound({
   let looks = 0;
   /** The person muted a conversation that is no call. It ends with it. */
   let isTurnMuted = false;
+  /** Words were spoken, and their conversation is not over, also when it is no call. */
+  let isSpokenOpen = false;
   /** Ended here, until home says so: what is still on its way must not sound. */
   let isEnding = false;
 
@@ -557,6 +559,7 @@ export function createBrowserSound({
   const onDisconnected = () => {
     isConnected = false;
     isTurnMuted = false;
+    isSpokenOpen = false;
     isEnding = false;
     looks++;
     callOver();
@@ -626,6 +629,7 @@ export function createBrowserSound({
     }
     if (type === "call.end") {
       isTurnMuted = false;
+      isSpokenOpen = false;
       // The microphone stays, and the assistant stops at once.
       if (wantsWakeWord() && !isRecording()) {
         isEnding = true;
@@ -667,7 +671,11 @@ export function createBrowserSound({
       }
       recording?.events.onRecorded(recorded);
     }),
+    bridge.on("voice.text", ({ from }) => {
+      if (from === "heard") isSpokenOpen = true;
+    }),
     bridge.on("voice.closed", (_, { re }) => {
+      isSpokenOpen = false;
       if (re !== undefined && re === call) callOver();
       // A typed turn in a call that ends is no end of the call.
       else if (call === undefined) turnOver();
@@ -683,6 +691,7 @@ export function createBrowserSound({
       if (device === undefined) onDisconnected();
       else isConnected = true;
       isTurnMuted = false;
+      isSpokenOpen = false;
       isEnding = false;
       // The core listens on one connection only: this one needs it anew.
       if (hearing === "wake_word") stopListening();
@@ -709,6 +718,8 @@ export function createBrowserSound({
     },
     setWakeWord(isOn, isTouched) {
       if (isClosed || isOn === isWakeWordOn) return;
+      // Nobody hears the person any more, so their conversation is over too.
+      if (!isOn && isSpokenOpen && call === undefined) send("call.end", {});
       isWakeWordOn = isOn;
       looks++;
       if (isOn) {
@@ -719,7 +730,6 @@ export function createBrowserSound({
       isStarted = false;
       needsTouch = false;
       isEnding = false;
-      // A mute stays: its conversation goes on at home, and the page shows it.
       releaseSound();
       // Also where one is kept after a call: the person wants nobody to listen.
       if (!isWanted()) closeMicrophone();

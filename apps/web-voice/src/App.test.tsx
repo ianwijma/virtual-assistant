@@ -626,7 +626,7 @@ test("the strip says Muted exactly while home does not hear the person", async (
   await press("Timeline");
   expect(isHeard()).toBe(true);
 
-  // The switch off and on: the conversation is still the muted one.
+  // The switch off ends the conversation, as End does.
   await press("Mute");
   await press("Settings");
   await press("Voice");
@@ -634,16 +634,18 @@ test("the strip says Muted exactly while home does not hear the person", async (
   const inView = screen.getByRole("switch", {
     name: "While Heem is open and in view",
   });
+  answers["call.end"] = ["voice.closed", {}];
   for (const isOn of [false, true]) {
     answers["device_copy.web_app_listening_choose"] = listening(isOn);
     await act(async () => {
       fireEvent.click(inView);
     });
     expect(devices.openMicrophones).toBe(isOn ? 1 : 0);
-    expect(isHeard()).toBe(false);
+    expect(devices.isHeard).toBe(isOn);
+    expect(button("Mute") ?? button("Muted")).toBeNull();
+    // Only the one conversation: switching it on ends nothing.
+    expect(bodiesOf("call.end")).toHaveLength(1);
   }
-  await say("voice.closed", {});
-  expect(devices.isHeard).toBe(true);
   await speak();
   expect(isHeard()).toBe(true);
 });
