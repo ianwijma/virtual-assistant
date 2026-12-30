@@ -143,14 +143,18 @@ const expectNothingWaits = (tab: Page) =>
     .poll(() => waitingChanges(tab), { timeout: RECONNECT_WAIT_MS })
     .toEqual([]);
 
-/** On the page of the lists, by touching it. */
-async function addLine(tab: Page, line: string) {
+async function openList(tab: Page) {
   await area(tab, "Lists").click();
   await tab
     .getByRole("button", { name: new RegExp(`^${LIST}`) })
     .first()
     .click();
   await expect(heading(tab, LIST)).toBeVisible();
+}
+
+/** On the page of the list, by touching it. */
+async function addLine(tab: Page, line: string) {
+  await openList(tab);
   await tab.getByRole("button", { name: "Add an item", exact: true }).click();
   const field = tab.getByRole("textbox", { name: "Add an item" });
   await field.fill(line);
@@ -237,7 +241,7 @@ async function expectRing(tab: Page, label: string, hasSound: boolean) {
   await expect(ring).toHaveCount(0);
 }
 
-test("both forms open from a closed browser without home, ring, and take a change that arrives later", async ({
+test("both forms open from a closed browser without home and ring, and a line added on the personal page reaches the other once home is back", async ({
   browserType,
 }) => {
   test.setTimeout(TEST_WAIT_MS);
@@ -310,6 +314,12 @@ test("both forms open from a closed browser without home, ring, and take a chang
         await expectNothingWaits(personal);
         await expectLineAtHome(browserType, server, "Tea");
         await expect(readyBar(personal)).toHaveCount(0);
+      });
+
+      await test.step("and the household page shows it", async () => {
+        await idleScreen(kitchen).click();
+        await openList(kitchen);
+        await expect(button(kitchen, "Tea")).toBeVisible();
       });
     });
   });

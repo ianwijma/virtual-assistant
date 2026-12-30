@@ -206,21 +206,27 @@ test("the newest page takes over and is loaded once", async () => {
   expect(names).toHaveLength(3);
 });
 
-test("a newer page is still offered to who stays, and then only loads anew", async () => {
-  const { page, home, reload, waits } = await openKept();
+test("a newer page does not take over or load when it may not any more, and stays offered", async () => {
+  const { page, registration, running, home, reload, waits } = await openKept();
   const isOffered = () => expect(page.get().newerVersion).toBe("1.0.1");
   home.version = "1.0.1";
   await page.lookForNewer();
   waits("1.0.1");
   await vi.waitFor(isOffered);
-  // The browser asks about words that are not saved, so the page stays.
-  await page.loadNewest();
+  // A call started while it came in: the files of this page stay.
+  await page.loadNewest({ mayLoad: () => false });
+  isOffered();
+  expect(registration.active).toBe(running);
+  // Or right after the take-over.
+  await page.loadNewest({
+    mayLoad: () => registration.active === running,
+  });
   await page.lookForNewer();
   isOffered();
-  expect(reload).toHaveBeenCalledTimes(1);
-  await page.loadNewest();
-  isOffered();
-  expect(reload).toHaveBeenCalledTimes(2);
+  expect(registration.active).not.toBe(running);
+  expect(reload).not.toHaveBeenCalled();
+  await page.loadNewest({ mayLoad: () => true });
+  expect(reload).toHaveBeenCalledOnce();
 });
 
 test("a page that only waited does not take over on an older home", async () => {

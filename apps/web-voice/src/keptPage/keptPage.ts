@@ -124,9 +124,11 @@ export function createKeptPage(
   let isForgotten = false;
   // Another worker took over, and the page loads anew for it.
   let isReplaced = false;
-  // The newer page was let in. Until the page loads anew it is still offered: the
-  // browser may ask about words that are not saved, and the person stays.
+  // The newer page was let in. Until the page loads anew it is still offered: a
+  // call may have started just then.
   let isLetIn = false;
+  /** Of the last `loadNewest`. For another tab's take-over it stays true. */
+  let mayReload: () => boolean = () => true;
   /** What home said last. */
   let homeVersion: string | undefined;
   // How often a page of this home could not be stored, or was refused. A lost
@@ -376,7 +378,7 @@ export function createKeptPage(
         // The first worker keeps the page that is open here: nothing changes.
         if (hadWorker) {
           isReplaced = true;
-          reload();
+          if (mayReload()) reload();
         }
         hadWorker = true;
       });
@@ -427,19 +429,28 @@ export function createKeptPage(
     /**
      * Load the page anew, as the newest that home has. A plain reload gives the
      * kept page again. `isBroken`: the kept page does not work, so home's is
-     * better, also when it is older.
+     * better, also when it is older. `mayLoad` is asked right before the newer page
+     * takes over, and again before the page loads anew: when not, this comes back
+     * and the page stays.
      */
-    async loadNewest({ isBroken = false }: { isBroken?: boolean } = {}) {
+    async loadNewest({
+      isBroken = false,
+      mayLoad = () => true,
+    }: {
+      isBroken?: boolean;
+      mayLoad?: () => boolean;
+    } = {}) {
       isReplaced = false;
+      mayReload = mayLoad;
       let isLate = false;
       if (browser) {
         await within(
           LOAD_WAIT_MS,
-          prepareNewest(isBroken, () => isLate),
+          prepareNewest(isBroken, () => isLate || !mayLoad()),
         );
       }
       isLate = true;
-      if (!isReplaced) reload();
+      if (!isReplaced && mayLoad()) reload();
     },
 
     /** The next page comes from home, and this one keeps nothing any more. */

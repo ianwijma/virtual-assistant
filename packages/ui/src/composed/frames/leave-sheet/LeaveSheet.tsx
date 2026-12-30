@@ -7,6 +7,8 @@ export type LeaveSheetProps = {
   changes: readonly string[];
   /** The word on the first button, when it does something else than save, such as "Start". */
   saveLabel?: string;
+  /** False for what can only stay or go, such as words in a chat bar. */
+  canSave?: boolean;
   onSave?: () => void;
   onDiscard?: () => void;
   /** Stay is its way out: there is no X. */
@@ -21,6 +23,7 @@ export type LeaveSheetProps = {
 export function LeaveSheet({
   changes,
   saveLabel = "Save",
+  canSave = true,
   onSave,
   onDiscard,
   onStay,
@@ -33,9 +36,11 @@ export function LeaveSheet({
         <span className="type-label text-text-2">{leaveSentence(changes)}</span>
       </div>
       <div className="flex flex-col gap-2">
-        <Button kind="primary" block onClick={onSave}>
-          {saveLabel}
-        </Button>
+        {canSave ? (
+          <Button kind="primary" block onClick={onSave}>
+            {saveLabel}
+          </Button>
+        ) : null}
         <Button block onClick={onDiscard}>
           Discard
         </Button>

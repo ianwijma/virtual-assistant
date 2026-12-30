@@ -1911,6 +1911,12 @@ test("a household browser on an outdated page is not reset, but loaded anew", as
     await press("Try again");
     expect(keptPage.loadNewest).toHaveBeenCalledOnce();
     expect(clearCopy).not.toHaveBeenCalled();
+
+    // Home is really away now: anyone may reset it, and only the core tries.
+    await say(...homeAway);
+    expect(screen.queryByText("Reset this app")).not.toBeNull();
+    await press("Try again");
+    expect(keptPage.loadNewest).toHaveBeenCalledOnce();
   } finally {
     vi.useRealTimers();
   }
@@ -2043,7 +2049,6 @@ test("a newer page is offered before a bar that stays, and that it is ready come
   await press("Load");
   expect(keptPage.loadNewest).toHaveBeenCalledOnce();
   expect(button("Load")?.getAttribute("aria-busy")).toBe("true");
-  // The browser asked about words that are not saved.
   await act(async () => stays());
   expect(button("Load")?.getAttribute("aria-busy")).not.toBe("true");
   await press("Show the areas");
@@ -2072,7 +2077,7 @@ test("a call that was lost is told before a newer page, on a household page too"
   expect(newerPage()).toEqual([]);
 });
 
-test("a newer page is not offered during a call or a recording", async () => {
+test("a newer page is not offered during a call or a spoken conversation", async () => {
   const { say, keep } = await startCall();
   await keep({ isWhole: true, newerVersion: "0.0.2" });
   expect(newerPage()).toEqual([]);
@@ -2089,6 +2094,111 @@ test("a newer page is not offered during a call or a recording", async () => {
   expect(newerPage()).toEqual([]);
   await say("voice.closed", {});
   expect(newerPage()).toHaveLength(1);
+});
+
+/** Presses Load. `stays` ends it as the page does that is not loaded anew. */
+async function pressLoad({ keptPage }: Awaited<ReturnType<typeof openPage>>) {
+  let stays = () => {};
+  keptPage.loadNewest.mockImplementationOnce(
+    () =>
+      new Promise<void>((resolve) => {
+        stays = resolve;
+      }),
+  );
+  await press("Load");
+  await act(() => new Promise((resolve) => setTimeout(resolve)));
+  const [options] = (keptPage.loadNewest.mock.calls.at(-1) ??
+    []) as unknown as [{ mayLoad: () => boolean }?];
+  return { mayLoad: options?.mayLoad, stays: () => act(async () => stays()) };
+}
+
+test("a recording that starts while the newer page comes in is not ended by it", async () => {
+  const page = await openPage({
+    "device_copy.identity_read": signedInAs,
+    "device_copy.enrolment_read": voice(),
+    "device_copy.closed_cards_read": noCards,
+  });
+  await page.say(...welcome("d1", "ada"));
+  await page.keep({ isWhole: true, newerVersion: "0.0.2" });
+  const { mayLoad, stays } = await pressLoad(page);
+  expect(mayLoad?.()).toBe(true);
+
+  await press("Assistant");
+  await press("Record");
+  await press("Start");
+  expect(devices.openMicrophones).toBe(1);
+  expect(mayLoad?.()).toBe(false);
+  await stays();
+  expect(newerPage()).toEqual([]);
+
+  await press("Pause");
+  expect(mayLoad?.()).toBe(false);
+  await press("Stop");
+  // The one on the sheet, which is over the other.
+  const stops = screen.getAllByRole("button", { name: "Stop" });
+  await act(async () => {
+    fireEvent.click(stops[stops.length - 1]);
+  });
+  expect(mayLoad?.()).toBe(true);
+  expect(newerPage()).toHaveLength(1);
+});
+
+const question = () => screen.queryByText("Save your changes?");
+
+test.each([
+  ["a person", signedInAs, ["d1", "ada"]],
+  ["the household", ofHousehold, ["d1"]],
+] as const)(
+  "Load asks about words in Chat before anything takes over, on a page of %s",
+  async (_, identity, device) => {
+    const page = await openPage({ "device_copy.identity_read": identity });
+    await page.say(...welcome(...device));
+    await page.keep({ isWhole: true, newerVersion: "0.0.2" });
+    if (identity === ofHousehold) await press("Show the areas");
+    await press("Chat");
+    const field = () =>
+      screen.getByRole<HTMLInputElement>("textbox", { name: /^Message/ });
+    fireEvent.change(field(), { target: { value: "Hello" } });
+
+    await press("Load");
+    expect(question()).toBeTruthy();
+    expect(button("Save")).toBeNull();
+    await press("Stay");
+    expect(page.keptPage.loadNewest).not.toHaveBeenCalled();
+    expect(field().value).toBe("Hello");
+    expect(newerPage()).toHaveLength(1);
+
+    await press("Load");
+    await press("Discard");
+    await waitFor(() =>
+      expect(page.keptPage.loadNewest).toHaveBeenCalledOnce(),
+    );
+    expect(field().value).toBe("");
+    const event = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(false);
+  },
+);
+
+test("Load asks about an open sheet with its own question", async () => {
+  const page = await openPage({ "device_copy.identity_read": ofHousehold });
+  await page.say(...welcome("d1"));
+  await page.keep({ isWhole: true, newerVersion: "0.0.2" });
+  await press("Show the areas");
+  await press("Lists");
+  await press("New list");
+  fireEvent.change(screen.getByLabelText("Name"), {
+    target: { value: "Weekend trip" },
+  });
+  await press("Load");
+  expect(question()).toBeTruthy();
+  expect(page.keptPage.loadNewest).not.toHaveBeenCalled();
+  await press("Discard");
+  await waitFor(() => expect(page.keptPage.loadNewest).toHaveBeenCalledOnce());
+  const [{ mayLoad }] = page.keptPage.loadNewest.mock.calls[0] as unknown as [
+    { mayLoad: () => boolean },
+  ];
+  expect(mayLoad()).toBe(true);
 });
 
 test("a household page asks before typed words are lost with it", async () => {

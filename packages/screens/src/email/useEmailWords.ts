@@ -151,6 +151,10 @@ export function useEmailWords(
     [change],
   );
   const drop = useCallback(() => change({ about: undefined }), [change]);
+  const dropWords = useCallback(() => {
+    setBars({});
+    setReturned([]);
+  }, []);
   const setDraft = useCallback((draft: string) => change({ draft }), [change]);
 
   const send = (text: string) => {
@@ -199,6 +203,8 @@ export function useEmailWords(
     holdsWords:
       returned.length > 0 ||
       Object.values(bars).some(({ draft }) => draft.trim() !== ""),
+    /** Those of every assistant. */
+    dropWords,
     setDraft,
     notice,
     start,
