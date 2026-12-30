@@ -4,6 +4,7 @@ import type { TestServer } from "../../../apps/web-admin/src/pages/member/e2e/te
 import type {
   AssistantsListed,
   Envelope,
+  SettingValue,
   WaitingDevices,
 } from "../src/types/protocol";
 import { ask, received } from "./browser";
@@ -33,8 +34,8 @@ export async function expectConnected(tab: Page) {
  * way, as it does from the admin panel. `signin.code` gets the code that
  * `mailedCode` gives. `assistants.change` is of the first assistant of the
  * `assistants.list` right before it, and its body is only what changes.
- * `devices.approve` is of the first device of the `devices.list_waiting` right
- * before it.
+ * `devices.approve` and `settings.write` are of the first device of the
+ * `devices.list_waiting` before them.
  */
 async function askServer(
   tab: Page,
@@ -52,6 +53,12 @@ async function askServer(
       let lastId = 0;
       try {
         await new Promise<void>((resolve, reject) => {
+          const waitingDevice = () => {
+            const listed = answers.find(
+              ({ type }) => type === "devices.waiting_list",
+            )?.body as WaitingDevices | undefined;
+            return listed?.devices[0]?.device;
+          };
           const sendNext = async () => {
             const message = messages[answers.length];
             if (!message) return resolve();
@@ -66,8 +73,13 @@ async function askServer(
               body = { assistant, draft: { ...record, ...body } };
             }
             if (type === "devices.approve") {
-              const waiting = answers.at(-1)?.body as WaitingDevices;
-              body = { device: waiting.devices[0]?.device };
+              body = { device: waitingDevice() };
+            }
+            if (type === "settings.write") {
+              body = {
+                owner: { type: "device", device: waitingDevice() },
+                ...body,
+              };
             }
             socket.send(JSON.stringify({ type, id: ++lastId, body }));
           };
@@ -109,8 +121,15 @@ const hello: ServerMessage = {
   },
 };
 
-/** The admin approves the one device that waits, on a connection of their own. */
-export async function approveWaitingDevice(tab: Page, server: TestServer) {
+/**
+ * The admin approves the one device that waits, on a connection of their own, and
+ * gives it these settings.
+ */
+export async function approveWaitingDevice(
+  tab: Page,
+  server: TestServer,
+  settings: SettingValue[],
+) {
   const mailsBefore = server.mail.countTo(EMAIL);
   const answers = await askServer(
     tab,
@@ -129,10 +148,14 @@ export async function approveWaitingDevice(tab: Page, server: TestServer) {
       },
       { type: "devices.list_waiting", body: {} },
       { type: "devices.approve", body: {} },
+      { type: "settings.write", body: { values: settings } },
     ],
     () => server.mail.codeTo(EMAIL, mailsBefore),
   );
-  expect(answers.at(-1)?.type).toBe("devices.done");
+  expect(answers.slice(-2)).toMatchObject([
+    { type: "devices.done" },
+    { type: "settings.written", body: { denied: [] } },
+  ]);
 }
 
 /**

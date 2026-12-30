@@ -215,6 +215,7 @@ export function WebApp({
         core: openedBridge.sound,
         devices: browserSoundDevices,
         page: document,
+        place: { isSure: () => place.isSure(turn), subscribe: place.subscribe },
         capabilities,
         keepsMicrophone: keepsMicrophone(navigator),
       });

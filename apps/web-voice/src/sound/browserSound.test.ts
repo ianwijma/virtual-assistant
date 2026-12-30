@@ -142,6 +142,7 @@ function setUp({ keepsMicrophone = false } = {}) {
     },
     devices,
     page,
+    place: { isSure: () => true, subscribe: () => () => {} },
     capabilities: {},
     keepsMicrophone,
   });

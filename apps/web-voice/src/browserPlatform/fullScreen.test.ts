@@ -92,6 +92,12 @@ test("once for each load: after Esc it stays away until the next page", async ()
   expect(browser.isFull).toBe(false);
   expect(loaded.isOn()).toBe(true);
   stop();
+
+  // Another tab had the web app meanwhile, and "Use here" shows it again.
+  const stopAgain = loaded.followFirstTouch();
+  await touch();
+  expect(browser.isFull).toBe(false);
+  stopAgain();
 });
 
 test("there is no switch where it cannot be done, or where no bars are", () => {

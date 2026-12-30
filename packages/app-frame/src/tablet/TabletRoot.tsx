@@ -200,8 +200,21 @@ export function TabletRoot({
   }, [conversationOpen, clearChip]);
 
   const screenShown = mode !== "idle" || conversationOpen;
-  // The touch that is going on began on the bar across the top.
+  // The touch that is going on began on the bar across the top. It ends with its
+  // click, wherever that lands, and a key is another gesture.
   const isOnNotice = useRef(false);
+  useEffect(() => {
+    const end = () => {
+      isOnNotice.current = false;
+    };
+    // On the window, so after the click did what it does.
+    window.addEventListener("click", end);
+    window.addEventListener("keydown", end, true);
+    return () => {
+      window.removeEventListener("click", end);
+      window.removeEventListener("keydown", end, true);
+    };
+  }, []);
   const notice = wakeWordNotice ?? (screenShown ? undefined : idleNotice);
   // The settings go with the areas, and so does the way back to the player.
   useEffect(() => {
@@ -240,9 +253,7 @@ export function TabletRoot({
       nightScreen={night.nightScreen}
       onTouch={() => {
         // The bar went during the touch on it, and this lay under the finger.
-        const wasOnNotice = isOnNotice.current;
-        isOnNotice.current = false;
-        if (!wasOnNotice) setMode("areas");
+        if (!isOnNotice.current) setMode("areas");
       }}
       fault={
         listeningNow?.microphoneMissing ? microphoneMissingWords : undefined

@@ -128,7 +128,7 @@ export function BrowserFrame({
         wakeWordNotice={
           // A household page is never deaf without a word.
           isHousehold && isListeningUnread
-            ? noticeOf("needs_touch", webAppListening.listenUnread)
+            ? noticeOf("needs_touch", webAppListening.readAtTouch)
             : noticeOf(wakeWordProblem)
         }
         idleNotice={

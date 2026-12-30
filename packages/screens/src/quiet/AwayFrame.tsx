@@ -20,7 +20,8 @@ type FrameProps = {
   children: ReactNode;
 };
 
-const bar = "flex-none pt-[var(--safe-top,0px)] text-text";
+const bar =
+  "flex-none pt-[var(--safe-top,0px)] pr-[var(--safe-right,0px)] pl-[var(--safe-left,0px)] text-text";
 
 function Frame({ notice, noticeDarkness = "day", children }: FrameProps) {
   const quiet = useQuiet();

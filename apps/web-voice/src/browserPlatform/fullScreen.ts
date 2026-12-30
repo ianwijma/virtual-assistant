@@ -4,8 +4,9 @@ import { keptChoice } from "./keptChoice";
 
 export type BrowserFullScreen = FullScreenSwitch & {
   /**
-   * While the switch is on, the first touch on this page makes it full screen: a
-   * browser allows it only at a touch. Gives a function that stops it.
+   * While the switch is on, the first touch makes the page full screen: a browser
+   * allows it only at a touch. Once for each load of the page, however often this
+   * is called. Gives a function that stops it.
    */
   followFirstTouch(): () => void;
   /** Whoever comes next starts with it off. */
@@ -36,8 +37,8 @@ export function createFullScreen(page: Document): BrowserFullScreen {
   /** What was asked for last. The browser may answer an earlier wish later. */
   let isWanted = false;
   let isEntering = false;
-  /** The first touch of this page is still to come. */
-  let isFirst = false;
+  /** The first touch since the page was loaded is still to come. */
+  let isFirst = true;
 
   const isPossible = () =>
     page.fullscreenEnabled === true && !runsWithoutBars(page);
@@ -87,13 +88,11 @@ export function createFullScreen(page: Document): BrowserFullScreen {
       }
     },
     followFirstTouch() {
-      isFirst = true;
       // Below the document, where the sound and the lock of the screen hear the
       // same touch: this uses the touch up, so it comes after them.
       const root = page.documentElement;
       for (const touch of TOUCHES) root.addEventListener(touch, onTouch, true);
       return () => {
-        isFirst = false;
         for (const touch of TOUCHES) {
           root.removeEventListener(touch, onTouch, true);
         }

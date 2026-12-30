@@ -48,6 +48,8 @@ const sound = createBrowserSound({
     },
   },
   page: document,
+  // There is no other tab.
+  place: { isSure: () => true, subscribe: () => () => {} },
   capabilities: { screen: true, text_input: true, web_app: true },
   keepsMicrophone: false,
 });

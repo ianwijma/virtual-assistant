@@ -32,7 +32,15 @@ const listens = (page: Page) =>
       .toContain(true);
   }).toPass();
 
-test("a household browser hears the wake word without a switch, and keeps its glance bars", async ({
+/** Home sent this page the bar of the timer, since the page was loaded. */
+const homeSendsBar = (page: Page) =>
+  expect
+    .poll(async () =>
+      JSON.stringify((await receivedOf(page, "glance.bars")).at(-1) ?? null),
+    )
+    .toContain(TIMER);
+
+test("a household browser hears the wake word without a switch, and gets its glance bars on each page", async ({
   browserType,
 }) => {
   test.skip(
@@ -52,7 +60,11 @@ test("a household browser hears the wake word without a switch, and keeps its gl
       },
       async (page) => {
         await test.step("an admin approves it, and it listens", async () => {
-          await approveWaitingDevice(page, home.server);
+          // Without a light sensor it goes by the hours, and at night the idle
+          // screen has no bars.
+          await approveWaitingDevice(page, home.server, [
+            { setting_key: "light_and_dark", value: "light" },
+          ]);
           await expect(
             page.getByRole("button", { name: "Show the areas" }),
           ).toBeVisible();
@@ -66,11 +78,7 @@ test("a household browser hears the wake word without a switch, and keeps its gl
             duration_ms: 3_600_000,
             repeat_days: [],
           });
-          await expect
-            .poll(async () =>
-              JSON.stringify((await receivedOf(page, "glance.bars")).at(-1)),
-            )
-            .toContain(TIMER);
+          await homeSendsBar(page);
         });
 
         await test.step("one of the questions is heard and answered", async () => {
@@ -83,12 +91,15 @@ test("a household browser hears the wake word without a switch, and keeps its gl
           ).toEqual([]);
         });
 
-        await test.step("loaded anew, the idle screen has the bar again", async () => {
+        await test.step("loaded anew, home sends the bar again, and it shows", async () => {
           await page.reload();
-          // At once: the next question opens a conversation over it.
+          // At once: the next question opens a conversation over it. The saved copy
+          // may have it too, so this alone says nothing of home.
           await expect(
             page.getByRole("button", { name: new RegExp(TIMER) }),
           ).toBeVisible();
+          // What the page heard before went with the old page.
+          await homeSendsBar(page);
           await listens(page);
         });
       },

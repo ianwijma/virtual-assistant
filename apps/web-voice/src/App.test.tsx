@@ -13,6 +13,7 @@ import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { App } from "./App";
 import type { CoreEvents } from "./bridge";
 import { browserPlatform } from "./browserPlatform";
+import { fakeLocks } from "./fakeLocks";
 import { LOOK_AGAIN_MS } from "./messages";
 import { REMOVAL_WAIT_MS, WITHDRAW_WAIT_MS } from "./session";
 import { createTabPlace } from "./tabPlace";
@@ -21,6 +22,8 @@ import { START_WAIT_MS } from "./WebApp";
 /** The microphone and speaker of the browser, which jsdom has none of. */
 const devices = vi.hoisted(() => ({
   openMicrophones: 0,
+  /** How many were opened, also those that are closed again. */
+  openedMicrophones: 0,
   /** What the microphone hears goes to the core. */
   isHeard: false,
   isAllowed: false,
@@ -38,6 +41,7 @@ vi.mock("./sound/soundDevices", async (original) => {
       }
       if (devices.isRefused) throw new real.MicrophoneError("refused");
       devices.openMicrophones++;
+      devices.openedMicrophones++;
       return {
         stream: {} as MediaStream,
         close: () => void devices.openMicrophones--,
@@ -62,6 +66,7 @@ afterEach(() => {
   // Before the count: it closes a microphone that is still open.
   cleanup();
   devices.openMicrophones = 0;
+  devices.openedMicrophones = 0;
   devices.isHeard = false;
   devices.isAllowed = false;
   devices.isRefused = false;
@@ -160,6 +165,8 @@ async function openPage(
   changed: Record<string, Message> = {},
   clearCopy = vi.fn(async () => {}),
   early?: Message,
+  // Without Web Locks: the tab has its place at once.
+  place = createTabPlace(undefined, "place"),
 ) {
   const answers: Record<string, Message> = { ...notSetUp, ...changed };
   let receive: (text: string) => void = () => {};
@@ -197,8 +204,7 @@ async function openPage(
   await act(async () => {
     render(
       <App
-        // Without Web Locks: the tab has its place at once.
-        place={createTabPlace(undefined, "place")}
+        place={place}
         core={{ open, clearCopy, prepareClearing: () => {} }}
         platform={{ ...browserPlatform, loadAnew }}
       />,
@@ -1010,7 +1016,7 @@ test("a touch that began on the bar does not open the areas", async () => {
   fireEvent.pointerDown(screen.getByRole("button", { name: /^Start/ }));
   await press("Show the areas");
   expect(isIdle()).toBe(true);
-  fireEvent.pointerDown(screen.getByRole("button", { name: /^Show the/ }));
+  // Only that one click: the next may come from a key.
   await press("Show the areas");
   expect(isIdle()).toBe(false);
 });
@@ -1043,12 +1049,66 @@ test("anyone can switch listening off on a household browser, also for the next 
 
 test("a household browser that cannot read its switch says that it does not hear", async () => {
   devices.isAllowed = true;
-  await openHousehold(["device_copy.read_failed", { reason: "other" }]);
-  expect(devices.openMicrophones).toBe(0);
-  expect(notHeard()).toHaveLength(1);
-  await press("Start listening");
-  expect(devices.isHeard).toBe(true);
-  expect(notHeard()).toEqual([]);
+  const read = "device_copy.web_app_listening_read";
+  // The button reads again, and saves nothing over what may be stored.
+  for (const isStoredOn of [false, true]) {
+    const { answers, bodiesOf } = await openHousehold([
+      "device_copy.read_failed",
+      { reason: "other" },
+    ]);
+    expect(notHeard()).toHaveLength(1);
+    await press("Start listening");
+    expect(notHeard()).toHaveLength(1);
+    expect(devices.openedMicrophones).toBe(0);
+
+    answers[read] = listening(isStoredOn);
+    await press("Start listening");
+    expect(notHeard()).toEqual([]);
+    expect(devices.isHeard).toBe(isStoredOn);
+    expect(devices.openedMicrophones).toBe(isStoredOn ? 1 : 0);
+    expect(bodiesOf("device_copy.web_app_listening_choose")).toEqual([]);
+    cleanup();
+  }
+});
+
+test("a page that is seen again opens no microphone until it knows that it has the place", async () => {
+  devices.isAllowed = true;
+  const locks = fakeLocks();
+  const other = createTabPlace(locks.tab("other"), "place");
+  await openPage(
+    {
+      "device_copy.identity_read": signedInAs,
+      "device_copy.web_app_listening_read": listening(true),
+    },
+    undefined,
+    welcome("d1", "ada"),
+    createTabPlace(locks.tab("this"), "place"),
+  );
+  await waitFor(() => expect(devices.isHeard).toBe(true));
+  const see = (state: DocumentVisibilityState) =>
+    act(async () => {
+      vi.spyOn(document, "visibilityState", "get").mockReturnValue(state);
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+  try {
+    await see("hidden");
+    expect(devices.openMicrophones).toBe(0);
+    await see("visible");
+    await waitFor(() => expect(devices.isHeard).toBe(true));
+    expect(devices.openedMicrophones).toBe(2);
+
+    // Another tab takes the place, and this one was paused and hears nothing.
+    await see("hidden");
+    locks.pause("this");
+    other.takeHere();
+    await waitFor(() => expect(other.get().at).toBe("here"));
+    await see("visible");
+    await waitFor(() => expect(title()).toBe("Heem is open in another tab"));
+    expect(devices.openedMicrophones).toBe(2);
+  } finally {
+    vi.restoreAllMocks();
+    other.leave();
+  }
 });
 
 test("a refused microphone is told in a call of a household browser too", async () => {
