@@ -99,6 +99,8 @@ interface ServerOptions {
   allowNetwork?: boolean;
   /** Without one it picks a free port. */
   httpsPort?: number;
+  /** A build of the web app in another folder than its own `dist`. */
+  webAppDir?: string;
 }
 
 /** The built server on this data folder. It says in its log on which port. */
@@ -108,7 +110,8 @@ async function runServer(dataDir: string, options: ServerOptions) {
     [
       ...["--data-dir", dataDir],
       ...["--admin-dir", join(REPO, "apps/web-admin/dist")],
-      ...["--web-app-dir", join(REPO, "apps/web-voice/dist")],
+      "--web-app-dir",
+      options.webAppDir ?? join(REPO, "apps/web-voice/dist"),
       ...["--https-port", String(options.httpsPort ?? 0), "--http-port", "0"],
     ],
     {
@@ -201,9 +204,16 @@ export async function startTestServer(options: ServerOptions = {}) {
     stopForNow,
     /** It answers no more, and its connections stay open, as after a power cut. */
     freeze: () => running?.freeze(),
-    /** Start it after `stopForNow`, on the same port. */
-    async startAgain() {
-      running = await runServer(dataDir, { ...options, httpsPort: port });
+    /**
+     * Start it after `stopForNow`, on the same port, as after an update or a step
+     * back when it gets another web app.
+     */
+    async startAgain(webAppDir = options.webAppDir) {
+      running = await runServer(dataDir, {
+        ...options,
+        httpsPort: port,
+        webAppDir,
+      });
     },
   };
 }
