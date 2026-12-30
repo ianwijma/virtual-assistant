@@ -101,6 +101,29 @@ test("a tab that lost its place notes nothing", async () => {
   expect(note).not.toHaveBeenCalled();
 });
 
+test("an older home is in reach, until an attempt does not reach it", async () => {
+  const { begin, onNoConnection, failAttempt, note } = rulesOf(true);
+  const attempt = async (failure: "older_server" | "unreachable") => {
+    const asked = begin("reset");
+    // The message of the failed attempt is heard first, and then it resolves.
+    onNoConnection(failure);
+    failAttempt();
+    return asked;
+  };
+  expect(await attempt("older_server")).toBe("other");
+  // A lost connection or a replaced attempt says nothing of where home is.
+  onNoConnection();
+  const silent = begin("reset");
+  await vi.advanceTimersByTimeAsync(SIGN_IN_WAIT_MS);
+  expect(await silent).toBe("other");
+  expect(note).not.toHaveBeenCalled();
+  expect(await attempt("unreachable")).toBe("noted");
+
+  const personal = rulesOf(false);
+  personal.onNoConnection("older_server");
+  expect(await personal.begin("reset")).toBe("noted");
+});
+
 test("a household browser without a session has home tried first", async () => {
   const inReach = rulesOf(true);
   const asked = inReach.begin("reset");
