@@ -202,7 +202,8 @@ voice need home, as on every client.
   on a household page too, since Safari on an iPhone or iPad asks nothing. It asks
   as it does before every other way out, and nothing changes before the answer.
   Words in Chat cannot be saved, so there the choice is Discard or Stay. Whoever
-  stays keeps the bar.
+  stays keeps the bar. "Try again" asks the same when home needs another page. A
+  household page does not go idle while it asks.
 - **While home is the older one a bar says so** (decision 2788): "Home runs an
   older version. Your changes wait here until home is updated.", with "Try
   again", which tries at once. It follows the last attempt: when home is really

@@ -985,6 +985,7 @@ export function AppFrame({
               opensWithoutHome={opensWithoutHome}
               onReachHome={onReachHome}
               onHoldsWordsChange={noteChatWords}
+              isAskingToLeave={afterChatWords !== undefined}
               playback={playback}
               onCard={onCard}
               reset={{ ...dangerous, isOtherVersion }}

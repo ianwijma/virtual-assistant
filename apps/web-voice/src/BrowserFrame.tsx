@@ -83,7 +83,7 @@ export function BrowserFrame({
   sound,
   ringing,
   keptPage,
-  onReachHome,
+  needsNewPage,
   isOtherVersion,
 }: {
   setUpAs: SetUpAs;
@@ -92,8 +92,8 @@ export function BrowserFrame({
   sound: BrowserSound;
   ringing: TimerRinging;
   keptPage: KeptPage;
-  /** Given while only another page can reach home. */
-  onReachHome?: () => void;
+  /** Only another page can reach home: "Try again" loads the newest, as Load does. */
+  needsNewPage: boolean;
   /** This page and the server are of versions that do not work together. */
   isOtherVersion: boolean;
 }) {
@@ -147,7 +147,7 @@ export function BrowserFrame({
         feed={feedOfCards}
         playback={playback}
         onCard={onCard}
-        onReachHome={onReachHome}
+        onReachHome={needsNewPage ? page.askAndLoad : undefined}
         callNotice={noticeOf(problem)}
         wakeWordNotice={
           // No page is deaf without a word: somebody may have switched it on.

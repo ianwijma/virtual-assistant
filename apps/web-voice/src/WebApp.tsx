@@ -471,7 +471,7 @@ export function WebApp({
         sound={opened.sound}
         ringing={opened.ringing}
         keptPage={keptPage}
-        onReachHome={needsNewPage ? loadNewest : undefined}
+        needsNewPage={needsNewPage}
         isOtherVersion={isUpdateNeeded || isHomeOlder}
       />
     );
