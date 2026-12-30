@@ -416,9 +416,11 @@ in [the research](../../../reference/ios.md#the-web-app-on-an-iphone).
   12 MB. Only files on that list are kept, so nothing of a person is.
 - **A newer build is stored next to the one in use.** It takes over when the
   page asks for it, or once no tab has the web app open. Each open tab then
-  loads anew. A build of an older version never takes over from a newer one.
+  loads anew. A build of an older version never takes over from a newer one
+  that is in use. One that only waited gives way to it.
 - **A kept page that is damaged comes from home again.** When home has another
-  build by then, the kept page is dropped.
+  build by then, the kept page is dropped. It is also dropped when it cannot
+  start, or when a newer one cannot be stored, but only once home answered.
 - **Nothing is kept before the server's first set-up is finished,** since the
   server then sends the page on to the household's address.
 - **Each page has an address of its own under `/app`,** such as
