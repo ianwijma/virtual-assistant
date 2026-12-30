@@ -206,6 +206,8 @@ struct Placement {
     device: DeviceId,
     person: Option<PersonId>,
     household: bool,
+    /// The admins. A household always has one: nobody means the directory could not say.
+    admins: Vec<PersonId>,
 }
 
 impl Placement {
@@ -1893,14 +1895,17 @@ impl NotificationHub {
             device: device.clone(),
             person: self.directory.person_of_device(device),
             household: self.directory.is_household_device(device),
+            admins: self.directory.admins(),
         }
     }
 
-    /// Whether a report must wait for a device the directory could not place just now. A
-    /// removed one is never placed again: nothing waits for it.
+    /// Whether a report must wait: the directory could not say just now whose the device
+    /// is, or who the admins are. A removed device is never placed again: nothing waits
+    /// for it. Nor does anything for a household device, which never gets a report.
     fn report_waits(&self, notification: &Notification, placement: &Placement) -> bool {
         notification.feedback_report_key.is_some()
-            && placement.unknown()
+            && !placement.household
+            && (placement.person.is_none() || placement.admins.is_empty())
             && !self.directory.device_is_removed(&placement.device)
     }
 
@@ -1926,7 +1931,10 @@ impl NotificationHub {
         // nor does a device the directory cannot place.
         if notification.feedback_report_key.is_some() {
             let person = placement.person.as_ref()?;
-            if !self.directory.admins().contains(person) {
+            if placement.admins.is_empty() {
+                return None;
+            }
+            if !placement.admins.contains(person) {
                 if !a_rule_names(&notification, &self.rules, &placement.device, Some(person)) {
                     return None;
                 }
@@ -2330,15 +2338,24 @@ impl NotificationHub {
             stored.is_some_and(|stored| self.report_waits(&stored.notification, &placement));
         let copy = stored.and_then(|stored| self.copy_for_placed(&stored.notification, &placement));
         let Some((notification, _)) = copy else {
-            match &resent {
-                // Not lost: tried again later, as one that is not confirmed.
-                Some(resent) if waits => self.note_sent(resent),
+            if waits {
+                // Not lost: it waits among the unconfirmed, as a delivery does, and is
+                // tried again on the next tick. In the queue it would hold up the rest.
+                let delivery_id = self.delivery_id_for(resent);
+                self.keep_unconfirmed(Unconfirmed {
+                    waiting: true,
+                    ..Unconfirmed::new(UnconfirmedRecord {
+                        notification_id: id.clone(),
+                        device: device.clone(),
+                        delivery_id,
+                        message: UnconfirmedMessage::Changed,
+                        live_tries: 0,
+                    })
+                });
+            } else if let Some(resent) = &resent {
                 // Nothing the device may see: a change sent before is done.
-                Some(resent) => self
-                    .unconfirmed
-                    .retain(|unconfirmed| &unconfirmed.sent.delivery_id != resent),
-                None if waits => self.queue_changed(id, device),
-                None => {}
+                self.unconfirmed
+                    .retain(|unconfirmed| &unconfirmed.sent.delivery_id != resent);
             }
             return;
         };
@@ -2369,11 +2386,6 @@ impl NotificationHub {
             });
             return;
         }
-        self.queue_changed(id, device);
-    }
-
-    /// Let a change wait in the queue of a device, once per notification.
-    fn queue_changed(&mut self, id: &NotificationId, device: &DeviceId) {
         let queue = self.queues.entry(device.clone()).or_default();
         // A queued change is built from the current state. A queued delivery
         // does not cover it: it is dropped when the notification is settled.
@@ -2870,6 +2882,8 @@ mod tests {
         inner: MemoryDirectory,
         failing: std::sync::atomic::AtomicBool,
         failing_lookups: std::sync::atomic::AtomicUsize,
+        /// Set while the admins cannot be read.
+        failing_admins: std::sync::atomic::AtomicBool,
     }
 
     impl FlakyDirectory {
@@ -2902,6 +2916,12 @@ mod tests {
             self.inner.web_apps_of(person)
         }
         fn admins(&self) -> Vec<PersonId> {
+            if self
+                .failing_admins
+                .load(std::sync::atomic::Ordering::SeqCst)
+            {
+                return Vec::new();
+            }
             self.inner.admins()
         }
         fn devices_of(&self, person: &PersonId) -> Vec<DeviceId> {
@@ -2931,6 +2951,7 @@ mod tests {
                 ),
             failing: std::sync::atomic::AtomicBool::new(true),
             failing_lookups: std::sync::atomic::AtomicUsize::new(0),
+            failing_admins: std::sync::atomic::AtomicBool::new(false),
         });
         let mut hub = NotificationHub::new(directory.clone(), Box::new(|| "n1".to_owned()));
         let monday = at(Weekday::Monday, 12);
@@ -2971,6 +2992,7 @@ mod tests {
                 .add_device(device("tablet"), "Tablet", None, false),
             failing: std::sync::atomic::AtomicBool::new(false),
             failing_lookups: std::sync::atomic::AtomicUsize::new(0),
+            failing_admins: std::sync::atomic::AtomicBool::new(false),
         });
         let mut count = 0;
         let mut hub = NotificationHub::new(
@@ -2997,7 +3019,7 @@ mod tests {
 
         // Nothing goes out while no device can be placed, also not to a browser that opens.
         directory.failing.store(true, SeqCst);
-        let (_, out) = hub.post(report, Timestamp(1), monday);
+        let (id, out) = hub.post(report, Timestamp(1), monday);
         assert!(out.is_empty());
         let web = device("web");
         assert!(hub.device_connected(&web, Timestamp(2), monday).is_empty());
@@ -3007,14 +3029,60 @@ mod tests {
         directory.failing.store(false, SeqCst);
         assert_eq!(reached(&hub.tick(Timestamp(4), monday)), ["phone", "web"]);
 
-        // A change that is sent again waits in the same way.
-        hub.device_disconnected(&web);
+        // What is sent again waits in the same way, also while the admins cannot be read.
+        // Another notification in the queue is not held up by it.
+        for (failing, time) in [(&directory.failing, 10), (&directory.failing_admins, 20)] {
+            hub.device_disconnected(&web);
+            hub.tell_changed(&id);
+            let mut plain = new_notification(ian(), "email");
+            plain.arrival_override = Some(Arrival::Silent);
+            hub.post_to_device(plain, web.clone(), Arrival::Sound, Timestamp(time), monday);
+            failing.store(true, SeqCst);
+            let out = hub.device_connected(&web, Timestamp(time + 1), monday);
+            assert_eq!(reached(&out), ["web"]);
+            assert!(matches!(&out[0].message,
+                OutgoingMessage::Delivered(sent) if sent.notification.notification_id != id));
+            failing.store(false, SeqCst);
+            let out = hub.tick(Timestamp(time + 2), monday);
+            assert_eq!(reached(&out), ["web"]);
+            assert!(matches!(&out[0].message,
+                OutgoingMessage::Changed(sent) if sent.notification.notification_id == id));
+            // The devices confirm everything.
+            hub.unconfirmed.clear();
+        }
+    }
+
+    #[test]
+    fn a_rule_that_does_not_count_for_a_report_does_not_make_the_fallback_silent() {
+        use std::sync::atomic::Ordering::SeqCst;
+        let directory = FlakyDirectory {
+            inner: MemoryDirectory::new()
+                .add_person(person("ian"), "Ian", true)
+                .add_device(device("phone"), "Phone", Some(person("ian")), true),
+            failing: std::sync::atomic::AtomicBool::new(false),
+            failing_lookups: std::sync::atomic::AtomicUsize::new(0),
+            failing_admins: std::sync::atomic::AtomicBool::new(false),
+        };
+        let mut silent = rule(RuleWhat::Everything, &["phone"], Arrival::Silent);
+        silent.owner = NotificationOwner::Household;
+        let mut hub = hub();
+        let mut report = new_notification(NotificationOwner::Household, "Feedback");
+        report.feedback_report_key = Some("r1".to_owned());
+        let id = hub.post(report, Timestamp(1), at(Weekday::Monday, 12)).0;
+        let routed = || {
+            route(
+                hub.notification(&id).unwrap(),
+                std::slice::from_ref(&silent),
+                &directory,
+                at(Weekday::Monday, 12),
+                false,
+                &BTreeSet::new(),
+            )
+        };
+        assert_eq!(routed(), [(device("phone"), Arrival::Silent)]);
+        // Whose the phone is cannot be read: the rule does not count.
         directory.failing.store(true, SeqCst);
-        assert!(hub.device_connected(&web, Timestamp(5), monday).is_empty());
-        directory.failing.store(false, SeqCst);
-        hub.device_disconnected(&web);
-        let again = hub.device_connected(&web, Timestamp(6), monday);
-        assert_eq!(reached(&again), ["web"]);
+        assert_eq!(routed(), [(device("phone"), Arrival::Sound)]);
     }
 
     #[test]
@@ -3218,6 +3286,8 @@ mod tests {
             Arc::new(
                 MemoryDirectory::new()
                     .add_person(person("ian"), "Ian", is_admin)
+                    // There is always an admin.
+                    .add_person(person("ana"), "Ana", true)
                     .add_device(device("phone"), "Phone", Some(person("ian")), true)
                     .add_web_app(device("web"), "Browser", person("ian")),
             )

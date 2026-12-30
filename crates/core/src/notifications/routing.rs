@@ -208,10 +208,24 @@ fn route_to_person(
             }
         }
     }
-    if !matched {
-        add_own_devices(&mut routes, person, directory, false, connected);
+    if matched {
+        return routes;
     }
-    routes
+    let mut fallback = Vec::new();
+    add_own_devices(&mut fallback, person, directory, false, connected);
+    add_after(fallback, routes)
+}
+
+/// The fallback, then what rules that did not keep it out added: a device in both
+/// arrives as the fallback says.
+fn add_after(
+    mut fallback: Vec<(DeviceId, Arrival)>,
+    by_rules: Vec<(DeviceId, Arrival)>,
+) -> Vec<(DeviceId, Arrival)> {
+    for (device, arrival) in by_rules {
+        add(&mut fallback, &device, arrival);
+    }
+    fallback
 }
 
 /// The people, other than the owner, that the matching rules hand a
@@ -337,17 +351,21 @@ fn route_by_rules(
     if matched {
         return routes;
     }
-    match &notification.owner {
-        NotificationOwner::Person { person } => {
-            add_own_devices(&mut routes, person, directory, also_to_desktops, connected);
-        }
-        NotificationOwner::Household => {
-            for admin in directory.admins() {
-                add_own_devices(&mut routes, &admin, directory, also_to_desktops, connected);
-            }
-        }
+    let people = match &notification.owner {
+        NotificationOwner::Person { person } => vec![person.clone()],
+        NotificationOwner::Household => directory.admins(),
+    };
+    let mut fallback = Vec::new();
+    for person in people {
+        add_own_devices(
+            &mut fallback,
+            &person,
+            directory,
+            also_to_desktops,
+            connected,
+        );
     }
-    routes
+    add_after(fallback, routes)
 }
 
 /// Add a person's phone, their open web apps, and their own desktops when those
