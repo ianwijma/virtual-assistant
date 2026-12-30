@@ -1,4 +1,5 @@
 import type { Bridge } from "@heem/bridge";
+import { usePlatform } from "../platform/PlatformProvider";
 import { deviceForm } from "../setup/device-form";
 import {
   type AdminConfirmation,
@@ -38,11 +39,13 @@ export function TabletAdminSection({
   /** Told when the sheet opens and closes, also when the settings close. */
   onSheetOpenChange?: (open: boolean) => void;
 }) {
+  const isWebApp = usePlatform().registrationForm() === "web_app";
   return (
     <AdminDangerSection
       bridge={bridge}
       reset={reset}
-      form={deviceForm()}
+      // A web app has words of its own for what did not work.
+      form={isWebApp ? "web_app" : deviceForm()}
       onSheetOpenChange={onSheetOpenChange}
       confirmation={confirmation}
       onConfirmationChange={onConfirmationChange}

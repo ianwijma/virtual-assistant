@@ -8,6 +8,7 @@ import {
   heading,
   isSetUpAsPersonal,
   setUpAsPersonal,
+  tryAgain,
   webAppAddress,
 } from "./webAppSteps";
 
@@ -164,11 +165,19 @@ test("a browser is set up as a personal and as a household device", async ({
 
       for (const when of ["approved", "opened once more"]) {
         const page = await openWebApp(household);
+        const idle = page.getByRole("button", { name: "Show the areas" });
+        await expect(idle, when).toBeVisible();
+        await expect(area(page, "Overview")).toHaveCount(0);
+        await idle.click();
+        await area(page, "Settings").click();
+        // Home is in reach, so only an admin may reset it.
         await expect(
-          page.getByText("Set up as a household device."),
-          when,
+          page.getByRole("button", { name: "For an admin" }),
         ).toBeVisible();
-        await expect(page.getByText("Connected.")).toBeVisible();
+        await expect(page.getByText("Reset this app")).toHaveCount(0);
+        await expect(page.getByText("Brightness")).toHaveCount(0);
+        await expect(tryAgain(page)).toHaveCount(0);
+        await expect(page).toHaveURL(address);
         await page.close();
       }
     });

@@ -41,13 +41,16 @@ function Frame({ children }: { children: ReactNode }) {
  */
 export function AwayFrame({
   bridge,
+  onReachHome,
   children,
 }: {
   bridge: Bridge;
+  /** As for `QuietProvider`. */
+  onReachHome?: () => void;
   children: ReactNode;
 }) {
   return (
-    <QuietProvider bridge={bridge}>
+    <QuietProvider bridge={bridge} onReachHome={onReachHome}>
       <Frame>{children}</Frame>
     </QuietProvider>
   );

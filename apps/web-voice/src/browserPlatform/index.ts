@@ -7,6 +7,7 @@ import type { BrowserSound } from "../sound/browserSound";
 import { browserSoundDevices } from "../sound/soundDevices";
 import { capabilities } from "./capabilities";
 import { createClosedCards } from "./closedCards";
+import { playNotificationSound } from "./notificationSound";
 import { openPage } from "./openPage";
 import { createPageAddresses, forgetAddress } from "./pageAddresses";
 import { createSystemNotifications } from "./systemNotifications";
@@ -60,6 +61,7 @@ export const browserPlatform: BrowserPlatform = {
   forgetPerson,
   pageAddresses: createPageAddresses(),
   systemNotifications,
+  playHouseholdNotificationSound: () => void playNotificationSound(),
   watchTappedNotification: tapped.watch,
   openPage,
   openCardPage: openPage,

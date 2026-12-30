@@ -130,6 +130,11 @@ export interface AppPlatform {
    * Only a browser has this.
    */
   systemNotifications?: SystemNotifications;
+  /**
+   * Plays the sound of a notification on a household page, which has none of the
+   * browser's own notifications. Silent where the browser allows no sound yet.
+   */
+  playHouseholdNotificationSound?(): void;
 
   reset: ResetApi;
   listening?: ListeningApi;

@@ -93,9 +93,9 @@ export function followSignIn(
   handlers: {
     show: (view: View) => void;
     /** Home greeted this browser, or could not be reached. */
-    onConnection: (householdName: string | undefined) => void;
-    /** Home signed this browser in on the open connection, as this device. */
-    onSignedIn: (deviceId: string) => void;
+    onConnection: (isReached: boolean) => void;
+    /** Home signed this browser in on the open connection. */
+    onSignedIn: () => void;
     /** A reset or a sign-out is noted, and goes on until the page loads anew. */
     isResetUnderWay: () => boolean;
     /** This page and the server are of versions that do not work together. */
@@ -268,9 +268,9 @@ export function followSignIn(
   };
 
   const onWelcome = (welcome: Messages["session.welcome"]) => {
-    handlers.onConnection(welcome.household_name);
+    handlers.onConnection(true);
     if (welcome.device) {
-      handlers.onSignedIn(welcome.device);
+      handlers.onSignedIn();
       openFirstScreen();
     } else if (!rejectsDevice(welcome)) return;
     else if (isSignedIn()) {
@@ -311,7 +311,7 @@ export function followSignIn(
     } else if (type === "session.connect_failed") {
       isConnected = false;
       isAnnounced = false;
-      handlers.onConnection(undefined);
+      handlers.onConnection(false);
       if (withdrawal) withdrawalFailed();
       if (view.at === "waiting") show({ ...view, isAnnounced });
       if (view.at === "starting") show({ at: "out_of_reach" });
@@ -321,8 +321,8 @@ export function followSignIn(
       if (!isSignedIn()) show({ at: "finish_set_up" });
     } else if (type === "signin.withdrawn") onWithdrawn();
     else if (type === "signin.granted") {
-      const { device, person } = body as Messages["signin.granted"];
-      handlers.onSignedIn(device);
+      const { person } = body as Messages["signin.granted"];
+      handlers.onSignedIn();
       // A device of the household has no person whose voice it could record.
       if (person && !isSignedIn()) openVoiceStep();
       else openFirstScreen();

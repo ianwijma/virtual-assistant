@@ -28,7 +28,13 @@ const OUT_OF_REACH_AFTER_MS = 10_000;
 export type HouseholdReset = Pick<
   DangerSettingsProps,
   "runner" | "deviceId" | "signedIn"
->;
+> & {
+  /**
+   * This page does not fit its server. Home is in reach then, so only an admin
+   * may reset, and on the page that fits: this one offers no dangerous action.
+   */
+  isPageOutdated?: boolean;
+};
 
 /** An admin's confirmation: a new object for each code, so its time restarts. */
 export type AdminConfirmation = { seconds: number };
@@ -42,7 +48,7 @@ export type AdminConfirmation = { seconds: number };
  */
 export function AdminDangerSection({
   bridge,
-  reset,
+  reset: { isPageOutdated, ...reset },
   form,
   onSheetOpenChange,
   confirmation,
@@ -137,7 +143,9 @@ export function AdminDangerSection({
           setAsking(true);
         })}
         {/* While the runner works it stays, whatever the connection does. */}
-        {confirmation || outOfReach || working ? (
+        {isPageOutdated && !working ? null : confirmation ||
+          outOfReach ||
+          working ? (
           <DangerSettings
             {...reset}
             adminConfirms
