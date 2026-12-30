@@ -32,6 +32,7 @@ import {
   serverOf,
 } from "./other-page";
 import { SERVER_PORT } from "./page-address";
+import { tellPageSpeed } from "./page-speed";
 import { HOUSEHOLD_HOST } from "./talking";
 import { receivedOf, trace } from "./waking";
 
@@ -95,18 +96,24 @@ const inWebAppBrowser = <T>(
 const addressOf = (server: TestServer) =>
   webAppAddress(server).replace("heem.invalid", HOUSEHOLD_HOST);
 
-const openAt = async (context: BrowserContext, address: string) => {
-  const tab = await context.newPage();
-  await tab.goto(address);
-  return tab;
-};
+const openAt = (context: BrowserContext, address: string) =>
+  test.step("a tab opens", async () => {
+    const tab = await context.newPage();
+    await tab.goto(address);
+    return tab;
+  });
 
 const setUpHomeOf = (browserType: BrowserType, server: TestServer) =>
-  inBrowser(
-    browserType,
-    async (context) => setUpHome(await openTab(context), server),
-    "set-up",
-  );
+  test.step("home is set up, in a browser of its own", () =>
+    inBrowser(
+      browserType,
+      async (context) => setUpHome(await openTab(context), server),
+      "set-up",
+    ));
+
+const setUpLaptop = (tab: Page, server: TestServer) =>
+  test.step("a person sets the browser up", () =>
+    setUpAsPersonal(tab, server, "Laptop"));
 
 /** An update or a step back of the server. */
 async function changeOver(server: TestServer, to: OtherPage) {
@@ -130,14 +137,17 @@ const keptPages = (tab: Page) =>
   }, CACHE_PREFIX);
 
 /** The browser has the page of this version, only that one, and uses it. */
-async function isKept(tab: Page, version: string) {
-  await expect
-    .poll(() => keptPages(tab), { timeout: KEEP_WAIT_MS })
-    .toEqual([{ version, files: expect.any(Number) }]);
-  await expect
-    .poll(() => tab.evaluate(() => navigator.serviceWorker.controller !== null))
-    .toBe(true);
-}
+const isKept = (tab: Page, version: string) =>
+  test.step("until the open page is kept", async () => {
+    await expect
+      .poll(() => keptPages(tab), { timeout: KEEP_WAIT_MS })
+      .toEqual([{ version, files: expect.any(Number) }]);
+    await expect
+      .poll(() =>
+        tab.evaluate(() => navigator.serviceWorker.controller !== null),
+      )
+      .toBe(true);
+  });
 
 /**
  * Asks for the worker that home has now. Gives how it ended, or nothing when the
@@ -168,8 +178,13 @@ const fetchWorker = (tab: Page) =>
   });
 
 /** Home has a newer page, and it is stored next to the one in use. */
-async function newerWaits(tab: Page, versions: string[]) {
-  await fetchWorker(tab);
+const newerWaits = (tab: Page, versions: string[]) =>
+  test.step("a newer page is fetched and stored", async () => {
+    await fetchWorker(tab);
+    await isWaiting(tab, versions);
+  });
+
+async function isWaiting(tab: Page, versions: string[]) {
   await expect
     .poll(
       async () => (await keptPages(tab)).map(({ version }) => version).sort(),
@@ -191,8 +206,10 @@ async function tryAgainAfterFault(tab: Page) {
   await tab.reload();
   await expect(heading(tab, "Heem could not start")).toBeVisible();
   await tab.evaluate((key) => sessionStorage.removeItem(key), NO_CORE_KEY);
-  await tryAgain(tab).click();
-  await expect(heading(tab, "Heem could not start")).toHaveCount(0);
+  await test.step("from Try again to the next page", async () => {
+    await Promise.all([tab.waitForEvent("load"), tryAgain(tab).click()]);
+    await expect(heading(tab, "Heem could not start")).toHaveCount(0);
+  });
 }
 
 /**
@@ -206,6 +223,9 @@ async function openPastWorker(context: BrowserContext, address: string) {
     tab.waitForEvent("load"),
     browser.send("Page.reload", { ignoreCache: true }),
   ]);
+  // Before that it still waits for the place, and gets it when the other tab loads
+  // anew: that one would then start no core.
+  await expect(heading(tab, "Heem is open in another tab")).toBeVisible();
   const isControlled = await tab.evaluate(async () => {
     Object.assign(window, { isBeforeChange: true });
     // The page asked for it before this, so it knows that there is one.
@@ -233,7 +253,9 @@ test("the web app opens without its server, and is replaced as a whole", async (
 
     const kept = await inWebAppBrowser(browserType, async (context) => {
       const tab = await openAt(context, address);
-      await setUpAsPersonal(tab, server, "Laptop");
+      await tellPageSpeed(tab, "the set-up");
+      await setUpLaptop(tab, server);
+      await tellPageSpeed(tab, "the app after the set-up");
       await isKept(tab, FIRST);
       const pages = await keptPages(tab);
 
@@ -286,6 +308,7 @@ test("the web app opens without its server, and is replaced as a whole", async (
       await test.step("also in a browser that was closed and opened", async () => {
         await expect(area(tab, "Overview")).toBeVisible();
         expect(await marksOf(tab)).toEqual(marked(FIRST));
+        await tellPageSpeed(tab, "the kept page");
       });
 
       await server.startAgain();
@@ -462,7 +485,7 @@ test("at an older home a browser goes back to its page only when nothing is set 
         const kept = await ofPerson.newPage();
         await trace(kept);
         await kept.goto(address);
-        await setUpAsPersonal(kept, server, "Laptop");
+        await setUpLaptop(kept, server);
         await isKept(kept, REAL_VERSION);
 
         await inWebAppBrowser(
