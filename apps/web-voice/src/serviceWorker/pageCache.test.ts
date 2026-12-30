@@ -65,6 +65,7 @@ function fakeCaches() {
     put: async (address: string, response: Response) => {
       kept.set(address, response);
     },
+    delete: async (address: string) => kept.delete(address),
   });
   const caches = {
     has: async (name: string) => all.has(name),
@@ -110,13 +111,23 @@ function fakeHome(files: Files) {
 const first = { "index.html": "page 1", "assets/a.js": "code 1" };
 const second = { "index.html": "page 2", "assets/b.js": "code 2" };
 
-/** The answer for this file, and what the worker did after it. */
-async function ask(page: ReturnType<typeof createPageCache>, path: string) {
+/** The answer for this file in this tab, once the worker is done after it. */
+async function ask(
+  page: ReturnType<typeof createPageCache>,
+  path: string,
+  tab = "tab",
+) {
   const work: Promise<unknown>[] = [];
   const request = new Request(new URL(path, SCOPE));
-  const response = await page.answer(request, path, (one) => work.push(one));
+  const asking =
+    path === "index.html"
+      ? { clientId: "", resultingClientId: tab }
+      : { clientId: tab, resultingClientId: "" };
+  const response = await page.answer(request, path, asking, (one) =>
+    work.push(one),
+  );
   await Promise.all(work);
-  return response.text();
+  return response.type === "error" ? "network error" : response.text();
 }
 
 test("a page is kept whole and works without home, or not at all", async () => {
@@ -140,6 +151,7 @@ test("a page is kept whole and works without home, or not at all", async () => {
   const part = await page.answer(
     new Request(`${SCOPE}assets/a.js`, { headers: { range: "bytes=2-3" } }),
     "assets/a.js",
+    { clientId: "tab", resultingClientId: "" },
     () => {},
   );
   expect(part.status).toBe(206);
@@ -147,7 +159,7 @@ test("a page is kept whole and works without home, or not at all", async () => {
   expect(await part.text()).toBe("de");
 });
 
-test("only a newer page that is whole keeps an older one out", async () => {
+test("only a newer page that is in use keeps an older one out", async () => {
   const { all, caches } = fakeCaches();
   const newer = createPageCache(buildOf("1.0.1", second), SCOPE, {
     caches,
@@ -157,19 +169,25 @@ test("only a newer page that is whole keeps an older one out", async () => {
     caches,
     fetch: fakeHome(first).get,
   });
-  await caches.open("heem.web-app.page.1.0.1");
-  expect(await older.keepsNewer()).toBe(false);
+  await older.store();
+  await older.noteActive();
+  // It is stored, and only waits.
   await newer.store();
-  expect(await older.keepsNewer()).toBe(true);
-  expect(await newer.keepsNewer()).toBe(false);
+  expect(await older.isOlderThanActive()).toBe(false);
+  expect(await newer.isOlderThanActive()).toBe(false);
+  await newer.noteActive();
+  expect(await older.isOlderThanActive()).toBe(true);
 
   await caches.open("of the admin panel");
-  await older.store();
   await newer.deleteOthers();
-  expect([...all.keys()]).toEqual([
+  expect([...all.keys()].sort()).toEqual([
+    "heem.web-app.active-page",
     "heem.web-app.page.1.0.1",
     "of the admin panel",
   ]);
+  // One that was dropped keeps nobody out.
+  await caches.delete("heem.web-app.page.1.0.1");
+  expect(await older.isOlderThanActive()).toBe(false);
 });
 
 test("what went missing comes from home, and the page is whole again", async () => {
@@ -191,6 +209,16 @@ test("what went missing comes from home, and the page is whole again", async () 
   expect(await ask(page, "assets/a.js")).toBe("code 1");
   expect(await page.isWhole()).toBe(true);
 
+  // One whose body cannot be read is as good as missing.
+  const unreadable = new ReadableStream({
+    start: (controller) => controller.error(new Error("unreadable")),
+  });
+  kept?.set(`${SCOPE}assets/a.js`, new Response(unreadable));
+  expect(await ask(page, "assets/a.js")).toBe("code 1");
+  home.isOff = true;
+  expect(await ask(page, "assets/a.js")).toBe("code 1");
+  home.isOff = false;
+
   // The browser deleted the whole cache, and the worker stayed.
   all.clear();
   expect(await ask(page, "index.html")).toBe("page 1");
@@ -205,12 +233,16 @@ test("a page that home cannot make whole any more is dropped", async () => {
     fetch: get,
   });
   await page.store();
+  expect(await ask(page, "index.html", "old tab")).toBe("page 1");
   const [kept] = all.values();
   kept?.delete(`${SCOPE}assets/a.js`);
-  home.files = second;
-  await ask(page, "assets/a.js");
+  // The same name with other words, as the script of the core has.
+  home.files = { ...second, "assets/a.js": "code 2" };
+  expect(await ask(page, "assets/a.js", "old tab")).toBe("network error");
   expect(all.size).toBe(0);
-  // From now on each page comes from home, and is not kept as this one.
-  expect(await ask(page, "index.html")).toBe("page 2");
+  expect(await ask(page, "assets/a.js", "old tab")).toBe("network error");
+  // From now on each page comes from home with its files, and is not kept.
+  expect(await ask(page, "index.html", "new tab")).toBe("page 2");
+  expect(await ask(page, "assets/a.js", "new tab")).toBe("code 2");
   expect(all.size).toBe(0);
 });

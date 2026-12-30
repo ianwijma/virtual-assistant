@@ -1,7 +1,8 @@
 // The page of one build, whole in a cache of its own. Only files on the list of
 // the build ever go in, each with its hash checked, so nothing of a person does
 // and two versions never mix.
-import { PAGE_CACHE_PREFIX } from "./keptPageMessages";
+import { INDEX_FILE } from "./keptAddresses";
+import { ACTIVE_PAGE_CACHE, PAGE_CACHE_PREFIX } from "./keptPageMessages";
 import { isOlderVersion } from "./versionOrder";
 
 /** `hash`: as in the `integrity` of a fetch. */
@@ -15,10 +16,19 @@ export type PageBuild = {
 };
 
 const FETCHES_AT_ONCE = 6;
+/** For one file. The largest is 6 MB. */
+const FETCH_WAIT_MS = 60_000;
 
 /** Goes in last, with the version: a cache without it was never whole. */
 const RECORD_PATH = "kept-page-record";
 type PageRecord = { version: string };
+
+/** In `ACTIVE_PAGE_CACHE`: the build whose worker took over last. */
+const ACTIVE_PATH = "active-page-note";
+type ActiveNote = Pick<PageBuild, "version" | "buildId">;
+
+/** The tab that asks for a file, and the one that opens with it. */
+export type AskingTab = { clientId: string; resultingClientId: string };
 
 async function hashOf(response: Response) {
   const digest = await crypto.subtle.digest(
@@ -101,7 +111,10 @@ export function createPageCache(
           cache: "no-store",
           redirect: "error",
           integrity: file.hash,
-          signal: stop.signal,
+          signal: AbortSignal.any([
+            stop.signal,
+            AbortSignal.timeout(FETCH_WAIT_MS),
+          ]),
         });
         if (!response.ok) throw new Error(`${file.path}: ${response.status}`);
         await cache.put(address, response);
@@ -147,17 +160,35 @@ export function createPageCache(
     return repairing;
   };
 
-  /** What home gave for a file that is missing here. */
-  const learnFrom = async (response: Response, path: string) => {
-    const isGone = response.status === 404 || response.status === 410;
-    // A redirect, a part or a fault says nothing about the file.
-    if (!isGone && response.status !== 200) return;
-    if (isGone || (await hashOf(response)) !== hashes.get(path)) {
-      // Home has another build, and this one cannot be made whole any more: the
-      // next page comes from home.
-      await caches.delete(cacheName);
-    } else await repair();
+  /** Read to its end first: an answer that breaks off cannot be taken back. */
+  const readKept = async (path: string) => {
+    try {
+      const cache = await openExisting(cacheName);
+      const kept = await cache?.match(addressOf(path), { ignoreVary: true });
+      if (!kept) return undefined;
+      const { status, headers } = kept;
+      return new Response(await kept.arrayBuffer(), { status, headers });
+    } catch {
+      // The browser cannot read it. Home has it, and it is stored again.
+      const cache = await openExisting(cacheName).catch(() => undefined);
+      await cache?.delete(addressOf(path)).catch(() => {});
+      return undefined;
+    }
   };
+
+  /** Whether home's file is the one of this build. A fault does not say so. */
+  const judge = async (response: Response, path: string) => {
+    if (response.status === 404 || response.status === 410) return "other";
+    if (response.status !== 200) return "unknown";
+    const isSame = (await hashOf(response.clone())) === hashes.get(path);
+    return isSame ? "same" : "other";
+  };
+
+  /**
+   * The tabs that have the page of this build. The browser may stop the worker,
+   * which then forgets them.
+   */
+  const ownTabs = new Set<string>();
 
   return {
     isListed: (path: string) => hashes.has(path),
@@ -165,15 +196,24 @@ export function createPageCache(
     store,
     repair,
 
-    /** Whether another cache has the whole page of a newer version. */
-    async keepsNewer() {
-      for (const name of await otherCaches()) {
-        const record = await recordOf(name);
-        if (record && isOlderVersion(build.version, record.version)) {
-          return true;
-        }
-      }
-      return false;
+    /** Only the page in use counts: one that never took over keeps nobody out. */
+    async isOlderThanActive() {
+      const cache = await openExisting(ACTIVE_PAGE_CACHE);
+      const note = await cache?.match(addressOf(ACTIVE_PATH));
+      if (!note) return false;
+      const { version, buildId } = (await note.json()) as ActiveNote;
+      return (
+        isOlderVersion(build.version, version) &&
+        // A page that was dropped keeps nobody out either.
+        Boolean(await recordOf(`${PAGE_CACHE_PREFIX}${buildId}`))
+      );
+    },
+
+    async noteActive() {
+      const { version, buildId } = build;
+      const note: ActiveNote = { version, buildId };
+      const cache = await caches.open(ACTIVE_PAGE_CACHE);
+      await cache.put(addressOf(ACTIVE_PATH), Response.json(note));
     },
 
     async deleteOthers() {
@@ -187,18 +227,40 @@ export function createPageCache(
     async answer(
       request: Request,
       path: string,
+      asking: AskingTab,
       later: (work: Promise<unknown>) => void,
     ): Promise<Response> {
-      try {
-        const cache = await openExisting(cacheName);
-        const kept = await cache?.match(addressOf(path), { ignoreVary: true });
-        if (kept) return await partOf(request, kept);
-      } catch {
-        // The browser cannot read it: home can still answer.
+      const isIndex = path === INDEX_FILE;
+      const isOwn = () => {
+        if (isIndex && asking.resultingClientId) {
+          ownTabs.add(asking.resultingClientId);
+        }
+      };
+      const kept = await readKept(path);
+      if (kept) {
+        isOwn();
+        return partOf(request, kept);
       }
-      const response = await browser.fetch(request);
-      later(learnFrom(response.clone(), path).catch(() => {}));
-      return response;
+      if (!isIndex && !ownTabs.has(asking.clientId)) {
+        const record = await recordOf(cacheName).catch(() => undefined);
+        // No page is kept here, so this tab has home's, and gets home's files.
+        if (!record) return browser.fetch(request);
+      }
+      // Whole, so that it can be checked. A page may be sent on elsewhere.
+      const response = await (isIndex
+        ? browser.fetch(request)
+        : browser.fetch(addressOf(path), { cache: "no-store" }));
+      const found = await judge(response, path);
+      if (found === "unknown") return response;
+      if (found === "same") {
+        isOwn();
+        later(repair().catch(() => {}));
+        return partOf(request, response);
+      }
+      // Home has another build, and this one cannot be made whole any more. From
+      // now on each page comes from home, with all its files.
+      await caches.delete(cacheName);
+      return isIndex ? response : Response.error();
     },
   };
 }

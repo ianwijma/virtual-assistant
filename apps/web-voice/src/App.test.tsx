@@ -200,6 +200,7 @@ async function openPage(
   const loadAnew = vi.fn();
   const keptPage = {
     ...browserPlatform.keptPage,
+    keep: vi.fn(),
     lookForNewer: vi.fn(async () => {}),
     loadNewest: vi.fn(async () => {}),
     forget: vi.fn(async () => {}),
@@ -292,7 +293,7 @@ const openHouseholdSettings = async () => {
 };
 
 test("the set-up shows once home has nothing left to set up itself", async () => {
-  const { say, answers } = await openPage();
+  const { say, answers, keptPage } = await openPage();
   expect(title()).toBe("Heem");
   await say("session.connect_failed", {});
   expect(title()).toBe("Home cannot be reached");
@@ -300,9 +301,11 @@ test("the set-up shows once home has nothing left to set up itself", async () =>
   // The answer that says so was lost with its connection.
   await say(...welcome());
   expect(title()).toBe("Home cannot be reached");
+  expect(keptPage.keep).not.toHaveBeenCalled();
   answers["signin.methods_read"] = ["signin.methods", { has_google: false }];
   await say(...welcome());
   expect(title()).toBe("Hello");
+  expect(keptPage.keep).toHaveBeenCalled();
   await press("Get started");
   expect(title()).toBe("Whose device is this?");
 });
@@ -315,6 +318,7 @@ test("before the first set-up of home is finished there is only a message", asyn
   expect(title()).toBe("Finish setting up Heem");
   // The next page has to come from home, which sends it on.
   expect(keptPage.forget).toHaveBeenCalled();
+  expect(keptPage.keep).not.toHaveBeenCalled();
   await say("signin.methods", { has_google: false });
   expect(title()).toBe("Finish setting up Heem");
   expect(loadAnew).not.toHaveBeenCalled();
@@ -1528,7 +1532,7 @@ test.each([
     expect(open).toHaveBeenCalledTimes(2);
   } else if (reason === "other") {
     await press("Try again");
-    expect(keptPage.loadNewest).toHaveBeenCalledOnce();
+    expect(keptPage.loadNewest).toHaveBeenCalledWith({ isBroken: true });
   } else {
     await press("Try again");
     expect(loadAnew).toHaveBeenCalledOnce();

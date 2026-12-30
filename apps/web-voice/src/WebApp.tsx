@@ -42,6 +42,14 @@ import type { TabPlace } from "./tabPlace";
 /** How long the first welcome may take, as in the admin panel. */
 export const START_WAIT_MS = 15_000;
 
+/** These show only once the server's own first set-up is finished. */
+const KEEPS_PAGE: readonly View["at"][] = [
+  "set_up",
+  "waiting",
+  "voice_step",
+  "first",
+];
+
 /** How far this page is with its server. */
 type Connection =
   | "connecting"
@@ -281,6 +289,7 @@ export function WebApp({
           // Once that is finished, home sends the page on to the household's
           // address. A page that is kept at this one would never ask it.
           if (next.at === "finish_set_up") void keptPage.forget();
+          else if (KEEPS_PAGE.includes(next.at)) keptPage.keep();
           // It rings only where it can show: not after home removed this browser.
           const isLeaving = next.at !== "first" || resetRules.isNoted();
           ringing?.follow(isLeaving ? undefined : next.setUpAs);
@@ -352,7 +361,13 @@ export function WebApp({
 
   // The server has the page that fits it. A plain reload gives the kept one.
   const loadNewest = () => void keptPage.loadNewest();
-  if (ended === "broken") return <CouldNotStart onTryAgain={loadNewest} />;
+  if (ended === "broken") {
+    return (
+      <CouldNotStart
+        onTryAgain={() => void keptPage.loadNewest({ isBroken: true })}
+      />
+    );
+  }
 
   const needsNewPage = isUpdateNeeded || connection === "silent";
   const tryAgain = () => {
