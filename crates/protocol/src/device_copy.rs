@@ -700,9 +700,10 @@ pub struct DeviceWaitingChange {
 /// `device_copy.sync_state_read`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 pub struct DeviceSyncState {
-    /// When the copy was last up to date: now while signed in on a live
-    /// connection, the moment that connection ended after it. Absent when the
-    /// device has not signed in since the app started.
+    /// When the copy was last up to date: now while a connection follows home,
+    /// which it does once home has sent everything on it and while nothing of
+    /// it is missed. Else the last such time that was kept, also from before
+    /// the app started. Absent when there never was one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub copy_up_to_date_at: Option<Timestamp>,
