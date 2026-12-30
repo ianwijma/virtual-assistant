@@ -12,7 +12,10 @@ import { keptChoice } from "./keptChoice";
 import { playNotificationSound } from "./notificationSound";
 import { openPage } from "./openPage";
 import { createPageAddresses, forgetAddress } from "./pageAddresses";
-import { createSystemNotifications } from "./systemNotifications";
+import {
+  type BrowserSystemNotifications,
+  createSystemNotifications,
+} from "./systemNotifications";
 import { createTappedNotifications } from "./tappedNotifications";
 import {
   type BrowserListening,
@@ -57,6 +60,7 @@ export type BrowserPlatform = AppPlatform & {
    * something of the last person.
    */
   forgetPerson(): Promise<void>;
+  systemNotifications: BrowserSystemNotifications;
 };
 
 export const browserPlatform: BrowserPlatform = {

@@ -16,6 +16,14 @@ export type ShownData = { notificationId: string };
 export const tagOf = (notificationId: string) =>
   `heem.notification.${notificationId}`;
 
+const RING_PREFIX = "ring.";
+
+/** The id of a ring that the page shows itself. Home has no notification of it. */
+export const shownIdOfRing = (id: string) => `${RING_PREFIX}${id}`;
+
+export const isShownRing = (notificationId: string) =>
+  notificationId.startsWith(RING_PREFIX);
+
 /** What `showNotification` takes beside the title. */
 export type ShownOptions = NotificationOptions & {
   data: ShownData;

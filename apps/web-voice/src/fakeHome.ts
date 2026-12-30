@@ -153,6 +153,10 @@ export const fakeHomeAnswers: Record<string, [type: string, body: object]> = {
   ],
   "device_copy.lists_read": ["device_copy.lists", { lists, ended_shares: [] }],
   "device_copy.timers_read": ["device_copy.timers", { timers }],
+  "device_copy.timer_rings_read": [
+    "device_copy.timer_rings",
+    { rings: [], has_timer_to_ring: true },
+  ],
   "conversations.list": [
     "conversations.page",
     { conversations, has_more: false },

@@ -1,13 +1,21 @@
 import { AppFrame, type startAppFrame } from "@heem/app-frame";
 import { PlatformProvider } from "@heem/app-frame/platform";
 import { type MediaRelay, usePlayback } from "@heem/screens";
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import {
   browserFullScreen,
   type FramePlatform,
   screenNoticeAnswer,
 } from "./browserPlatform";
 import { forgetAddress } from "./browserPlatform/pageAddresses";
+import { RingNotice, TimerRings } from "./ringing/TimerRings";
+import { type TimerRinging, withoutRings } from "./ringing/timerRinging";
 import { ScreenNotice } from "./ScreenNotice";
 import { createScreenLock, type ScreenLock } from "./screenLock";
 import type { SetUpAs } from "./session";
@@ -70,6 +78,7 @@ export function BrowserFrame({
   wiring,
   platform,
   sound,
+  ringing,
   onReachHome,
   isPageOutdated,
 }: {
@@ -77,12 +86,19 @@ export function BrowserFrame({
   wiring: ReturnType<typeof startAppFrame>;
   platform: FramePlatform;
   sound: BrowserSound;
+  ringing: TimerRinging;
   /** Given while only another page can reach home. */
   onReachHome?: () => void;
   /** This page and the server are of versions that do not work together. */
   isPageOutdated: boolean;
 }) {
   const { bridge, feed } = wiring.notificationHub;
+  // A ring for this page has its own card and sound.
+  const feedOfCards = useMemo(() => withoutRings(feed), [feed]);
+  const { rings, needsTouchFirst } = useSyncExternalStore(
+    ringing.subscribe,
+    ringing.get,
+  );
   const { webAppListening } = platform;
   const isHousehold = setUpAs === "household";
   const { playback } = usePlayback(bridge, mediaRelay);
@@ -120,7 +136,7 @@ export function BrowserFrame({
         setUpAs={setUpAs}
         isPageOutdated={isPageOutdated}
         wiring={wiring}
-        feed={feed}
+        feed={feedOfCards}
         playback={playback}
         onCard={onCard}
         onReachHome={onReachHome}
@@ -131,6 +147,12 @@ export function BrowserFrame({
             ? noticeOf("needs_touch", webAppListening.readAtTouch)
             : noticeOf(wakeWordProblem)
         }
+        ringNotice={
+          // The bar of a call may wait for the same touch.
+          needsTouchFirst && !problem ? (
+            <RingNotice onTurnOn={ringing.turnOnSound} />
+          ) : undefined
+        }
         idleNotice={
           screen.isToTell ? (
             <ScreenNotice onOk={screen.acknowledge} />
@@ -140,6 +162,7 @@ export function BrowserFrame({
           problem && problem !== "no_sound" ? noMicrophone : undefined
         }
       />
+      <TimerRings rings={rings} isHousehold={isHousehold} answers={ringing} />
     </PlatformProvider>
   );
 }

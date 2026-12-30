@@ -8,6 +8,7 @@ import type {
 import type { Notification, NotificationDelivered } from "@heem/bridge";
 import {
   SERVICE_WORKER_FILE,
+  shownIdOfRing,
   shownOptions,
   tagOf,
 } from "../serviceWorker/shownNotification";
@@ -98,22 +99,39 @@ async function close(registration: ServiceWorkerRegistration, tag?: string) {
 
 const titleOf = ({ title, source_name }: Notification) => title || source_name;
 
-function draw(
+const draw = (
   registration: ServiceWorkerRegistration,
-  notification: Notification,
+  { id, title, body }: { id: string; title: string; body: string },
   how: { isSilent: boolean; alertsAgain: boolean },
-) {
-  return registration.showNotification(
-    titleOf(notification),
-    shownOptions(notification.notification_id, {
-      body: notification.body,
+) =>
+  registration.showNotification(
+    title,
+    shownOptions(id, {
+      body,
       icon: `${import.meta.env.BASE_URL}apple-touch-icon.png`,
       ...how,
     }),
   );
-}
+
+const wordsOf = (notification: Notification) => ({
+  id: notification.notification_id,
+  title: titleOf(notification),
+  body: notification.body,
+});
+
+/** An alarm or a timer that rings on this page. `id`: the occurrence. */
+export type SystemRing = {
+  id: string;
+  title: string;
+  body: string;
+  /** The alarm itself is heard. */
+  isSilent: boolean;
+};
 
 export type BrowserSystemNotifications = SystemNotifications & {
+  /** Shows it where they are on, while the page is not in view. */
+  showRing(ring: SystemRing): void;
+  takeDownRing(id: string): void;
   /** Takes down all of them and forgets the choice. It never rejects. */
   takeDownAll(): Promise<void>;
 };
@@ -237,7 +255,7 @@ export function createSystemNotifications(
         } else if (state() === "on" && !browser?.isInView()) {
           // Not every browser knows `renotify`: a new one always alerts.
           await close(registration, tagOf(notification_id));
-          await draw(registration, notification, {
+          await draw(registration, wordsOf(notification), {
             isSilent: arrival === "silent",
             alertsAgain: true,
           });
@@ -261,7 +279,7 @@ export function createSystemNotifications(
             one.body !== notification.body,
         );
         if (!isOld) return;
-        await draw(registration, notification, {
+        await draw(registration, wordsOf(notification), {
           isSilent: true,
           alertsAgain: false,
         });
@@ -269,6 +287,16 @@ export function createSystemNotifications(
     },
     takeDown(notificationId) {
       inTurn((registration) => close(registration, tagOf(notificationId)));
+    },
+    showRing({ id, isSilent, ...words }) {
+      inTurn(async (registration) => {
+        if (state() !== "on" || browser?.isInView()) return;
+        const ring = { id: shownIdOfRing(id), ...words };
+        await draw(registration, ring, { isSilent, alertsAgain: !isSilent });
+      });
+    },
+    takeDownRing(id) {
+      inTurn((registration) => close(registration, tagOf(shownIdOfRing(id))));
     },
     async takeDownAll() {
       isOver = true;

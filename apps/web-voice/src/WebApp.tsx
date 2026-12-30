@@ -29,10 +29,13 @@ import {
 } from "./messages";
 import { clearBrowser, isResetNoted, noteReset } from "./reset/clearBrowser";
 import { createResetRules } from "./reset/resetRules";
+import { createTimerRinging, type TimerRinging } from "./ringing/timerRinging";
 import { SettingsPage } from "./SettingsPage";
 import { followSignIn, type Session, type SetUpAs, type View } from "./session";
 import { type BrowserSound, createBrowserSound } from "./sound/browserSound";
 import { keepsMicrophone } from "./sound/keepsMicrophone";
+import { createRingPlayer } from "./sound/ringPlayer";
+import { openRingSpeaker } from "./sound/ringSpeaker";
 import { browserSoundDevices } from "./sound/soundDevices";
 import type { TabPlace } from "./tabPlace";
 
@@ -86,7 +89,7 @@ export function WebApp({
   core: WebAppCore;
   platform: BrowserPlatform;
 }) {
-  const { loadAnew, forgetPerson } = platform;
+  const { loadAnew, forgetPerson, systemNotifications } = platform;
   const [connection, setConnection] = useState<Connection>("connecting");
   const [view, setView] = useState<View>({ at: "starting" });
   const [isUpdateNeeded, setIsUpdateNeeded] = useState(false);
@@ -97,6 +100,7 @@ export function WebApp({
     wiring: ReturnType<typeof startAppFrame>;
     framePlatform: FramePlatform;
     sound: BrowserSound;
+    ringing: TimerRinging;
   }>();
   // Set while home has this browser signed in on the open connection.
   const [isSignedIn, setIsSignedIn] = useState(false);
@@ -126,6 +130,7 @@ export function WebApp({
     let isHousehold = false;
     let bridge: Bridge | undefined;
     let sound: BrowserSound | undefined;
+    let ringing: TimerRinging | undefined;
     isRemoved.current = false;
     const resetRules = createResetRules({
       isHousehold: () => isHousehold,
@@ -140,7 +145,10 @@ export function WebApp({
     const end = () => {
       if (isDone) return false;
       isDone = true;
-      // First, so that the microphone's way to the core ends while it is there.
+      // Before the bridge: the core hears that nothing rings here any more.
+      ringing?.close();
+      // Before it too, so that the microphone's way to the core ends while it is
+      // there.
       sound?.close();
       bridge?.close();
       resetRules.stop();
@@ -211,6 +219,20 @@ export function WebApp({
         openedBridge.close();
         return;
       }
+      const placeOfTurn = {
+        isSure: () => place.isSure(turn),
+        has: () => place.has(turn),
+        isHere: () => {
+          const now = place.get();
+          return now.at === "here" && now.turn === turn;
+        },
+        subscribe: place.subscribe,
+      };
+      const ringPlayer = createRingPlayer({
+        openSpeaker: openRingSpeaker,
+        page: document,
+        place: placeOfTurn,
+      });
       // Its bridge is the one for everything from here on: it has to see each
       // message of a call. Outside a call it does nothing.
       sound = createBrowserSound({
@@ -218,8 +240,9 @@ export function WebApp({
         core: openedBridge.sound,
         devices: browserSoundDevices,
         page: document,
-        place: { isSure: () => place.isSure(turn), subscribe: place.subscribe },
+        place: placeOfTurn,
         capabilities,
+        ringPlayer,
         keepsMicrophone: keepsMicrophone(navigator),
       });
       bridge = sound.bridge;
@@ -228,11 +251,26 @@ export function WebApp({
       });
       // Both listen from here on, before the core's first message is read.
       const framePlatform = platformOfFrame(platform, {
-        reset: { begin: resetRules.begin, restart },
+        reset: {
+          begin: async (...asked) => {
+            await resetRules.begin(...asked);
+            // Nothing of who is leaving rings, also while the reset still runs.
+            ringing?.follow(undefined);
+          },
+          restart,
+        },
         bridge,
         sound,
       });
       const wiring = startAppFrame(bridge, framePlatform);
+      ringing = createTimerRinging({
+        bridge,
+        feed: wiring.notificationHub.feed,
+        player: ringPlayer,
+        page: document,
+        place: placeOfTurn,
+        systemNotifications,
+      });
       session.current = followSignIn(bridge, platform, {
         show: (next) => {
           if (isDone) return;
@@ -240,6 +278,9 @@ export function WebApp({
             isHousehold = next.setUpAs === "household";
             setSetUpAs(next.setUpAs);
           }
+          // It rings only where it can show: not after home removed this browser.
+          const isLeaving = next.at !== "first" || resetRules.isNoted();
+          ringing?.follow(isLeaving ? undefined : next.setUpAs);
           setView(next);
         },
         onConnection: (isReached) => {
@@ -267,7 +308,7 @@ export function WebApp({
         isResetUnderWay: resetRules.isNoted,
         onUnreadable: breakDown,
       });
-      setOpened({ bridge, wiring, framePlatform, sound });
+      setOpened({ bridge, wiring, framePlatform, sound, ringing });
     }, breakDown);
     const deadline = setTimeout(
       () => setConnection((now) => (now === "connecting" ? "silent" : now)),
@@ -278,7 +319,16 @@ export function WebApp({
       clearTimeout(deadline);
       end();
     };
-  }, [core, platform, loadAnew, forgetPerson, clearAndLoadAnew, place, turn]);
+  }, [
+    core,
+    platform,
+    loadAnew,
+    forgetPerson,
+    systemNotifications,
+    clearAndLoadAnew,
+    place,
+    turn,
+  ]);
 
   if (ended === "damaged") {
     return (
@@ -325,6 +375,7 @@ export function WebApp({
         wiring={opened.wiring}
         platform={opened.framePlatform}
         sound={opened.sound}
+        ringing={opened.ringing}
         onReachHome={needsNewPage ? loadAnew : undefined}
         isPageOutdated={isUpdateNeeded}
       />

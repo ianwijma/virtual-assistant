@@ -351,7 +351,7 @@ An open page rings from its own copy, with or without home. The rules are in
 
 - **On a personal page it covers the whole screen** (decision 2766), as over
   the lock screen of a phone: the time in a ring, the name below it, and
-  Snooze and Stop at the bottom.
+  Snooze and Stop at the bottom. It is dark, also on a light page.
 - **On a household page it is a card at the top** with Snooze and Stop, over
   every screen, next to the bar with Stop on the idle screen (decision 2767).
 - **While the browser makes no sound it says "Touch the screen to hear it"**
@@ -363,9 +363,17 @@ An open page rings from its own copy, with or without home. The rules are in
   ring here after one touch.", with the button "Turn on sound". It shows only
   while an alarm or a timer is set to ring on this page. Any touch on the page
   takes it away.
-- **A page that is open but not in view shows the browser's own notification
-  too** (decision 2771), on a personal page where notifications are on.
+- **A page that is open but not in view rings too,** where the browser lets it,
+  and shows the browser's own notification (decision 2771), on a personal page
+  where notifications are on.
 - **Only the tab that has the web app rings.**
+- **It sounds for 5 minutes at most,** as on the desktop. What shows stays until
+  somebody stops it.
+- **After a sleep the page first hears from home what happened.** An alarm that
+  was due meanwhile may have rung on another device. It is held back until the
+  copy has caught up, or for 15 seconds when home does not answer.
+- **A household page also rings for another device that was silent.** Home sends
+  it that ring, and it shows and sounds in the same way.
 
 ## iPhone and iPad
 

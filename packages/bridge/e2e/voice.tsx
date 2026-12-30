@@ -51,6 +51,8 @@ const sound = createBrowserSound({
   // There is no other tab.
   place: { isSure: () => true, subscribe: () => () => {} },
   capabilities: { screen: true, text_input: true, web_app: true },
+  // Nothing rings on this page.
+  ringPlayer: { canRingNow: () => false, subscribe: () => () => {} },
   keepsMicrophone: false,
 });
 const { bridge } = sound;

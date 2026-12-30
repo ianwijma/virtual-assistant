@@ -219,6 +219,11 @@ export type AppFrameProps = Pick<
   setUpAs?: "personal" | "household";
   /** See `HouseholdReset`. */
   isPageOutdated?: boolean;
+  /**
+   * The device rings only after a touch. It stands in the place of
+   * `wakeWordNotice`, which goes before it: one touch settles both.
+   */
+  ringNotice?: ReactNode;
   /** See `TabletRoot`. */
   idleNotice?: ReactNode;
   /** Goes through the set-up by itself. */
@@ -244,6 +249,7 @@ export function AppFrame({
   assistantWindow,
   callNotice,
   wakeWordNotice,
+  ringNotice,
   idleNotice,
   // What the app around the frame knows of the sound of a call.
   listeningNow: soundOfCall,
@@ -916,7 +922,7 @@ export function AppFrame({
               listeningNow={listeningNow}
               soundOfCall={soundOfCall}
               callNotice={callNotice}
-              wakeWordNotice={wakeWordNotice}
+              wakeWordNotice={wakeWordNotice ?? ringNotice}
               idleNotice={idleNotice}
               onReachHome={onReachHome}
               playback={playback}
@@ -938,7 +944,7 @@ export function AppFrame({
               assistantWindow={assistantWindow}
               onReachHome={onReachHome}
               callNotice={callNotice}
-              wakeWordNotice={wakeWordNotice}
+              wakeWordNotice={wakeWordNotice ?? ringNotice}
               listeningNow={soundOfCall}
               playback={playback}
               onCard={onCard}

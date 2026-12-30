@@ -5,6 +5,7 @@
 import type { Bridge, Capabilities, MessageId, Messages } from "@heem/bridge";
 import type { CoreSound, Recorded, TakeKind } from "@heem/bridge/core-sound";
 import { TOUCHES } from "../touches";
+import type { RingPlayer } from "./ringPlayer";
 import {
   MicrophoneError,
   type MicrophoneFailure,
@@ -90,6 +91,7 @@ export function createBrowserSound({
   page,
   place,
   capabilities,
+  ringPlayer,
   keepsMicrophone,
 }: {
   bridge: Bridge;
@@ -106,6 +108,11 @@ export function createBrowserSound({
   };
   /** What this browser says it can do while it has no sound. */
   capabilities: Capabilities;
+  /**
+   * Whether an alarm would be heard now. It has a sound of its own, and is told
+   * here since home takes all capabilities in one message.
+   */
+  ringPlayer: Pick<RingPlayer, "canRingNow" | "subscribe">;
   /**
    * Keep the microphone after a call while the page is visible. For iOS, which
    * asks the person again each time it is opened.
@@ -171,7 +178,8 @@ export function createBrowserSound({
 
   // What was told last, so that only a change is told.
   let isMutedAtHome = false;
-  let toldCapabilities = "";
+  // The core says these with its hello.
+  let toldCapabilities = capabilities;
   let toldListeners = "";
 
   const isVisible = () => page.visibilityState === "visible" && place.isSure();
@@ -231,20 +239,23 @@ export function createBrowserSound({
   };
 
   const tellCapabilities = () => {
-    // What a recording opens is not there for home to use.
-    if (recording && call === undefined) return;
-    // The speaker is back in a moment.
-    if (isEnding) return;
+    const told = toldCapabilities;
+    // What a recording opens is not there for home to use. And while a
+    // conversation ends, the speaker is back in a moment.
+    const staysAsTold = (recording && call === undefined) || isEnding;
     const now: Capabilities = { ...capabilities };
-    if (hasMicrophone()) now.microphone = true;
-    if (isJoined && isVisible()) now.speaker = true;
-    const text = JSON.stringify(now);
-    if (text === toldCapabilities) return;
-    toldCapabilities = text;
+    if (staysAsTold ? told.microphone : hasMicrophone()) now.microphone = true;
+    if (staysAsTold ? told.speaker : isJoined && isVisible()) {
+      now.speaker = true;
+    }
+    // Without home it is told once home is back.
+    if (isConnected ? ringPlayer.canRingNow() : told.can_ring_now) {
+      now.can_ring_now = true;
+    }
+    if (JSON.stringify(now) === JSON.stringify(told)) return;
+    toldCapabilities = now;
     bridge.send("session.capabilities", { capabilities: now });
   };
-  // The core says these with its hello.
-  toldCapabilities = JSON.stringify(capabilities);
 
   /**
    * No frame goes out after this, also none that is on its way. So it comes
@@ -721,15 +732,17 @@ export function createBrowserSound({
       // The core listens on one connection only: this one needs it anew.
       if (hearing === "wake_word") stopListening();
       // Home has those of the hello now.
-      toldCapabilities = JSON.stringify(capabilities);
+      toldCapabilities = capabilities;
       update();
       void startByItself();
     }),
     // At the end of the set-up no other welcome comes.
     bridge.on("signin.granted", () => {
       isConnected = true;
+      update();
       void startByItself();
     }),
+    ringPlayer.subscribe(update),
   ];
 
   return {

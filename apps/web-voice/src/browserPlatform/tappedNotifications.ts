@@ -1,6 +1,7 @@
 // The notification of the browser that the person touched: the service worker
 // says it in a message, or, when no page was open, in the address it opens.
 import {
+  isShownRing,
   TAPPED_PARAMETER,
   tappedIdOf,
 } from "../serviceWorker/shownNotification";
@@ -14,6 +15,8 @@ export function createTappedNotifications(
   let waiting: { notificationId: string; at: number } | undefined;
   let watcher: ((notificationId: string) => void) | undefined;
   const tapped = (notificationId: string) => {
+    // It has no row to open: what rings is over every page already.
+    if (isShownRing(notificationId)) return;
     if (watcher) watcher(notificationId);
     else waiting = { notificationId, at: Date.now() };
   };

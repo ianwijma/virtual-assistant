@@ -28,10 +28,13 @@ const settle = () => vi.advanceTimersByTimeAsync(0);
 function setUp({ keepsMicrophone = false } = {}) {
   /** What went to the core, in order. */
   const sent: string[] = [];
+  /** What home was told that the browser can do, each time. */
+  const capabilities: object[] = [];
   const listeners = new Map<string, (body: object, envelope: object) => void>();
   let lastId = 0;
   const bridge = {
-    send(type: string, body: { muted?: boolean }) {
+    send(type: string, body: { muted?: boolean; capabilities?: object }) {
+      if (body.capabilities) capabilities.push(body.capabilities);
       sent.push(type === "call.mute" ? `${type} ${body.muted}` : type);
       return ++lastId;
     },
@@ -121,6 +124,7 @@ function setUp({ keepsMicrophone = false } = {}) {
   };
   Object.assign(page, { visibilityState: "visible" });
   let tellRecorded: (recorded: Recorded) => void = () => {};
+  const ringPlayer = { canRing: false, tell: () => {} };
   const sound = createBrowserSound({
     bridge,
     core: {
@@ -144,6 +148,13 @@ function setUp({ keepsMicrophone = false } = {}) {
     page,
     place: { isSure: () => true, subscribe: () => () => {} },
     capabilities: {},
+    ringPlayer: {
+      canRingNow: () => ringPlayer.canRing,
+      subscribe: (listener) => {
+        ringPlayer.tell = listener;
+        return () => {};
+      },
+    },
     keepsMicrophone,
   });
   const allNews = () =>
@@ -153,6 +164,8 @@ function setUp({ keepsMicrophone = false } = {}) {
   return {
     sound,
     sent,
+    capabilities,
+    ringPlayer,
     recorded,
     recordedByCore: (what: Recorded) => tellRecorded(what),
     async startTake(kind: TakeKind = "sentence") {
@@ -196,6 +209,28 @@ async function setUpListening(isAllowed: boolean, isPlaying = true) {
   await set.connect();
   return set;
 }
+
+test("that an alarm would be heard goes to home with the rest, also on a new connection", async () => {
+  const set = setUp();
+  const { capabilities, ringPlayer, connect } = set;
+  ringPlayer.canRing = true;
+  ringPlayer.tell();
+  expect(capabilities, "without home").toEqual([]);
+  await connect();
+  expect(capabilities).toEqual([{ can_ring_now: true }]);
+  await set.startCall();
+  const inCall = { microphone: true, speaker: true, can_ring_now: true };
+  expect(capabilities.at(-1)).toEqual(inCall);
+
+  // A recording changes nothing of the sound, but this still counts.
+  set.say("session.connect_failed");
+  await connect();
+  expect(capabilities.at(-1)).toEqual({ can_ring_now: true });
+  await set.startTake();
+  ringPlayer.canRing = false;
+  ringPlayer.tell();
+  expect(capabilities.at(-1)).toEqual({});
+});
 
 test("the wake word is heard without a call, and not while the page is hidden or switched off", async () => {
   const { sound, browser, allNews, sent, show } = await setUpListening(true);
