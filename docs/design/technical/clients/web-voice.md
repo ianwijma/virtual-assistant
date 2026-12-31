@@ -491,6 +491,9 @@ Assumed, needing a build to confirm:
 
 ## Open questions
 
+- "Can we disable zooming in the web apps": all of it? (from feedback 71)
+  Reading: only the zoom that comes by itself when a field is touched.
+  Zooming with two fingers stays, for people who need it.
 - Home stays on the older version. How does a browser with the newer page work
   with it again?
   Reading: a personal one is reset, and then loads the older page from home. For

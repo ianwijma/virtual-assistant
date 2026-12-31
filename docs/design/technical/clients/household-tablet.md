@@ -244,7 +244,8 @@ Mute, Chat, End and the field to type. See
   sends `voice.closed` whenever a conversation closes, and the tablet
   goes back to the idle screen on it; the tablet keeps no time of its
   own. A typed conversation closes two minutes after its last message. A
-  call started with a button closes only with End. See
+  call started with a button closes with End or a goodbye, never by
+  silence (decision 2812). See
   [summoning](../voice/summoning.md#how-a-conversation-closes).
 - **No countdown is shown,** and the character does not wind down.
 - **The column is empty until something is said,** with one quiet line.

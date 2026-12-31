@@ -391,8 +391,9 @@ own.
 - **The state of the assistant,** such as listening, thinking or
   speaking, so that a device can show its character, and when a
   conversation has closed. A call started with a button closes only when
-  the person ends it; a wake-word or typed conversation also closes by a
-  long silence or a spoken end. See
+  the person ends it, with End or a goodbye; a wake-word or typed
+  conversation also closes by a long silence. After a goodbye the server
+  sends `voice.closed` once the farewell is spoken. See
   [character](../voice/character.md).
 - **Mute.** The person mutes the microphone on the device, and the
   character looks muted. The device tells the server, which holds mute

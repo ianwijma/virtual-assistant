@@ -726,6 +726,10 @@ Browsers need HTTPS. See [networking](../server/networking.md).
 
 ## Open questions
 
+- "Can we disable zooming in the web apps": all of it? (from feedback 71)
+  Reading: only the zoom that comes by itself when a field is touched.
+  Zooming with two fingers stays, for people who need it. (To confirm.)
+- Which pages get a count in the menu, besides Feedback? (from feedback 91)
 - "Somewhere in the menu panel. Doesn't need to be first in the list":
   where in the menu is "Open web app"?
   Reading: a button at the foot of the menu, above "Report a bug or idea".
