@@ -77,7 +77,8 @@ For the owner to agree to or correct.
 - **The admin page lists the sources,** each with a switch and a test.
 - **For a service that forbids storing,** Heem uses it only to find the
   original page, and imports from there. Nothing that the service itself
-  gave is stored. When that page cannot be read, the recipe is shown with
+  gave is stored, also not in the saved conversation or a log: there only
+  the link to the original page stays. When that page cannot be read, the recipe is shown with
   its link and not stored.
 - **Edamam is left out:** it gives no steps at a normal price.
 
@@ -95,6 +96,8 @@ For the owner to agree to or correct.
 
 ## Open questions
 
+- Is the section "Proposal" agreed: how each source is searched, and how a
+  page is read?
 - "Skip these websites for now": does that hold for a link that a person
   gives too?
   Reading: yes. Heem says that the site blocks AI readers, and asks to

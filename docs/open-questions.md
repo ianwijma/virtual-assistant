@@ -857,9 +857,9 @@ All of these are in [the digest email](design/technical/server/digest-email.md).
      Reading: at that same moment, and cooking does not wait for the answer.
      (from decision 2839) [kitchen]
 232. Who may change the equipment?
-     Reading: every member of the household, also on its page in the admin
-     panel, as with "About you". A guest and a voice that is not recognised
-     may only look.
+     Reading: it is a household thing, so the rule for all of those holds:
+     members and guests may. Its page in the admin panel is open to every
+     member.
      (from decision 2841) [equipment]
 235. "Skip these websites for now", about websites that block AI: does that
      hold for a link that a person gives too?
@@ -870,10 +870,12 @@ All of these are in [the digest email](design/technical/server/digest-email.md).
      does that mean for the ratings, reviews and notes?
      Reading: they follow their recipe, and have no switch of their own.
      (from decision 2850) [kitchen]
-241. What may a guest, or a voice that is not recognised, do in the kitchen?
-     Reading: search and read the recipes of the household, and hear what is
-     in the pantry. Only a member changes something or writes a review. When a guest starts to
-     cook a recipe from outside, it is not stored.
+241. What does a guest, or a voice that is not recognised, get to do in the
+     kitchen?
+     Reading: the rule for all household things holds: they may read and
+     change the recipes and the pantry. They see no private recipe, and
+     write no review, since that carries a person's name. The warning label
+     and the filter work for them too, without saying who has which allergy.
      (from the review of #1034) [kitchen]
 
 ## 1. Now

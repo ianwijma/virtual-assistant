@@ -48,7 +48,9 @@ For the owner to agree to or correct.
 
 ## Open questions
 
+- Is the section "Proposal" agreed: the tables, and the tools in a module of
+  their own?
 - Who may change the equipment?
-  Reading: every member of the household, also on its page in the admin
-  panel, as with "About you". A guest and a voice that is not recognised may
-  only look.
+  Reading: it is a household thing, so the rule for all of those holds, see
+  [identity and sharing](identity-and-sharing.md): members and guests may.
+  Its page in the admin panel is open to every member.

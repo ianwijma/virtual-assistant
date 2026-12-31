@@ -141,11 +141,30 @@ equipment --"needs"-- recipe --"uses"-- product --"in stock"-- pantry
 
 A small local model chooses badly from a long list, so there are few.
 
+### A private recipe
+
+It works as a private list does, see [lists](../server/lists.md).
+
+- **Making a recipe private moves it** from the household to its maker,
+  with its reviews, notes, history and pictures. It goes from everyone
+  else's devices, and from a device that was away as soon as it is back. A
+  change that somebody else still had waiting is refused. Sharing it with
+  the household does the reverse.
+- **Only the person who made it can make it private.**
+- **A household device keeps no private recipe.** It shows one only while
+  its maker asks for it there, by the rules of
+  [reply tags](../voice/reply-tags.md) for who may go on.
+- **The audit log says that a private recipe was changed,** not its name or
+  what changed. The recipe's own history has that.
+- **What was said about it is a conversation,** so an admin can read it in
+  the [request timeline](../clients/web-admin.md#the-request-timeline), as
+  everything else that was said, and that is logged.
+
 ### Pictures
 
 - A device never loads a picture from the website itself, since that shows
   the address of the house to it. The server fetches it.
-- A stored picture is given only to devices of the household.
+- Who may see a recipe may see its pictures, and nobody else.
 - The server checks the kind and the size of a picture, and takes the place
   and other hidden details out of a photo before it stores it.
 
@@ -154,8 +173,12 @@ A small local model chooses badly from a long list, so there are few.
 - A recipe that came from outside stays marked as such after it is stored.
   Reading it marks the turn again. See
   [safety in a home](../harness/tools.md#safety-in-a-home).
-- A recipe is changed only on what the person asked or agreed to, never on
-  what its text says. A wrong change can be put back from its history.
+- The kitchen changes something only on what the person asked or agreed to,
+  never on what a text says. The model has to keep to this: the server
+  cannot see whether the person said yes, as with "About you".
+- So the server limits the harm. A turn that read text from outside can
+  remove nothing from the kitchen, and a changed recipe can be put back
+  from its history.
 
 ### Later
 
@@ -167,10 +190,16 @@ stock to the shopping list, and importing a supermarket's order email.
 - "Just the recipes, nothing below it", about what can be private: what does
   that mean for the ratings, reviews and notes?
   Reading: they follow their recipe, and have no switch of their own.
-- What may a guest, or a voice that is not recognised, do in the kitchen?
-  Reading: search and read the recipes of the household, and hear what is in the pantry. Only a
-  member changes something or writes a review. When a guest starts to cook
-  a recipe from outside, it is not stored.
+- Is the section "Proposal" agreed: what is kept, the tools, private
+  recipes, pictures and text from outside?
+- What does a guest, or a voice that is not recognised, get to do in the
+  kitchen?
+  Reading: the rule for all household things holds: they may read and
+  change the recipes and the pantry, see
+  [identity and sharing](../server/identity-and-sharing.md). They see no
+  private recipe, and write no review, since that carries a person's name.
+  The warning label and the filter work for them too, without saying who
+  has which allergy.
 - "Leave reviews for myself in the past" (dictated): what is a review?
   Reading: a text with a date that a person writes after cooking, to read
   back the next time.

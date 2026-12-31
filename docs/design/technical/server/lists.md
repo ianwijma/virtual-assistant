@@ -30,7 +30,8 @@ Status: draft. Only the outline is decided.
   household when the person is not known, with one item for each line.
   Something about the person themselves, such as what they do not eat,
   goes to their page "About you" instead, which every assistant knows. See
-  [memory](../harness/memory.md#the-first-version-about-you).
+  [memory](../harness/memory.md#the-first-version-about-you). A recipe goes
+  to the [kitchen](../modules/kitchen.md#recipes) once that is built.
 - **One list is one entry:** a checklist or a note, with its lines as
   items. The server keeps them in the tables `lists` and `list_items`.
 - **A household checklist "Shopping" exists from the first set-up.** The
