@@ -71,6 +71,20 @@ release.
   admin without a token can read reports but cannot send them on. No app
   carries a GitHub credential.
 - Duplicate reports are not detected. They are sorted out on GitHub.
+- **Making a report asks no approval of the person who makes it,** also when
+  the chat has read something from outside. It does not count as sending a
+  message: it stays at home until an admin has reviewed it.
+- **An admin can reject a report** (decision 2813). It leaves the list and
+  can be brought back for 30 days. Then it is deleted with its pictures.
+- **A report made in a chat takes the last 10 lines of that chat along**
+  (decision 2814). The assistant says so. The person and the admin can each
+  take lines out before it is sent.
+- **A report can name the day it is about** (decision 2815), and each log
+  line has a time. Log lines are not kept on disk for this yet; that comes
+  later.
+- **A person can add to a report they sent** (decision 2816). An admin
+  reviews the addition like a report. When the report is already an issue,
+  the addition becomes a comment on that issue.
 - **The Feedback page has one line for the admin's own token,** at the
   top: whether there is one, whether it works and the GitHub account it
   belongs to. Its button opens a sheet with the steps and the field
@@ -296,21 +310,6 @@ Its repository name is hard-coded. Here it is a setting with a default.
   owner thinks of a relay server that creates the issues, so that a
   household needs no GitHub token. Does it come, where does it run, and
   how does it keep out spam?
-- What happens to a report that an admin rejects? (from feedback 90)
-  Suggested answer: it leaves the list and can be brought back for 30
-  days. Then it is deleted with its pictures.
-- How much of the chat goes with a report that was made in it? (from
-  feedback 82)
-  Suggested answer: the last 10 lines. The assistant says so, and the
-  person and the admin can each take lines out before it is sent.
-- A report is about an earlier day. Does the server keep its log lines on
-  disk, so that the lines of that day can go along? (from feedback 79)
-  Suggested answer: the report gets a date now, and the lines get a time.
-  Keeping them on disk comes later.
-- A person adds something to a report that is already an issue on GitHub.
-  Where does it go? (from feedback 78)
-  Suggested answer: an admin reviews it like a report, and it becomes a
-  comment on that issue.
 - Does the review by an admin go too, now that nobody is asked to approve
   their own report? (from feedback 73 and 74)
   Reading: no. Only the question to the person who makes the report goes.

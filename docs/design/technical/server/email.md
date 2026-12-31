@@ -42,6 +42,9 @@ reader, and it does not mirror a mailbox.
     assistant. The final text is always shown or read back to the person,
     and it is sent only after they say so, because an email leaves the
     house under their name and cannot be recalled.
+- **An assistant can send a new email to a person of the household**
+  (decision 2819). It reads the address, the subject and the text back, and
+  sends only after approval. Addresses outside the household come later.
 - For anything else, a person opens their own email application.
 - **The Copy code button is real, in the desktop app.** It is built in
   the package New-email notifications, not left to the package that
@@ -377,8 +380,5 @@ requires Modern Authentication (OAuth2) for IMAP.
   through a `mid:` link; when the handler is a browser, the message is
   opened in Gmail by a search on its Message-ID. When nothing can open it,
   one line says so.
-- To whom may an assistant send a new email? (from feedback 75)
-  Suggested answer: to the people of the household only, and it reads the
-  email back for approval first.
 - Which emails are "new or recent"? (from feedback 76)
   Reading: those of the past 24 hours, read or not.

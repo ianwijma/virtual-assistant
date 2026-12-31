@@ -850,58 +850,6 @@ All of these are in [the digest email](design/technical/server/digest-email.md).
 
 These belong to [the plan for the third feedback](feedback-plan.md).
 
-203. May a goodbye end a call that was started with a button? Today only
-     the person ends a call.
-     Suggested answer: yes, once the farewell is spoken to the end.
-     (from feedback 81) [summoning]
-204. What happens to a report that an admin rejects?
-     Suggested answer: it leaves the list and can be brought back for 30
-     days. Then it is deleted with its pictures.
-     (from feedback 90) [feedback]
-205. How much of the chat goes with a report that was made in it?
-     Suggested answer: the last 10 lines. The assistant says so, and the
-     person and the admin can each take lines out before it is sent.
-     (from feedback 82) [feedback]
-206. A report is about an earlier day. Does the server keep its log lines
-     on disk, so that the lines of that day can go along?
-     Suggested answer: the report gets a date now, and the lines get a
-     time. Keeping them on disk comes later.
-     (from feedback 79) [feedback]
-207. A person adds something to a report that is already an issue on
-     GitHub. Where does it go?
-     Suggested answer: an admin reviews it like a report, and it becomes a
-     comment on that issue.
-     (from feedback 78) [feedback]
-208. Does "my phone" also mean an iPhone that uses the web app?
-     Suggested answer: yes. With more than one phone the assistant asks
-     which one.
-     (from feedback 87 and 88) [notifications]
-209. Does a new assistant of the household help guests from the start?
-     Suggested answer: no. Its page gets a switch "Answers guests", which
-     an admin turns on.
-     (from feedback 93) [assistants]
-210. "Voice recognition doesn't work on all of my devices": is it who
-     speaks that is not recognised, or what is said?
-     Suggested answer: who speaks.
-     (from feedback 80) [speaker identification]
-211. To whom may an assistant send a new email?
-     Suggested answer: to the people of the household only, and it reads
-     the email back for approval first.
-     (from feedback 75) [email]
-212. May an assistant know where a device is?
-     Suggested answer: only when its owner turns it on for that device. It
-     is the town, not the exact place, and is asked for only when a
-     question needs it.
-     (from feedback 84) [harness core]
-213. May an assistant show pictures from the web? A card may not show web
-     addresses after a search now.
-     Suggested answer: yes. The home server fetches the pictures, so no
-     device contacts an outside website, and safe search is on.
-     (from feedback 89) [live information]
-214. Where does a person train a device on their voice? The design has it
-     in the phone app only (decision 191).
-     Suggested answer: on the device itself too.
-     (from feedback 77) [wake word]
 215. "I don't want to approve feedback reports or bug reports": does the
      review by an admin go too?
      Reading: no. Only the question to the person who makes the report
@@ -914,6 +862,11 @@ These belong to [the plan for the third feedback](feedback-plan.md).
 217. Which emails are "new or recent"?
      Reading: those of the past 24 hours, read or not.
      (from feedback 76) [email]
+218. A device may share its exact place once that is turned on. When does it
+     send it, and does the weather service get the exact place too?
+     Reading: only when a question needs it, and it is not kept. The weather
+     service gets it rounded to about a kilometre, as it does for a town.
+     (from decision 2820) [harness core]
 
 ## 1. Now
 

@@ -129,9 +129,10 @@ device. A household can have several, each a distinct character.
 - An assistant always acts with the permissions of the person it is
   talking to. See [summoning](summoning.md).
 - **A guest assistant answers anyone.** "Guest" is a setting of an
-  ordinary assistant, and the default household assistant starts with it
-  on. A guest assistant works at guest level for an unrecognised voice,
-  and with the person's own permissions when it recognises them. Any
+  ordinary assistant, and every new household assistant starts with it on
+  (decision 2818). An admin turns it off with the switch "Answers guests"
+  on the assistant's page. A guest assistant works at guest level for an
+  unrecognised voice, and with the person's own permissions when it recognises them. Any
   other assistant refuses an unrecognised voice. There can be several
   guest assistants. Only a household assistant can be one, never a
   person's own assistant. See
@@ -262,7 +263,3 @@ is used.
   in [harness memory](../harness/memory.md#open-questions).
 - Is the silence that ends a person's turn set per assistant too, as
   decision 160 said? Reading: no, per household and per device only.
-- Does a new assistant of the household help guests from the start? (from
-  feedback 93)
-  Suggested answer: no. Its page gets a switch "Answers guests", which an
-  admin turns on.

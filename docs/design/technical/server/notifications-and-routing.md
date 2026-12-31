@@ -273,6 +273,11 @@ approvals and questions from an assistant. How it looks is in
   the permissions of who started, but "my phone" is theirs only when the
   voice of that turn is matched to them. On a personal device its owner
   counts. The timer tools take the same words for the device that rings.
+- **The assistant gets the list of the person's own devices,** and finds the
+  one that is meant from it (decision 2817). "My iPhone" is the iPhone, also
+  when its name is "Ian's iPhone", and "my Pixel" is the Pixel. A phone that
+  uses the web app is a phone too. When "my phone" fits more than one, the
+  assistant asks which one.
 - Routing can follow a schedule. For example: the home-office device
   during work hours, and the phone always. A schedule, such as work
   hours or quiet hours, uses the household time zone, which is a
@@ -694,7 +699,3 @@ row, and never changes the `notifications` table.
   Reading: when it is not connected, or did not confirm within 10 seconds. It
   cannot tell a closed page from one that is open without home. That page
   may ring by itself and get the notification too.
-- Does "my phone" also mean an iPhone that uses the web app? (from
-  feedback 87 and 88)
-  Suggested answer: yes. With more than one phone the assistant asks which
-  one.

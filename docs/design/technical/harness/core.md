@@ -106,6 +106,8 @@ from any state: interrupted ──► stop the model, stop the tools, keep what 
   message of its own, right before what the turn adds, so all before
   it is the same in the next turn and can be cached, and the person's words
   stay the last message. It is not saved.
+- **A device can share its exact place with the assistant** (decision
+  2820). This is off until it is turned on for that device.
 - **A tool call from an answer that was cut off is not run** when the
   call was not complete. A complete call that the gateway let through
   has already run, and its result is kept.
@@ -263,7 +265,8 @@ What a person says while the assistant thinks is kept (see
 
 ## Open questions
 
-- May an assistant know where a device is? (from feedback 84)
-  Suggested answer: only when its owner turns it on for that device. It is
-  the town, not the exact place, and is asked for only when a question
-  needs it.
+- A device may share its exact place once that is turned on. When does it
+  send it, and does the weather service get the exact place too? (from
+  decision 2820)
+  Reading: only when a question needs it, and it is not kept. The weather
+  service gets it rounded to about a kilometre, as it does for a town.

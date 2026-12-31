@@ -155,9 +155,12 @@ Idle -> Choosing a device -> Listening and identifying -> Thinking -> Speaking -
 ## How a conversation closes
 
 - **A call started with a button (`call.start`) stays open until the
-  person ends it.** For the whole call the assistant listens without a
-  wake word. The setting below does not apply to it: a button call
-  always stays open until End. See [assistants](assistants.md).
+  person ends it,** with End or with a goodbye. After a goodbye, which the
+  assistant answers with the `[[end]]` tag, the farewell is spoken to the
+  end and then the call closes (decision 2812). For the whole call the
+  assistant listens without a wake word. The setting below does not apply
+  to it: silence does not end a button call. See
+  [assistants](assistants.md).
 - **A conversation started by the wake word ends** by a spoken end
   ("goodbye", which the assistant answers with the `[[end]]` tag), by a
   long silence with no reply, or with an End button where the device has
@@ -464,6 +467,3 @@ How a held key is handled, as the bullet above says.
 - Push-to-talk, pressing during a call started with a button.
   Reading: the press is ignored, since a call listens without a wake
   word until End. The call still answers at each pause.
-- May a goodbye end a call that was started with a button? (from feedback
-  81)
-  Suggested answer: yes, once the farewell is spoken to the end.
