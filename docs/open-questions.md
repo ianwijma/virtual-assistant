@@ -883,6 +883,11 @@ All of these are in [the digest email](design/technical/server/digest-email.md).
      Reading: only the name. Without a kind, a piece is not matched to
      recipes, and the assistant asks for it once.
      (from decision 2855) [equipment]
+243. What goes into the file of a recipe that is sent to somebody?
+     Reading: what is needed to cook it: the recipe, its steps and their
+     photos, the equipment, the allergens and the source. No names. Reviews
+     and notes only when the person chooses that.
+     (from decision 2857) [kitchen]
 
 ### The third feedback
 

@@ -61,6 +61,28 @@ yet.
 - **Heem asks whether to store the picture too.** When the source names one
   picture, it is that one. When the page has several, the person picks one.
 
+### Photos with the steps
+
+- **A step can have photos,** so that a recipe becomes a visual guide: this
+  is how the meat looks when it is time to wrap it.
+- **A person adds one while cooking or later,** to a step that is there
+  already, by hand or by telling the assistant which step it belongs to.
+- **The photos show with their step** the next time somebody cooks it.
+- **A photo belongs to its step.** It stays with it when the steps get
+  another order or the text changes.
+- **Everyone who sees the recipe sees them,** with who took each one.
+
+### Sending a recipe to somebody
+
+- **A recipe can be sent to somebody outside the household as a file,** a
+  PDF with its steps and photos. The person sends it with any app they
+  like. Nothing at home is opened to the internet for it.
+- **The server makes the file, and the person sends it.** An assistant can
+  make it when asked, and does not send it to anybody by itself.
+- **Who may see a recipe may make its file.** So only its maker can do that
+  for a private one.
+- A web link comes later, as an idea in issue #1035.
+
 ### Ratings, reviews and notes
 
 - **A person rates a recipe and writes a review,** with its date, to read
@@ -121,6 +143,7 @@ amount is kept with the measure of its source.
 equipment --"needs"-- recipe --"uses"-- product --"in stock"-- pantry
 (our smoker)            |               (rice)
                         +-- its own photo, tags, allergens
+                        +-- steps: order, text, photos
                         +-- correcting notes
                         +-- reviews: date, person, rating, text, photo
                         +-- history of changes
@@ -137,7 +160,7 @@ equipment --"needs"-- recipe --"uses"-- product --"in stock"-- pantry
 | `kitchen.recipe_find` | Search our own recipes: words, equipment, tags, time, allergies, and later the pantry |
 | `kitchen.recipe_search_outside` | Search the sources outside |
 | `kitchen.recipe_read` | One recipe, with its notes and last reviews |
-| `kitchen.recipe_save` | Make or change a recipe |
+| `kitchen.recipe_save` | Make or change a recipe, also add a photo to a step |
 | `kitchen.recipe_import` | Read a recipe from an address or from pasted text |
 | `kitchen.recipe_review` | Add a rating, a review or a note |
 | `kitchen.pantry_read` | What is in the pantry |
@@ -194,6 +217,10 @@ stock to the shopping list, and importing a supermarket's order email.
 
 ## Open questions
 
+- What goes into the file of a recipe that is sent to somebody?
+  Reading: what is needed to cook it: the recipe, its steps and their
+  photos, the equipment, the allergens and the source. No names. Reviews
+  and notes only when the person chooses that.
 - "Just the recipes, nothing below it", about what can be private: what does
   that mean for the ratings, reviews and notes?
   Reading: they follow their recipe, and have no switch of their own.

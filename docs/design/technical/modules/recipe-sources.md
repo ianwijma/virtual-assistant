@@ -41,7 +41,9 @@ A new service is a small part of its own, so that more can be added later.
   key: "This service does not allow recipes to be kept. It may close your
   key." So the household knows it before it switches the service on.
 - The source, its link and its licence are kept and shown with the recipe.
-- An imported recipe stays in the household. It is not published.
+- Heem publishes no imported recipe. A person can send one to somebody as
+  [a file](kitchen.md#sending-a-recipe-to-somebody), which names the source
+  and its link.
 
 ### Reading a page
 
