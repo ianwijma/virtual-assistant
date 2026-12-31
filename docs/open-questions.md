@@ -846,6 +846,37 @@ All of these are in [the digest email](design/technical/server/digest-email.md).
      settings of the browser. Changes that waited are lost both times.
      (from slice 13) [web app]
 
+### The kitchen module
+
+203. "Search the weapon, the pass and ask you to save it" (dictated): what
+     happens when no recipe of the household fits?
+     Reading: the assistant searches the web, gives what it found, and asks
+     whether to save it.
+     (from the request for a kitchen module) [kitchen]
+204. "Leave reviews for myself in the past" (dictated): what is a review?
+     Reading: a text with a date that a person writes after cooking, to read
+     back the next time.
+     (from the request for a kitchen module) [kitchen]
+205. May the kitchen read a whole web page to import a recipe?
+     Suggested answer: yes, only the page the person chose or pasted. Pasting
+     the text of a recipe works too, for sites that refuse.
+     (from 2. Next) [kitchen] [live information]
+206. What does a correcting note do to the recipe?
+     Suggested answer: it stays beside the recipe and the assistant says it
+     when the recipe is used. On request it is worked into the recipe, and
+     the earlier version is kept.
+     (from 2. Next) [kitchen]
+207. What happens when the only good recipe is for equipment the household
+     does not have?
+     Suggested answer: recipes for the household's own equipment come first.
+     Otherwise the assistant offers to adapt one, and says that it is
+     adapted.
+     (from 2. Next) [kitchen]
+208. Is what was used taken off the pantry after cooking?
+     Suggested answer: the assistant asks once, at the end, and "undo" puts
+     it back.
+     (from 2. Next) [kitchen]
+
 ## 1. Now
 
 ### Feedback reports
@@ -882,6 +913,15 @@ All of these are in [the digest email](design/technical/server/digest-email.md).
 ### Speech
 
 ### The harness
+
+### The kitchen module
+
+209. Which part is built first: the recipes with equipment, the pantry, or
+     both in a thin version? [kitchen]
+210. How exact is the pantry: amounts, or only "have, low, out"? [kitchen]
+211. Who sees a person's ratings, reviews and correcting notes? [kitchen]
+212. What does Heem do with allergies and with what a person does not eat,
+     when it gives a recipe? [kitchen] [harness memory]
 
 ## 3. Later
 
@@ -979,7 +1019,10 @@ All of these are in [the digest email](design/technical/server/digest-email.md).
 A proposal is a section headed "Proposal" in a design file, written for
 the owner to agree to or correct.
 
-None at the moment.
+213. The kitchen: what is kept, the eight tools, and how a recipe page is
+     read. See
+     [the proposal](design/technical/modules/kitchen.md#proposal).
+     [kitchen]
 
 ## 5. To research
 
@@ -1149,6 +1192,7 @@ detail.
 [settings]: design/technical/server/settings.md
 [wallpapers]: design/technical/server/wallpapers.md
 [live information]: design/technical/modules/live-information.md
+[kitchen]: design/technical/modules/kitchen.md
 [approvals]: design/technical/server/approvals.md
 [glance bars]: design/technical/server/glance-bars.md
 [character]: design/technical/voice/character.md

@@ -78,7 +78,8 @@ assistant  --has-->  modules  --contain-->  tools  --call-->  the system
   or spoken.
 - **Each module has its own document** in this folder once it is
   designed: its tools, and the part of the system each one uses. The
-  first is [live information](live-information.md).
+  first is [live information](live-information.md). The
+  [kitchen](kitchen.md) is being investigated.
 
 ## First release
 
