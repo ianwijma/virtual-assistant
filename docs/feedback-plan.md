@@ -6,9 +6,9 @@ on 31 December 2026, in categories, with their causes and the threads that
 fix them.
 
 Status: a plan. The owner starts every thread. The owner's answers are
-decisions 2812 to 2823. The readings, one suggested answer (220) and the
-questions that a thread asks itself (221 to 223) are under "The third
-feedback" in [the open questions](open-questions.md).
+decisions 2812 to 2824. The readings and the questions that a thread asks
+itself (221 to 223) are under "The third feedback" in
+[the open questions](open-questions.md).
 
 The causes were read in the code. Nothing was run on a device. "Not proven"
 marks a cause that the thread has to reproduce first.
@@ -143,7 +143,9 @@ no field zooms in Safari on the owner's iPhone.
 - A name of a person or a device matches without regard to apostrophes,
   spaces and capitals. When none or several fit, the assistant gets the
   names it may choose from.
-- A web app tells home whether it runs on a phone, a tablet or a computer.
+- A web app tells home at sign-in whether it runs on a phone, a tablet or a
+  computer, beside its own form. This message goes first, in a small pull
+  request of its own.
 - Reproduce the failed names, "Ian's iPhone" and "Pixelphone", and the empty
   device picker, then fix them.
 - The page of a household assistant gets "Answers guests", on for a new one
@@ -154,7 +156,8 @@ no field zooms in Safari on the owner's iPhone.
 Owns: `crates/core/src/notifications`,
 `crates/modules/src/notifications`,
 `apps/server/src/bootstrap/notifications.rs`,
-`apps/server/src/identity/device_forms.rs`, `apps/server/src/a2ui`,
+`apps/server/src/identity/device_forms.rs`, `crates/protocol/src/signin.rs`,
+the sign-in of `apps/web-voice`, `apps/server/src/a2ui`,
 `apps/web-admin/src/pages` for assistants, household and devices. It uses the
 pages as the admin frame opens them now, and leaves
 `apps/web-admin/src/frame` to thread 4.
@@ -188,7 +191,8 @@ Owns: `apps/server/src/feedback`, `crates/protocol/src/feedback.rs`,
 `crates/modules/src/feedback`, `packages/screens/src/feedback`,
 `apps/web-admin/src/pages/features`, the feedback preview in `packages/ui`,
 the conversation's key in `crates/core/src/ports/tool.rs` and where
-`apps/server/src/conversation` fills it.
+`apps/server/src/conversation` fills it, and the places that make the log
+lines of a report in `apps/client`, `apps/web-voice` and `apps/web-admin`.
 
 Done when:
 
@@ -217,16 +221,21 @@ Owns: `apps/server/src/bootstrap/voice_session.rs`,
 `crates/protocol`, the lock state in `apps/client`, the pages Listening and
 Your voice in `packages/app-frame`.
 
-Done when: An unlocked phone takes every voice as its owner's, a locked one
-only the owner's recorded voice, and a model chosen in the list is the one
-that writes down the request.
+Done when:
+
+- An unlocked phone takes every voice as its owner's.
+- On a locked phone the wake word works for the owner's recorded voice only.
+  The held key and a call count as the owner's, and in a conversation that
+  listens on another voice is a guest
+  ([summoning](design/technical/voice/summoning.md)).
+- A model chosen in the list is the one that writes down the request.
 
 ### 7. Email and people
 
 - A tool that lists the people of the household.
 - A tool that sends a new email to a person of the household, with approval.
-  It is built so that other addresses can follow later. From which mailbox
-  it goes is question 220, and waits for the owner.
+  It is built so that other addresses can follow later. It goes from the
+  person's own mailbox (decision 2824).
 - A tool that gives the emails of the past 24 hours with a short text of
   each, in the household's time zone, and says when there are more.
 

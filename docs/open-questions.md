@@ -850,11 +850,6 @@ All of these are in [the digest email](design/technical/server/digest-email.md).
 
 These belong to [the plan for the third feedback](feedback-plan.md).
 
-215. "I don't want to approve feedback reports or bug reports": does the
-     review by an admin go too?
-     Reading: no. Only the question to the person who makes the report
-     goes. An admin still reviews it before it leaves the house.
-     (from feedback 73 and 74) [feedback]
 216. "Can we disable zooming in the web apps": all of it?
      Reading: only the zoom that comes by itself when a field is touched.
      Zooming with two fingers stays, for people who need it.
@@ -872,11 +867,6 @@ These belong to [the plan for the third feedback](feedback-plan.md).
      out until an admin sends the report. On a device without a screen they
      say so, and then no line goes along.
      (from decision 2814) [feedback]
-220. From which mailbox does an assistant send a new email? A reply goes
-     from the mailbox the email came to.
-     Suggested answer: from the person's own mailbox. Without one it says
-     so, and offers a notification in Heem instead.
-     (from 2. Next, decision 2819) [email]
 
 ## 1. Now
 

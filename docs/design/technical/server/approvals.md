@@ -274,7 +274,8 @@ Status: draft.
   item. An approval is not reversed from the audit log. See
   [the server design](README.md).
 
-Today an assistant asks before it acts in two cases, see
+Today an assistant asks before it acts in two cases: searching the
+clipboard, and sending an email, a reply or a new one (decision 2819). See
 [AI providers](ai-providers.md). A third is added with the email feature
 in milestone 3 (decision 983): a turn that has read something from
 outside the house, such as an email, needs an approval before a tool

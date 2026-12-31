@@ -316,10 +316,6 @@ Its repository name is hard-coded. Here it is a setting with a default.
   Reading: a card shows the lines that go along, and each can be taken out
   until an admin sends the report. On a device without a screen they say
   so, and then no line goes along.
-- Does the review by an admin go too, now that nobody is asked to approve
-  their own report? (from feedback 73 and 74)
-  Reading: no. Only the question to the person who makes the report goes.
-  An admin still reviews it before it leaves the house.
 
 Two more readings are listed under "To confirm": how the pictures get into the
 repository, and the server's version in a report.

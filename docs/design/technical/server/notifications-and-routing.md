@@ -276,7 +276,8 @@ approvals and questions from an assistant. How it looks is in
 - **The assistant gets the list of the person's own devices,** and finds the
   one that is meant from it (decision 2817). "My iPhone" is the iPhone, also
   when its name is "Ian's iPhone", and "my Pixel" is the Pixel. A phone that
-  uses the web app is a phone too. When "my phone" fits more than one, the
+  uses the web app is a phone too: the web app says at sign-in on what it
+  runs, beside its own form. When "my phone" fits more than one, the
   assistant asks which one.
 - Routing can follow a schedule. For example: the home-office device
   during work hours, and the phone always. A schedule, such as work
