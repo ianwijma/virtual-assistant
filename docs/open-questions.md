@@ -857,13 +857,24 @@ All of these are in [the digest email](design/technical/server/digest-email.md).
      Reading: at that same moment, and cooking does not wait for the answer.
      (from decision 2839) [kitchen]
 232. Who may change the equipment?
-     Reading: every member of the household. A guest may only look.
+     Reading: every member of the household, also on its page in the admin
+     panel, as with "About you". A guest and a voice that is not recognised
+     may only look.
      (from decision 2841) [equipment]
 235. "Skip these websites for now", about websites that block AI: does that
      hold for a link that a person gives too?
-     Reading: yes. Heem says that the site does not allow it, and asks to
+     Reading: yes. Heem says that the site blocks AI readers, and asks to
      paste the text of the recipe.
      (from decision 2847) [recipe sources]
+240. "Just the recipes, nothing below it", about what can be private: what
+     does that mean for the ratings, reviews and notes?
+     Reading: they follow their recipe, and have no switch of their own.
+     (from decision 2850) [kitchen]
+241. What may a guest, or a voice that is not recognised, do in the kitchen?
+     Reading: search and read the recipes of the household, and hear what is
+     in the pantry. Only a member changes something or writes a review. When a guest starts to
+     cook a recipe from outside, it is not stored.
+     (from the review of #1034) [kitchen]
 
 ## 1. Now
 
@@ -1068,9 +1079,12 @@ product, not a complete study.
 ### Clients
 
 236. Can an iPhone share to the assistant through Apple's Shortcuts app?
-     It looks possible on paper, and has to be tried on an iPhone. If it
-     does not work, sharing is left out there (decision 2848). For the
-     thread about sharing. [web app]
+     It looks possible on paper, and has to be tried on an iPhone: how the
+     shortcut proves who the person is, with a secret that can be
+     withdrawn; whether it accepts the household's own certificate; and
+     whether a later answer comes back as a notification. If it does not
+     work, sharing is left out there (decision 2848). For the thread about
+     sharing. [web app]
 
 ### Described screens, tokens and the repository
 

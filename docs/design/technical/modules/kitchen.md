@@ -26,6 +26,15 @@ This is an implementation of our own. No earlier project is a model for it.
   a smoker, a barbecue, a deep fryer or a frying pan.
 - **Everyone in the household sees all of it:** the recipes, and each
   rating, review and note with who wrote it.
+- **A recipe is for the household by default. A person can make their own
+  recipe private.** Then only they see it, with everything that belongs to
+  it. A rating, review or note cannot be private by itself.
+- **Two people may each have a recipe for the same dish.** Who asks for it
+  gets both: the one of the household and their own private one. Never the
+  private one of somebody else, and nothing says that it exists.
+- **A recipe shows who made it, and whether it is private.**
+- **"Remember this recipe" stores it here,** for the household. "Just for
+  me" makes it private. It is no longer kept as a note.
 
 ### Finding a recipe
 
@@ -67,17 +76,22 @@ yet.
 
 ### Allergies and what people do not eat
 
+- **Allergies are shared with the household.** Each person has a field for
+  them that every member can see. The rest of "About you" stays private,
+  also what a person does not eat for another reason. See
+  [memory](../harness/memory.md#the-first-version-about-you).
+- **Only that field is used** for the label and the filter.
 - **A recipe gets a warning label** when it has something that somebody in
-  the household is known not to eat. Without a known allergy there is no
-  label.
+  the household is allergic to. Without a known allergy there is no label.
 - **A person can ask to leave those recipes out.** Then the allergies of
   the people at the table count. When nobody says who joins, that is the
   whole household.
-- **A recipe that Heem cannot judge stays in that list, with the label "not
-  sure",** such as one with a stock cube.
-- **Allergies are shared with the household.** Each person has a field for
-  them that everyone can see. The rest of "About you" stays private. See
-  [memory](../harness/memory.md#the-first-version-about-you).
+- **A recipe with a known match is always left out of that list,** also when
+  something else in it is unclear. Only one without a known match that Heem
+  cannot judge stays, with the label "not sure", such as one with a stock
+  cube.
+- **The filter runs on the server at home.** No allergy and no name goes to
+  a source outside.
 
 ## Pantry
 
@@ -127,6 +141,22 @@ equipment --"needs"-- recipe --"uses"-- product --"in stock"-- pantry
 
 A small local model chooses badly from a long list, so there are few.
 
+### Pictures
+
+- A device never loads a picture from the website itself, since that shows
+  the address of the house to it. The server fetches it.
+- A stored picture is given only to devices of the household.
+- The server checks the kind and the size of a picture, and takes the place
+  and other hidden details out of a photo before it stores it.
+
+### Text from outside
+
+- A recipe that came from outside stays marked as such after it is stored.
+  Reading it marks the turn again. See
+  [safety in a home](../harness/tools.md#safety-in-a-home).
+- A recipe is changed only on what the person asked or agreed to, never on
+  what its text says. A wrong change can be put back from its history.
+
 ### Later
 
 Cooking step by step with timers, a meal plan, expiry dates, barcodes, low
@@ -134,6 +164,13 @@ stock to the shopping list, and importing a supermarket's order email.
 
 ## Open questions
 
+- "Just the recipes, nothing below it", about what can be private: what does
+  that mean for the ratings, reviews and notes?
+  Reading: they follow their recipe, and have no switch of their own.
+- What may a guest, or a voice that is not recognised, do in the kitchen?
+  Reading: search and read the recipes of the household, and hear what is in the pantry. Only a
+  member changes something or writes a review. When a guest starts to cook
+  a recipe from outside, it is not stored.
 - "Leave reviews for myself in the past" (dictated): what is a review?
   Reading: a text with a date that a person writes after cooking, to read
   back the next time.

@@ -13,7 +13,8 @@ Status: draft, not built. The parts under "Proposal" wait for the owner.
   websites that an admin adds comes later, if the services give too few
   recipes. It is kept as an idea in issue #1033.
 - **An admin sets the sources up on a page in the admin panel.**
-- **Websites that block AI are skipped** for now.
+- **Websites that block AI are skipped** for now when Heem looks for
+  recipes. For a link that a person gives, see the open questions.
 - **A recipe is imported from a web page** that a person chose or gave the
   address of. The text of a recipe can be pasted too, for a site that
   refuses.
@@ -27,9 +28,9 @@ Checked on 31 December 2026.
 | Service | Cost | Search by equipment | May we keep the recipe? |
 |---|---|---|---|
 | [Wikibooks Cookbook](https://en.wikibooks.org/wiki/Category:Recipes) | Free, no key. About 3,800 pages | By words | **Yes** (CC BY-SA), with the source named |
-| [TheMealDB](https://www.themealdb.com/terms_of_use.php) | A free test key for development. An app in an app store needs a paid key, paid once | No | **Yes.** Its terms allow to copy and change what the service gives. They do not say how long a picture may be kept |
-| [Spoonacular](https://spoonacular.com/food-api/terms) | Free for 50 points a day, then from $29 a month | **Yes** | **No.** Only the id, the title and the address of the picture. The rest for 1 hour, with permission |
-| [Edamam](https://developer.edamam.com/edamam-recipe-api) | From $9 a month | Not checked | **No.** Below $399 a month it gives no steps, only a link |
+| [TheMealDB](https://www.themealdb.com/terms_of_use.php) | A free test key for development. An app in an app store needs a paid key, paid once | No | **Yes.** Its terms allow to copy and change what the service gives. Its own artwork needs its name as the source, and what comes from others may need their permission |
+| [Spoonacular](https://spoonacular.com/food-api/terms) | Free for 50 points a day, then from $29 a month | **Yes** | **No.** Only the id, the title and the address of the picture. The rest for 1 hour, with permission. All of it has to go when the household stops using the service |
+| [Edamam](https://developer.edamam.com/edamam-recipe-api) | From $9 a month | Not checked | **No,** only a few fields, at every normal price. Below $399 a month there are no steps either: it gives the ingredients and a link |
 
 - **Spoonacular and Edamam forbid what the kitchen needs:** to store a
   recipe and change it. They can still help to find one.
@@ -75,15 +76,19 @@ For the owner to agree to or correct.
 
 - **The admin page lists the sources,** each with a switch and a test.
 - **For a service that forbids storing,** Heem uses it only to find the
-  original page, and imports from there. When that page cannot be read, the
-  recipe is shown with its link and not stored.
+  original page, and imports from there. Nothing that the service itself
+  gave is stored. When that page cannot be read, the recipe is shown with
+  its link and not stored.
 - **Edamam is left out:** it gives no steps at a normal price.
 
 ### Reading a page
 
-- The server refuses addresses inside the home network, also after a
-  redirect, and limits size and time.
-- The text comes from outside, so it marks the turn. See
+- **The server opens public web addresses only.** It checks the address it
+  really connects to, at the moment it connects and again after each
+  redirect, and limits size and time. The same holds for a picture.
+- It sends no cookies, no key of a service and nothing about the person.
+- **Everything from outside marks the turn:** a page, an answer of a recipe
+  service, and pasted text. See
   [safety in a home](../harness/tools.md#safety-in-a-home).
 - The source is always shown with the recipe.
 - An imported recipe stays in the household. It is not published.
@@ -92,5 +97,5 @@ For the owner to agree to or correct.
 
 - "Skip these websites for now": does that hold for a link that a person
   gives too?
-  Reading: yes. Heem says that the site does not allow it, and asks to
+  Reading: yes. Heem says that the site blocks AI readers, and asks to
   paste the text of the recipe.

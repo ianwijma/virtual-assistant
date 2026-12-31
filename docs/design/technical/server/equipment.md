@@ -41,11 +41,14 @@ For the owner to agree to or correct.
 - What every piece has is a column. Only what differs is a specification.
 - The kind comes from a list, since recipes are matched on it.
 - **The assistant shows what it found before it saves it,** as text from the
-  web can be wrong or about another model.
+  web can be wrong or about another model. It marks the turn, as every text
+  from outside. See [safety in a home](../harness/tools.md#safety-in-a-home).
 - The tools are `equipment.find` and `equipment.save`, in a module of their
   own, so that they serve more than the kitchen later.
 
 ## Open questions
 
 - Who may change the equipment?
-  Reading: every member of the household. A guest may only look.
+  Reading: every member of the household, also on its page in the admin
+  panel, as with "About you". A guest and a voice that is not recognised may
+  only look.

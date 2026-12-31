@@ -78,8 +78,10 @@ a person is on one page, "About you".
   page says so. For a guest, an uncertain voice or a removed person
   nothing goes along.
 - **"Remember that I do not eat meat" goes to the page,** with the tool
-  `about_person.remember`. Anything else to remember, such as a recipe,
-  stays a private note, see [lists](../server/lists.md).
+  `about_person.remember`. Anything else to remember, such as an idea,
+  stays a private note, see [lists](../server/lists.md). A recipe is a note
+  too until the [kitchen](../modules/kitchen.md#recipes) is built, and goes
+  there from then on.
 - **An assistant may propose a fact itself.** It asks first, and keeps it
   only after a yes. The model does the asking: the server cannot see
   whether it did. The page shows which facts came through an assistant.
@@ -100,9 +102,11 @@ a person is on one page, "About you".
   one, and says so when there is no room. When something was kept since the
   page was opened, saving the fields saves nothing and shows what is there
   now.
-- **Allergies get a field of their own that the household can see,** for
+- **Allergies get a field of their own that every member can see,** for
   the [kitchen](../modules/kitchen.md#allergies-and-what-people-do-not-eat).
-  The page says so. Everything else on it stays private. Not built yet.
+  Not built yet. The others see that field in the kitchen, and do not open
+  this page. Only the person changes it, and the page says who can see it.
+  Everything else on the page stays private. A guest does not see it.
 - **The page is in the admin panel** at `/about-you`, for admins and
   members. A row in the settings of the phone and the desktop opens it.
 - **Two tables:** `person_details`, one row for each person, and
