@@ -884,6 +884,28 @@ All of these are in [the digest email](design/technical/server/digest-email.md).
      recipes, and the assistant asks for it once.
      (from decision 2855) [equipment]
 
+### The third feedback
+
+These belong to [the plan for the third feedback](feedback-plan.md).
+
+216. "Can we disable zooming in the web apps": all of it?
+     Reading: only the zoom that comes by itself when a field is touched.
+     Zooming with two fingers stays, for people who need it.
+     (from feedback 71) [web app] [admin panel]
+217. Which emails are "new or recent"?
+     Reading: those of the past 24 hours, read or not.
+     (from feedback 76) [email]
+218. A device may share its exact place once that is turned on. When does it
+     send it, and does the weather service get the exact place too?
+     Reading: only when a question needs it, and it is not kept. The weather
+     service gets it rounded to about a kilometre, as it does for a town.
+     (from decision 2820) [harness core]
+219. How does a person take a line of the chat out of their report?
+     Reading: a card shows the lines that go along, and each can be taken
+     out until an admin sends the report. On a device without a screen they
+     say so, and then no line goes along.
+     (from decision 2814) [feedback]
+
 ## 1. Now
 
 ### Feedback reports
@@ -905,6 +927,20 @@ All of these are in [the digest email](design/technical/server/digest-email.md).
    come in, unless the household's silence is longer. Does it come
    earlier in a spoken conversation, or is the notification enough?
    [summoning] [approvals]
+
+### The third feedback
+
+Each is asked in its thread of [the plan](feedback-plan.md#the-threads).
+
+221. Which pages of the admin panel get a count in the menu, besides
+     Feedback? Asked with a picture.
+     (from feedback 91) [admin panel]
+222. Which Parakeet models can an admin choose from? It is first checked
+     which ones can be run.
+     (from feedback 85) [speech to text]
+223. What else may a device share, such as its battery or the open
+     application, and what is meant by "show the time as well"?
+     (from feedback 84) [harness core]
 
 ### Described screens
 

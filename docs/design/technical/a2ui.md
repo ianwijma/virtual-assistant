@@ -86,7 +86,9 @@ keep this path.
   every provider. A wrong screen then comes back as that tool's error,
   and the words for speech stay apart from it. With a vendor's loop this
   is the only way to send it back in the same turn. See
-  [harness backends](harness/backends.md).
+  [harness backends](harness/backends.md). A weather card and a picture card
+  are not written by the model: the server makes them from the result of the
+  tool.
 - **The Express compiler is the community `a2ui-express` crate, used as
   it is and pinned to the exact version 0.3.0.** It takes our catalogue
   at run time, on top of the basic one, and compiles each statement as
@@ -353,6 +355,11 @@ email card stay allowed: an assistant gives them only an id, never an
 address. For a YouTube item, Heem itself makes the address of YouTube's
 player from the video's id.
 
+The picture card of an image search works the same way (decision 2822): the
+assistant gives only the ids of results, and the server fetches the
+pictures and fills the card. So it is allowed after a search. A card the
+assistant composes itself still gets no pictures then.
+
 ## Our catalog
 
 These are the components we add on top of A2UI's basic catalog for the
@@ -369,6 +376,8 @@ first release. Each has a spoken form.
 | Settings fields | A group of settings |
 | Feedback preview | A report as it will be sent |
 | Media player | Audio and video |
+| Weather card | The weather of a place, filled by the server ([live information](modules/live-information.md)). Its look is still to be chosen |
+| Picture card | The pictures of an image search, filled by the server ([live information](modules/live-information.md)). Its look is still to be chosen |
 
 - **An assistant may put timer, alarm, reminder, checklist and note cards
   on a composed card.** Each points at the real timer or list by its id.

@@ -81,7 +81,7 @@ Status: draft.
 
 How a conversation started by the wake word goes on is a setting per
 household, with an override per device. A call started with a button is
-not affected: it listens until End. See
+not affected: it listens until End or a goodbye. See
 [summoning](summoning.md#how-a-conversation-closes):
 
 - **"The assistant decides"** is the default. After each answer the wake

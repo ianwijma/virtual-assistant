@@ -42,6 +42,9 @@ reader, and it does not mirror a mailbox.
     assistant. The final text is always shown or read back to the person,
     and it is sent only after they say so, because an email leaves the
     house under their name and cannot be recalled.
+- **An assistant can send a new email to a person of the household**
+  (decision 2819). It reads the address, the subject and the text back, and
+  sends only after approval. Addresses outside the household come later.
 - For anything else, a person opens their own email application.
 - **The Copy code button is real, in the desktop app.** It is built in
   the package New-email notifications, not left to the package that
@@ -275,6 +278,11 @@ assistant cannot open another email, and it cannot send a reply.
   while the approval waits cannot change where the reply goes. A reply
   goes to the email's Reply-To address when it has one, otherwise to its
   From address, and the approval shows that address.
+- **A tool for a new email** (decision 2819) takes a person of the
+  household, a subject and a text. Its approval reads them back with the
+  address, always, also in a turn that is not marked. It goes from the
+  person's own mailbox (decision 2824). Without one the assistant says so,
+  and offers a notification in Heem instead.
 - **A turn that has read an email is marked,** by `email_read` and by
   `email_search` alike. From then on a tool that sends a message, spends
   money or touches security needs a personal approval by the person of
@@ -377,3 +385,5 @@ requires Modern Authentication (OAuth2) for IMAP.
   through a `mid:` link; when the handler is a browser, the message is
   opened in Gmail by a search on its Message-ID. When nothing can open it,
   one line says so.
+- Which emails are "new or recent"? (from feedback 76)
+  Reading: those of the past 24 hours, read or not.

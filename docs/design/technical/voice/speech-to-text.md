@@ -231,4 +231,5 @@ with defaults. See [assistants](assistants.md).
 
 ## Open questions
 
-None at the moment.
+- Which Parakeet models can an admin choose from? It is first checked which
+  ones can be run. (from feedback 85)

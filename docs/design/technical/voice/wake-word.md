@@ -182,9 +182,11 @@ Assumed, needing a build to confirm:
 
 ## Training a device
 
-A person can train one device on their own voice. From the phone app,
-they choose the device, stand in several places in the room, and say the
-wake words. This helps where a device does not pick a person up well.
+A person trains each device on that device itself, so that Heem knows how
+its microphone sounds (decision 2821). They stand in several places in the
+room and say the wake words. The training is the same everywhere: in the
+web app, the phone app, the desktop app and any app that comes later. This
+helps where a device does not pick a person up well.
 The keyword detector planned for later does not use this training.
 
 ## Measuring wakes

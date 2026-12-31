@@ -20,6 +20,9 @@ every module.
 - **The answer is a card with one short spoken line** when it has enough
   to show, by the rule for cards ([A2UI](../a2ui.md)). The card names the
   source: the sites of a search, or the weather service.
+- **The weather is to get a card of its own** (feedback 83), which the server
+  fills, so that it looks the same each time. The owner first chooses its
+  look from several designs.
 - **A search gives short texts, not whole pages.** Reading a page is not in
   the first part.
 - Without an address for the search, or without a weather service, the
@@ -40,6 +43,11 @@ admin panel says so when they are not.
   another voice in a member's conversation.
 - **The words go in the body of the request,** not in its address, so that
   a proxy in front of SearXNG does not write them in its log.
+- **An assistant can search for pictures and show them** (decision 2822).
+  The home server fetches the pictures, so no device contacts an outside
+  website. Safe search is always on. The card gets pictures from the
+  results only: the model still cannot put a web address on a card after a
+  search.
 
 ## The weather
 
