@@ -848,34 +848,22 @@ All of these are in [the digest email](design/technical/server/digest-email.md).
 
 ### The kitchen module
 
-203. "Search the weapon, the pass and ask you to save it" (dictated): what
-     happens when no recipe of the household fits?
-     Reading: the assistant searches the web, gives what it found, and asks
-     whether to save it.
-     (from the request for a kitchen module) [kitchen]
-204. "Leave reviews for myself in the past" (dictated): what is a review?
+230. "Leave reviews for myself in the past" (dictated): what is a review?
      Reading: a text with a date that a person writes after cooking, to read
      back the next time.
      (from the request for a kitchen module) [kitchen]
-205. May the kitchen read a whole web page to import a recipe?
-     Suggested answer: yes, only the page the person chose or pasted. Pasting
-     the text of a recipe works too, for sites that refuse.
-     (from 2. Next) [kitchen] [live information]
-206. What does a correcting note do to the recipe?
-     Suggested answer: it stays beside the recipe and the assistant says it
-     when the recipe is used. On request it is worked into the recipe, and
-     the earlier version is kept.
-     (from 2. Next) [kitchen]
-207. What happens when the only good recipe is for equipment the household
-     does not have?
-     Suggested answer: recipes for the household's own equipment come first.
-     Otherwise the assistant offers to adapt one, and says that it is
-     adapted.
-     (from 2. Next) [kitchen]
-208. Is what was used taken off the pantry after cooking?
-     Suggested answer: the assistant asks once, at the end, and "undo" puts
-     it back.
-     (from 2. Next) [kitchen]
+231. A recipe is stored without a question when cooking starts. When does
+     the question about the picture come?
+     Reading: at that same moment, and cooking does not wait for the answer.
+     (from decision 2839) [kitchen]
+232. Who may change the equipment?
+     Reading: every member of the household. A guest may only look.
+     (from decision 2841) [equipment]
+235. "Skip these websites for now", about websites that block AI: does that
+     hold for a link that a person gives too?
+     Reading: yes. Heem says that the site does not allow it, and asks to
+     paste the text of the recipe.
+     (from decision 2847) [recipe sources]
 
 ## 1. Now
 
@@ -913,15 +901,6 @@ All of these are in [the digest email](design/technical/server/digest-email.md).
 ### Speech
 
 ### The harness
-
-### The kitchen module
-
-209. Which part is built first: the recipes with equipment, the pantry, or
-     both in a thin version? [kitchen]
-210. How exact is the pantry: amounts, or only "have, low, out"? [kitchen]
-211. Who sees a person's ratings, reviews and correcting notes? [kitchen]
-212. What does Heem do with allergies and with what a person does not eat,
-     when it gives a recipe? [kitchen] [harness memory]
 
 ## 3. Later
 
@@ -1019,10 +998,14 @@ All of these are in [the digest email](design/technical/server/digest-email.md).
 A proposal is a section headed "Proposal" in a design file, written for
 the owner to agree to or correct.
 
-213. The kitchen: what is kept, the eight tools, and how a recipe page is
-     read. See
-     [the proposal](design/technical/modules/kitchen.md#proposal).
-     [kitchen]
+237. The kitchen: what is kept, and the tools. See
+     [the proposal](design/technical/modules/kitchen.md#proposal). [kitchen]
+238. Recipe sources: how each kind is searched, and how a page is read. See
+     [the proposal](design/technical/modules/recipe-sources.md#proposal).
+     [recipe sources]
+239. Equipment: its tables, and its tools in a module of their own. See
+     [the proposal](design/technical/server/equipment.md#proposal).
+     [equipment]
 
 ## 5. To research
 
@@ -1081,6 +1064,13 @@ product, not a complete study.
 33. How fast a small box reads the kept memories at the start of a
     conversation, and whether searching by words is enough in Dutch.
     [harness memory]
+
+### Clients
+
+236. Can an iPhone share to the assistant through Apple's Shortcuts app?
+     It looks possible on paper, and has to be tried on an iPhone. If it
+     does not work, sharing is left out there (decision 2848). For the
+     thread about sharing. [web app]
 
 ### Described screens, tokens and the repository
 
@@ -1193,6 +1183,8 @@ detail.
 [wallpapers]: design/technical/server/wallpapers.md
 [live information]: design/technical/modules/live-information.md
 [kitchen]: design/technical/modules/kitchen.md
+[recipe sources]: design/technical/modules/recipe-sources.md
+[equipment]: design/technical/server/equipment.md
 [approvals]: design/technical/server/approvals.md
 [glance bars]: design/technical/server/glance-bars.md
 [character]: design/technical/voice/character.md

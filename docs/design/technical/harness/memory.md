@@ -100,6 +100,9 @@ a person is on one page, "About you".
   one, and says so when there is no room. When something was kept since the
   page was opened, saving the fields saves nothing and shows what is there
   now.
+- **Allergies get a field of their own that the household can see,** for
+  the [kitchen](../modules/kitchen.md#allergies-and-what-people-do-not-eat).
+  The page says so. Everything else on it stays private. Not built yet.
 - **The page is in the admin panel** at `/about-you`, for admins and
   members. A row in the settings of the phone and the desktop opens it.
 - **Two tables:** `person_details`, one row for each person, and

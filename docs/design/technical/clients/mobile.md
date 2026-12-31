@@ -91,6 +91,11 @@ which screen it opens on, in the settings of the app on that device.
 - The phone cannot read the clipboard in the background. It uses a share
   action, a shortcut or a keyboard. See
   [clipboard](../server/clipboard.md).
+- **Anything can be shared with the assistant from another app.** Heem is
+  in the phone's share menu. The person adds a message, such as "save this
+  as a recipe" or "remind me of this tomorrow", and the assistant does it.
+  Not built yet; it is designed in a thread of its own. For an iPhone, see
+  [the web app](web-voice.md#sharing-to-the-assistant-on-an-iphone).
 - Remote access uses the installed Tailscale app first. See
   [networking](../server/networking.md).
 - Vibration is a setting of the device, off unless switched on. It has
