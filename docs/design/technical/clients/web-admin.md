@@ -177,7 +177,8 @@ costs what was typed.
   changes them, and the panel leaves those fields out for a member. A
   member sees no feature pages (Timers, Lists, Notifications) for now: the
   panel leaves them out and the server refuses them. This may be widened
-  in a later package. The server leaves the voice assignment snapshot
+  in a later package. The page of the [equipment](../server/equipment.md),
+  once it is built, is an exception: every member may open it. The server leaves the voice assignment snapshot
   (the household assistant's id, name and wake phrases) out for
   admin-panel sessions, so a member's panel never receives it; voice
   devices keep it (decision 1541). The panel says what it is with

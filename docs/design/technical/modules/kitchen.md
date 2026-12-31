@@ -79,8 +79,8 @@ yet.
   like. Nothing at home is opened to the internet for it.
 - **The server makes the file, and the person sends it.** An assistant can
   make it when asked, and does not send it to anybody by itself.
-- **Who may see a recipe may make its file.** So only its maker can do that
-  for a private one.
+- **Who may make one,** and what is in it, is under the open questions. The
+  server checks it when the file is made and again when it is fetched.
 - A web link comes later, as an idea in issue #1035.
 
 ### Ratings, reviews and notes
@@ -193,7 +193,10 @@ It works as a private list does, see [lists](../server/lists.md).
 
 - A device never loads a picture from the website itself, since that shows
   the address of the house to it. The server fetches it.
-- Who may see a recipe may see its pictures, and nobody else.
+- Who may see a recipe may see its pictures, and nobody else. This holds
+  for the pictures in its history too.
+- Each step has an id of its own that never changes. A photo refers to that
+  id, not to the number of the step.
 - The server checks the kind and the size of a picture, and takes the place
   and other hidden details out of a photo before it stores it.
 
@@ -218,9 +221,22 @@ stock to the shopping list, and importing a supermarket's order email.
 ## Open questions
 
 - What goes into the file of a recipe that is sent to somebody?
-  Reading: what is needed to cook it: the recipe, its steps and their
-  photos, the equipment, the allergens and the source. No names. Reviews
-  and notes only when the person chooses that.
+  Reading: only what is needed to cook it: the title and the recipe's own
+  photo, servings and time, the ingredients with their amounts, the steps
+  with their photos, the kinds of equipment ("smoker", never our own
+  piece), the allergens in the recipe (never who is allergic), and the
+  source with its link and licence. The person's own reviews, with their
+  photos, and the notes go along only when they choose that. Heem adds no
+  names, and shows the file before it is sent, since a text or a photo may
+  show something private.
+- Who may make that file?
+  Reading: every member, for a recipe of the household. The file of a
+  private recipe is made only for its maker, on a device of their own. A
+  guest, or a voice that is not recognised, makes none.
+- Who may take a photo off a step, and what happens when a step is removed?
+  Reading: every member may, as with any change to the recipe. A removed
+  step takes its photos along. Both stay in the history, and come back when
+  the older version is put back.
 - "Just the recipes, nothing below it", about what can be private: what does
   that mean for the ratings, reviews and notes?
   Reading: they follow their recipe, and have no switch of their own.
@@ -229,9 +245,11 @@ stock to the shopping list, and importing a supermarket's order email.
   Reading: the rule for all household things holds: they may read and
   change the recipes and the pantry, see
   [identity and sharing](../server/identity-and-sharing.md). They see no
-  private recipe, and add no rating, review or note, since those carry a
-  person's name. What they change shows "a guest" in the history. The warning label and the filter work for them too, without saying who
-  has which allergy.
+  private recipe, and add no rating, review, note or photo, since those
+  carry a person's name. What they change shows "a guest" in the history.
+  The warning label and the filter work for them too, without saying who
+  has which allergy. For them the filter always takes the whole household:
+  choosing who is at the table would show who has it.
 - "Leave reviews for myself in the past" (dictated): what is a review?
   Reading: a text with a date that a person writes after cooking, to read
   back the next time.

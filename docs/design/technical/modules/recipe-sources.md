@@ -24,9 +24,9 @@ Status: draft, not built.
 
 | Source | At first | Why |
 |---|---|---|
-| Cooklang Federation | On, no key | Open recipes, and the only one that marks the equipment in the recipe itself |
+| Cooklang Federation | On, no key | Public recipes, with the equipment marked in each step. The licence differs for each recipe |
 | Wikibooks Cookbook | On, no key | Open recipes that may be kept |
-| TheMealDB, Spoonacular, FatSecret, Tiny Plates | Off, until an admin enters the household's own key | More recipes. The key is kept in the [vault](../server/vault.md) |
+| TheMealDB, Spoonacular, Tiny Plates | Off, until an admin enters the household's own key | More recipes. The key is kept in the [vault](../server/vault.md) |
 
 A new service is a small part of its own, so that more can be added later.
 
@@ -34,13 +34,17 @@ A new service is a small part of its own, so that more can be added later.
 
 - **A person can save every recipe,** whichever source it came from, also
   when the terms of a service forbid it.
-- **Heem saves from the original page first,** when the service names one.
-  That is the full recipe, and does not touch the terms of the service. When
-  the page cannot be read, it saves what the service gave.
+- **Heem saves from the original page first,** when the service names the
+  website a recipe came from. When that page cannot be read, or lacks the
+  ingredients or the steps, it saves what the service gave.
+- **The service's own website is not read,** only its answers. TheMealDB
+  forbids it, and its answers may be copied.
 - **The admin page says what a service forbids,** next to the field for its
   key: "This service does not allow recipes to be kept. It may close your
   key." So the household knows it before it switches the service on.
-- The source, its link and its licence are kept and shown with the recipe.
+- The source, its link and its licence are kept and shown with the recipe,
+  also in a file that is sent to somebody. A changed recipe says that it was
+  changed, as the licence of Wikibooks asks.
 - Heem publishes no imported recipe. A person can send one to somebody as
   [a file](kitchen.md#sending-a-recipe-to-somebody), which names the source
   and its link.
@@ -67,11 +71,13 @@ Checked on 31 December 2026.
 | [Wikibooks Cookbook](https://en.wikibooks.org/wiki/Category:Recipes) | Free, no key | About 3,800 pages | In the text | Allowed (CC BY-SA), with the source named |
 | [TheMealDB](https://www.themealdb.com/terms_of_use.php) | A free test key for development. An app in an app store needs a paid key, paid once | 793, by another service's count | In the text | Allowed to copy and change. Its own artwork needs its name |
 | [Spoonacular](https://spoonacular.com/food-api/terms) | Free for 50 points a day, then from $29 a month | 5,000 or more | **Can be searched by it** | Forbidden, except the id, the title and the address of the picture |
-| [FatSecret](https://platform.fatsecret.com/api-editions) | Free for 5,000 calls a day, data of the US | 19,000 or more | Not seen | 24 hours |
-| [Tiny Plates](https://www.tinyplates.dev/terms) | Free for 50 requests a day, then from $5 a month | 12,000 or more, with allergens | Not seen | For some weeks, not forever |
+| [Tiny Plates](https://www.tinyplates.dev/terms) | Free for 50 requests a day, then from $5 a month | 12,000 or more, with allergens | **[In a field of its own](https://www.tinyplates.dev/docs/recipe-object)** | For some weeks, not forever |
 
 Left out:
 
+- [FatSecret](https://platform.fatsecret.com/terms): 19,000 recipes or more,
+  but it does not allow an app that runs only on a home network, unless it
+  agrees in writing.
 - [Edamam](https://developer.edamam.com/edamam-recipe-api): below $399 a
   month it gives no steps.
 - API Ninjas: from $59 a month, and the free plan is for trying only.
@@ -131,3 +137,6 @@ Pages were asked for once, with a plain request.
   gives too?
   Reading: yes. Heem says that the site blocks AI readers, and asks to
   paste the text of the recipe.
+- The owner answered the proposal for the recipe sources with two changes:
+  saving is always possible, and more services. Is the rest agreed?
+  Reading: yes, how the sources are searched and how a page is read.

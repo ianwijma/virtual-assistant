@@ -859,7 +859,8 @@ All of these are in [the digest email](design/technical/server/digest-email.md).
 232. Who may change the equipment?
      Reading: it is a household thing, so the rule for all of those holds:
      members and guests may. Its page in the admin panel is open to every
-     member.
+     member, as an exception to the rule that a member sees no feature
+     pages there.
      (from decision 2841) [equipment]
 235. "Skip these websites for now", about websites that block AI: does that
      hold for a link that a person gives too?
@@ -874,9 +875,11 @@ All of these are in [the digest email](design/technical/server/digest-email.md).
      kitchen?
      Reading: the rule for all household things holds: they may read and
      change the recipes and the pantry. They see no private recipe, and add
-     no rating, review or note, since those carry a person's name. What they
-     change shows "a guest" in the history. The warning label and the filter
-     work for them too, without saying who has which allergy.
+     no rating, review, note or photo, since those carry a person's name.
+     What they change shows "a guest" in the history. The warning label and
+     the filter work for them too, without saying who has which allergy. For
+     them the filter always takes the whole household: choosing who is at
+     the table would show who has it.
      (from the review of #1034) [kitchen]
 242. "Most fields to be optional", about equipment: which one has to be
      filled in?
@@ -884,10 +887,30 @@ All of these are in [the digest email](design/technical/server/digest-email.md).
      recipes, and the assistant asks for it once.
      (from decision 2855) [equipment]
 243. What goes into the file of a recipe that is sent to somebody?
-     Reading: what is needed to cook it: the recipe, its steps and their
-     photos, the equipment, the allergens and the source. No names. Reviews
-     and notes only when the person chooses that.
+     Reading: only what is needed to cook it: the title and the recipe's own
+     photo, servings and time, the ingredients with their amounts, the steps
+     with their photos, the kinds of equipment ("smoker", never our own
+     piece), the allergens in the recipe (never who is allergic), and the
+     source with its link and licence. The person's own reviews, with their
+     photos, and the notes go along only when they choose that. Heem adds no
+     names, and shows the file before it is sent, since a text or a photo
+     may show something private.
      (from decision 2857) [kitchen]
+244. Who may make that file?
+     Reading: every member, for a recipe of the household. The file of a
+     private recipe is made only for its maker, on a device of their own. A
+     guest, or a voice that is not recognised, makes none.
+     (from decision 2857) [kitchen]
+245. Who may take a photo off a step, and what happens when a step is
+     removed?
+     Reading: every member may, as with any change to the recipe. A removed
+     step takes its photos along. Both stay in the history, and come back
+     when the older version is put back.
+     (from decision 2856) [kitchen]
+246. The owner answered the proposal for the recipe sources with two changes:
+     saving is always possible, and more services. Is the rest agreed?
+     Reading: yes, how the sources are searched and how a page is read.
+     (from decision 2853) [recipe sources]
 
 ### The third feedback
 

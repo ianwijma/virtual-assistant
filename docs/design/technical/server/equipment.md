@@ -60,4 +60,6 @@ they serve more than the kitchen later.
 - Who may change the equipment?
   Reading: it is a household thing, so the rule for all of those holds, see
   [identity and sharing](identity-and-sharing.md): members and guests may.
-  Its page in the admin panel is open to every member.
+  Its page in the admin panel is open to every member, as an exception to
+  the rule in [the admin panel](../clients/web-admin.md) that a member sees
+  no feature pages there.
