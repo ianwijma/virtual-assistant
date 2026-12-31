@@ -3,7 +3,7 @@
 The recipes and the pantry of a household, and the tools an assistant gets
 for them. Part of [the modules](README.md).
 
-Status: draft, not built. The parts under "Proposal" wait for the owner.
+Status: draft, not built.
 
 Two parts have a document of their own:
 
@@ -20,8 +20,10 @@ This is an implementation of our own. No earlier project is a model for it.
 
 ## Recipes
 
-- **A person makes a recipe and changes all of it later.** A recipe can
-  also be imported, or found outside and saved.
+- **A person makes a recipe and changes all of it later,** by hand or by
+  telling an assistant. A recipe can also be imported, or found outside and
+  saved.
+- **A recipe has a photo of its own,** next to the photos of its reviews.
 - **A recipe has tags,** and says which equipment it needs, such as an oven,
   a smoker, a barbecue, a deep fryer or a frying pan.
 - **Everyone in the household sees all of it:** the recipes, and each
@@ -54,10 +56,8 @@ yet.
 ### A recipe from outside
 
 - **It is stored as soon as somebody starts to cook it,** without a
-  question, so that it can be rated, noted and changed. The one exception
-  is a recipe that Heem could not import and may not keep, see
-  [searching](recipe-sources.md#searching). Then it says so, and asks to
-  paste the text.
+  question, so that it can be rated, noted and changed. This holds for
+  every source, see [saving](recipe-sources.md#saving).
 - **Heem asks whether to store the picture too.** When the source names one
   picture, it is that one. When the page has several, the person picks one.
 
@@ -84,6 +84,9 @@ yet.
   also what a person does not eat for another reason. See
   [memory](../harness/memory.md#the-first-version-about-you).
 - **Only that field is used** for the label and the filter.
+- **A recipe has a list of the allergens in it,** which a person can fill
+  in and change. Heem reads the ingredients as well. An allergen counts when
+  either of the two has it.
 - **A recipe gets a warning label** when it has something that somebody in
   the household is allergic to. Without a known allergy there is no label.
 - **A person can ask to leave those recipes out.** Then the allergies of
@@ -110,16 +113,14 @@ Metric, with the measures of Australia first: a cup is 250 ml and a
 tablespoon is **20 ml**. A recipe from abroad often means 15 ml, so the
 amount is kept with the measure of its source.
 
-## Proposal
-
-For the owner to agree to or correct.
+## How it works
 
 ### What is kept
 
 ```text
 equipment --"needs"-- recipe --"uses"-- product --"in stock"-- pantry
 (our smoker)            |               (rice)
-                        +-- tags
+                        +-- its own photo, tags, allergens
                         +-- correcting notes
                         +-- reviews: date, person, rating, text, photo
                         +-- history of changes
@@ -196,8 +197,6 @@ stock to the shopping list, and importing a supermarket's order email.
 - "Just the recipes, nothing below it", about what can be private: what does
   that mean for the ratings, reviews and notes?
   Reading: they follow their recipe, and have no switch of their own.
-- Is the section "Proposal" agreed: what is kept, the tools, private
-  recipes, pictures and text from outside?
 - What does a guest, or a voice that is not recognised, get to do in the
   kitchen?
   Reading: the rule for all household things holds: they may read and

@@ -3,7 +3,7 @@
 Where the [kitchen](kitchen.md) finds recipes outside the house, and how it
 reads them. Part of [the modules](README.md).
 
-Status: draft, not built. The parts under "Proposal" wait for the owner.
+Status: draft, not built.
 
 ## Design
 
@@ -12,12 +12,46 @@ Status: draft, not built. The parts under "Proposal" wait for the owner.
 - **Recipe services come first,** also those that need a key. Searching
   websites that an admin adds comes later, if the services give too few
   recipes. It is kept as an idea in issue #1033.
-- **An admin sets the sources up on a page in the admin panel.**
+- **An admin sets the sources up on a page in the admin panel.** Each has a
+  switch and a test.
 - **Websites that block AI are skipped** for now when Heem looks for
   recipes. For a link that a person gives, see the open questions.
 - **A recipe is imported from a web page** that a person chose or gave the
   address of. The text of a recipe can be pasted too, for a site that
   refuses.
+
+### The first sources
+
+| Source | At first | Why |
+|---|---|---|
+| Cooklang Federation | On, no key | Open recipes, and the only one that marks the equipment in the recipe itself |
+| Wikibooks Cookbook | On, no key | Open recipes that may be kept |
+| TheMealDB, Spoonacular, FatSecret, Tiny Plates | Off, until an admin enters the household's own key | More recipes. The key is kept in the [vault](../server/vault.md) |
+
+A new service is a small part of its own, so that more can be added later.
+
+### Saving
+
+- **A person can save every recipe,** whichever source it came from, also
+  when the terms of a service forbid it.
+- **Heem saves from the original page first,** when the service names one.
+  That is the full recipe, and does not touch the terms of the service. When
+  the page cannot be read, it saves what the service gave.
+- **The admin page says what a service forbids,** next to the field for its
+  key: "This service does not allow recipes to be kept. It may close your
+  key." So the household knows it before it switches the service on.
+- The source, its link and its licence are kept and shown with the recipe.
+- An imported recipe stays in the household. It is not published.
+
+### Reading a page
+
+- **The server opens public web addresses only.** It checks the address it
+  really connects to, at the moment it connects and again after each
+  redirect, and limits size and time. The same holds for a picture.
+- It sends no cookies, no key of a service and nothing about the person.
+- **Everything from outside marks the turn:** a page, an answer of a recipe
+  service, and pasted text. See
+  [safety in a home](../harness/tools.md#safety-in-a-home).
 
 ## What was checked
 
@@ -25,17 +59,43 @@ Checked on 31 December 2026.
 
 ### Recipe services
 
-| Service | Cost | Search by equipment | May we keep the recipe? |
-|---|---|---|---|
-| [Wikibooks Cookbook](https://en.wikibooks.org/wiki/Category:Recipes) | Free, no key. About 3,800 pages | By words | **Yes** (CC BY-SA), with the source named |
-| [TheMealDB](https://www.themealdb.com/terms_of_use.php) | A free test key for development. An app in an app store needs a paid key, paid once | No | **Yes.** Its terms allow to copy and change what the service gives. Its own artwork needs its name as the source, and what comes from others may need their permission |
-| [Spoonacular](https://spoonacular.com/food-api/terms) | Free for 50 points a day, then from $29 a month | **Yes** | **No.** Only the id, the title and the address of the picture. The rest for 1 hour, with permission. All of it has to go when the household stops using the service |
-| [Edamam](https://developer.edamam.com/edamam-recipe-api) | From $9 a month | Not checked | **No,** only a few fields, at every normal price. Below $399 a month there are no steps either: it gives the ingredients and a link |
+| Service | Cost | Recipes | Equipment | What its terms say about keeping a recipe |
+|---|---|---|---|---|
+| [Cooklang Federation](https://github.com/cooklang/federation) | Free, no key. It can also run at home | 8,522 from 130 feeds | **Marked in the recipe,** and in tags such as "smoker" and "oven" | No terms are stated. Each recipe belongs to its author |
+| [Wikibooks Cookbook](https://en.wikibooks.org/wiki/Category:Recipes) | Free, no key | About 3,800 pages | In the text | Allowed (CC BY-SA), with the source named |
+| [TheMealDB](https://www.themealdb.com/terms_of_use.php) | A free test key for development. An app in an app store needs a paid key, paid once | 793, by another service's count | In the text | Allowed to copy and change. Its own artwork needs its name |
+| [Spoonacular](https://spoonacular.com/food-api/terms) | Free for 50 points a day, then from $29 a month | 5,000 or more | **Can be searched by it** | Forbidden, except the id, the title and the address of the picture |
+| [FatSecret](https://platform.fatsecret.com/api-editions) | Free for 5,000 calls a day, data of the US | 19,000 or more | Not seen | 24 hours |
+| [Tiny Plates](https://www.tinyplates.dev/terms) | Free for 50 requests a day, then from $5 a month | 12,000 or more, with allergens | Not seen | For some weeks, not forever |
 
-- **Spoonacular and Edamam forbid what the kitchen needs:** to store a
-  recipe and change it. They can still help to find one.
-- **The free ones are small.** TheMealDB gave 2 recipes for "wings" and
-  none for "nibbles". Wikibooks gave 3 for a chicken in a smoker.
+Left out:
+
+- [Edamam](https://developer.edamam.com/edamam-recipe-api): below $399 a
+  month it gives no steps.
+- API Ninjas: from $59 a month, and the free plan is for trying only.
+- BigOven: from $99 a month.
+- Foodashi: not open yet, and its recipes are written by AI.
+- [Open Recipe Corpus](https://github.com/Rippy1911/open-recipe-corpus):
+  its English is translated from Polish by a machine, and it had nothing
+  for "smoked chicken".
+
+### What Cooklang gave
+
+| Search | Recipes found |
+|---|---|
+| smoked | 357 |
+| deep fry | 169 |
+| air fryer | 113 |
+| ribs | 80 |
+| chicken wings | 28 |
+| brisket | 15 |
+| smoker | 13 |
+| chicken nibbles, pavlova | 0 |
+
+- **Words differ by country.** "Chicken nibbles" gives nothing, and "chicken
+  wings" gives 28. So the assistant searches with other words too when a
+  search gives little.
+- The number is how many match the words, not how many are good.
 
 ### Recipe websites
 
@@ -57,47 +117,14 @@ Pages were asked for once, with a plain request.
 - **Most sites publish the recipe in one standard form,**
   [schema.org Recipe](https://schema.org/Recipe), for search engines. So
   one reader serves nearly all of them.
-- **Only 1 of the 9 that were tested named the equipment.** It has to be read from the title and
-  the steps, and a person can correct it.
+- **Only 1 of the 9 that were tested named the equipment.** For the others
+  it has to be read from the title and the steps, and a person can correct
+  it.
 - **"Blocks AI" is read from `robots.txt`,** by the names of eight known
   crawlers. It says what a site wants, not what its terms say.
 
-## Proposal
-
-For the owner to agree to or correct.
-
-### Searching
-
-| When | Source | How |
-|---|---|---|
-| First | Wikibooks | On from the start, no key |
-| First | TheMealDB, Spoonacular | With the household's own key, kept in the [vault](../server/vault.md) |
-| Later | A website the admin adds | Through the household's own [web search](live-information.md#the-web-search), limited to that site |
-
-- **The admin page lists the sources,** each with a switch and a test.
-- **For a service that forbids storing,** Heem uses it only to find the
-  original page, and imports from there. Nothing that the service itself
-  gave is stored, also not in the saved conversation or a log: there only
-  the link to the original page stays. When that page cannot be read, the
-  assistant gives only the link, and asks to paste the text.
-- **Edamam is left out:** it gives no steps at a normal price.
-
-### Reading a page
-
-- **The server opens public web addresses only.** It checks the address it
-  really connects to, at the moment it connects and again after each
-  redirect, and limits size and time. The same holds for a picture.
-- It sends no cookies, no key of a service and nothing about the person.
-- **Everything from outside marks the turn:** a page, an answer of a recipe
-  service, and pasted text. See
-  [safety in a home](../harness/tools.md#safety-in-a-home).
-- The source is always shown with the recipe.
-- An imported recipe stays in the household. It is not published.
-
 ## Open questions
 
-- Is the section "Proposal" agreed: how each source is searched, and how a
-  page is read?
 - "Skip these websites for now": does that hold for a link that a person
   gives too?
   Reading: yes. Heem says that the site blocks AI readers, and asks to

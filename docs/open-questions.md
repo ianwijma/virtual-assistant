@@ -878,6 +878,11 @@ All of these are in [the digest email](design/technical/server/digest-email.md).
      change shows "a guest" in the history. The warning label and the filter
      work for them too, without saying who has which allergy.
      (from the review of #1034) [kitchen]
+242. "Most fields to be optional", about equipment: which one has to be
+     filled in?
+     Reading: only the name. Without a kind, a piece is not matched to
+     recipes, and the assistant asks for it once.
+     (from decision 2855) [equipment]
 
 ## 1. Now
 
@@ -1012,14 +1017,7 @@ All of these are in [the digest email](design/technical/server/digest-email.md).
 A proposal is a section headed "Proposal" in a design file, written for
 the owner to agree to or correct.
 
-237. The kitchen: what is kept, and the tools. See
-     [the proposal](design/technical/modules/kitchen.md#proposal). [kitchen]
-238. Recipe sources: how each kind is searched, and how a page is read. See
-     [the proposal](design/technical/modules/recipe-sources.md#proposal).
-     [recipe sources]
-239. Equipment: its tables, and its tools in a module of their own. See
-     [the proposal](design/technical/server/equipment.md#proposal).
-     [equipment]
+None at the moment.
 
 ## 5. To research
 
