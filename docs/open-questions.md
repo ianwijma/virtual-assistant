@@ -873,9 +873,10 @@ All of these are in [the digest email](design/technical/server/digest-email.md).
 241. What does a guest, or a voice that is not recognised, get to do in the
      kitchen?
      Reading: the rule for all household things holds: they may read and
-     change the recipes and the pantry. They see no private recipe, and
-     write no review, since that carries a person's name. The warning label
-     and the filter work for them too, without saying who has which allergy.
+     change the recipes and the pantry. They see no private recipe, and add
+     no rating, review or note, since those carry a person's name. What they
+     change shows "a guest" in the history. The warning label and the filter
+     work for them too, without saying who has which allergy.
      (from the review of #1034) [kitchen]
 
 ## 1. Now

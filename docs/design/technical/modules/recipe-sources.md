@@ -78,8 +78,8 @@ For the owner to agree to or correct.
 - **For a service that forbids storing,** Heem uses it only to find the
   original page, and imports from there. Nothing that the service itself
   gave is stored, also not in the saved conversation or a log: there only
-  the link to the original page stays. When that page cannot be read, the recipe is shown with
-  its link and not stored.
+  the link to the original page stays. When that page cannot be read, the
+  assistant gives only the link, and asks to paste the text.
 - **Edamam is left out:** it gives no steps at a normal price.
 
 ### Reading a page

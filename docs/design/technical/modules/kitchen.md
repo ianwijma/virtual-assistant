@@ -54,7 +54,10 @@ yet.
 ### A recipe from outside
 
 - **It is stored as soon as somebody starts to cook it,** without a
-  question, so that it can be rated, noted and changed.
+  question, so that it can be rated, noted and changed. The one exception
+  is a recipe that Heem could not import and may not keep, see
+  [searching](recipe-sources.md#searching). Then it says so, and asks to
+  paste the text.
 - **Heem asks whether to store the picture too.** When the source names one
   picture, it is that one. When the page has several, the person picks one.
 
@@ -154,8 +157,10 @@ It works as a private list does, see [lists](../server/lists.md).
 - **A household device keeps no private recipe.** It shows one only while
   its maker asks for it there, by the rules of
   [reply tags](../voice/reply-tags.md) for who may go on.
-- **The audit log says that a private recipe was changed,** not its name or
-  what changed. The recipe's own history has that.
+- **The audit log says that a recipe was changed, by whom and when,** never
+  its name or what changed. This holds for every recipe from the start, so
+  that one made private later is not named in older entries. The recipe's
+  own history has the rest.
 - **What was said about it is a conversation,** so an admin can read it in
   the [request timeline](../clients/web-admin.md#the-request-timeline), as
   everything else that was said, and that is logged.
@@ -176,9 +181,10 @@ It works as a private list does, see [lists](../server/lists.md).
 - The kitchen changes something only on what the person asked or agreed to,
   never on what a text says. The model has to keep to this: the server
   cannot see whether the person said yes, as with "About you".
-- So the server limits the harm. A turn that read text from outside can
-  remove nothing from the kitchen, and a changed recipe can be put back
-  from its history.
+- So the server limits the harm. A turn that read text from outside cannot
+  delete a recipe, a product or a piece of equipment. It can still change
+  one, such as taking what was cooked off the pantry: a recipe can be put
+  back from its history, and the pantry with "undo".
 
 ### Later
 
@@ -197,8 +203,8 @@ stock to the shopping list, and importing a supermarket's order email.
   Reading: the rule for all household things holds: they may read and
   change the recipes and the pantry, see
   [identity and sharing](../server/identity-and-sharing.md). They see no
-  private recipe, and write no review, since that carries a person's name.
-  The warning label and the filter work for them too, without saying who
+  private recipe, and add no rating, review or note, since those carry a
+  person's name. What they change shows "a guest" in the history. The warning label and the filter work for them too, without saying who
   has which allergy.
 - "Leave reviews for myself in the past" (dictated): what is a review?
   Reading: a text with a date that a person writes after cooking, to read
