@@ -278,6 +278,9 @@ assistant cannot open another email, and it cannot send a reply.
   while the approval waits cannot change where the reply goes. A reply
   goes to the email's Reply-To address when it has one, otherwise to its
   From address, and the approval shows that address.
+- **A tool for a new email** (decision 2819) takes a person of the
+  household, a subject and a text. Its approval reads them back with the
+  address, always, also in a turn that is not marked.
 - **A turn that has read an email is marked,** by `email_read` and by
   `email_search` alike. From then on a tool that sends a message, spends
   money or touches security needs a personal approval by the person of
@@ -380,5 +383,9 @@ requires Modern Authentication (OAuth2) for IMAP.
   through a `mid:` link; when the handler is a browser, the message is
   opened in Gmail by a search on its Message-ID. When nothing can open it,
   one line says so.
+- From which mailbox does an assistant send a new email? A reply goes from
+  the mailbox the email came to. (from decision 2819)
+  Suggested answer: from the person's own mailbox. Without one it says so,
+  and offers a notification in Heem instead.
 - Which emails are "new or recent"? (from feedback 76)
   Reading: those of the past 24 hours, read or not.

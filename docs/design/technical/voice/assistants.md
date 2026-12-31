@@ -132,8 +132,8 @@ device. A household can have several, each a distinct character.
   ordinary assistant, and every new household assistant starts with it on
   (decision 2818). An admin turns it off with the switch "Answers guests"
   on the assistant's page. A guest assistant works at guest level for an
-  unrecognised voice, and with the person's own permissions when it recognises them. Any
-  other assistant refuses an unrecognised voice. There can be several
+  unrecognised voice, and with the person's own permissions when it
+  recognises them. Any other assistant refuses an unrecognised voice. There can be several
   guest assistants. Only a household assistant can be one, never a
   person's own assistant. See
   [identity and sharing](../server/identity-and-sharing.md).
@@ -188,7 +188,7 @@ conversation with a start and an end, which the server tracks.
   the text the assistant speaks apart from the transcript of the person.
   The device remembers whether the line is switched on.
 - **A call started with a button (`call.start`) stays open until the
-  person ends it,** with End or `call.end`. For the whole call the
+  person ends it,** with End, `call.end` or a goodbye (decision 2812). For the whole call the
   assistant listens without a wake word, for every request. The
   conversation setting below does not apply to it.
 - **A conversation started by the wake word** stays open until a long

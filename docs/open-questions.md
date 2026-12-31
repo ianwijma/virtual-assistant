@@ -867,6 +867,16 @@ These belong to [the plan for the third feedback](feedback-plan.md).
      Reading: only when a question needs it, and it is not kept. The weather
      service gets it rounded to about a kilometre, as it does for a town.
      (from decision 2820) [harness core]
+219. How does a person take a line of the chat out of their report?
+     Reading: a card shows the lines that go along, and each can be taken
+     out until an admin sends the report. On a device without a screen they
+     say so, and then no line goes along.
+     (from decision 2814) [feedback]
+220. From which mailbox does an assistant send a new email? A reply goes
+     from the mailbox the email came to.
+     Suggested answer: from the person's own mailbox. Without one it says
+     so, and offers a notification in Heem instead.
+     (from 2. Next, decision 2819) [email]
 
 ## 1. Now
 
@@ -889,6 +899,20 @@ These belong to [the plan for the third feedback](feedback-plan.md).
    come in, unless the household's silence is longer. Does it come
    earlier in a spoken conversation, or is the notification enough?
    [summoning] [approvals]
+
+### The third feedback
+
+Each is asked in its thread of [the plan](feedback-plan.md#the-threads).
+
+221. Which pages of the admin panel get a count in the menu, besides
+     Feedback? Asked with a picture.
+     (from feedback 91) [admin panel]
+222. Which Parakeet models can an admin choose from? It is first checked
+     which ones can be run.
+     (from feedback 85) [speech to text]
+223. What else may a device share, such as its battery or the open
+     application, and what is meant by "show the time as well"?
+     (from feedback 84) [harness core]
 
 ### Described screens
 

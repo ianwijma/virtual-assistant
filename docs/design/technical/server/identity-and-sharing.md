@@ -231,7 +231,8 @@ assistant:
   modules. Examples are a "Hey Home" assistant for the house, and one
   whose wake word is "report feedback" and whose only job is to take a
   bug report or a suggestion.
-- The default household assistant starts as a guest assistant.
+- Every new household assistant starts as a guest assistant (decision
+  2818). An admin can turn that off.
 
 See [assistants](../voice/assistants.md).
 

@@ -265,6 +265,9 @@ What a person says while the assistant thinks is kept (see
 
 ## Open questions
 
+- What else may a device share, such as its battery or the open
+  application, and what is meant by "show the time as well"? (from feedback
+  84)
 - A device may share its exact place once that is turned on. When does it
   send it, and does the weather service get the exact place too? (from
   decision 2820)

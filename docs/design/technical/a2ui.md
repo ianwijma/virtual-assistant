@@ -353,6 +353,11 @@ email card stay allowed: an assistant gives them only an id, never an
 address. For a YouTube item, Heem itself makes the address of YouTube's
 player from the video's id.
 
+The picture card of an image search works the same way (decision 2822): the
+assistant gives only the ids of results, and the server fetches the
+pictures and fills the card. So it is allowed after a search. A card the
+assistant composes itself still gets no pictures then.
+
 ## Our catalog
 
 These are the components we add on top of A2UI's basic catalog for the

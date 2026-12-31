@@ -57,7 +57,8 @@ release.
 - **The admin can remove attached facts, single log lines or all logs**
   before the issue is created, in case they hold sensitive information.
   The issue is created from what is left. The person who files a report
-  sees no preview.
+  sees no preview of the issue. They see only the lines of the chat that go
+  along.
 - **The admin can change the title and the words on the Feedback page,** in
   two fields that are always open (decision 2474). The issue gets the
   edit. What the person wrote is kept beside it, on the server only. The
@@ -73,7 +74,7 @@ release.
 - Duplicate reports are not detected. They are sorted out on GitHub.
 - **Making a report asks no approval of the person who makes it,** also when
   the chat has read something from outside. It does not count as sending a
-  message: it stays at home until an admin has reviewed it.
+  message: it stays at home until an admin has reviewed it (decision 2823).
 - **An admin can reject a report** (decision 2813). It leaves the list and
   can be brought back for 30 days. Then it is deleted with its pictures.
 - **A report made in a chat takes the last 10 lines of that chat along**
@@ -310,6 +311,11 @@ Its repository name is hard-coded. Here it is a setting with a default.
   owner thinks of a relay server that creates the issues, so that a
   household needs no GitHub token. Does it come, where does it run, and
   how does it keep out spam?
+- How does a person take a line of the chat out of their report? (from
+  decision 2814)
+  Reading: a card shows the lines that go along, and each can be taken out
+  until an admin sends the report. On a device without a screen they say
+  so, and then no line goes along.
 - Does the review by an admin go too, now that nobody is asked to approve
   their own report? (from feedback 73 and 74)
   Reading: no. Only the question to the person who makes the report goes.

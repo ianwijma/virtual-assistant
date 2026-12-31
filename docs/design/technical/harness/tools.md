@@ -205,6 +205,10 @@ adds to it. It is added with the email feature in milestone 3, see
 [email](../server/email.md) and
 [AI providers](../server/ai-providers.md#confirmation).
 
+Making a feedback report does not count as sending a message: the report
+stays at home until an admin has reviewed it, so a marked turn needs no
+approval for it (decision 2823). See [feedback](../server/feedback.md).
+
 The mark is stored with the conversation entry that holds the text from
 outside, in the same save. Every later turn whose context still holds
 that entry is marked too, since the model still has the text in front of

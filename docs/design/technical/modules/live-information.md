@@ -20,6 +20,9 @@ every module.
 - **The answer is a card with one short spoken line** when it has enough
   to show, by the rule for cards ([A2UI](../a2ui.md)). The card names the
   source: the sites of a search, or the weather service.
+- **The weather is to get a card of its own** (feedback 83), which the server
+  fills, so that it looks the same each time. The owner first chooses its
+  look from several designs.
 - **A search gives short texts, not whole pages.** Reading a page is not in
   the first part.
 - Without an address for the search, or without a weather service, the
