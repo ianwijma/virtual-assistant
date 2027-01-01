@@ -133,7 +133,7 @@ after.
 Owns: `packages/app-frame`, `apps/client/src/tauriPlatform`.
 
 Done when: The back button and Back both leave the settings on a phone, and
-no field zooms in Safari on the owner's iPhone.
+nothing zooms in Safari on the owner's iPhone, by a field or by two fingers.
 
 ### 3. Names and guests
 
