@@ -165,21 +165,28 @@ export function DevicePane(props: {
     setBusy(true);
     setProblem("");
     try {
+      const matched = await roomForRegistering(
+        pendingRooms.current,
+        readRooms,
+        room,
+      );
       if (existing?.isFilledIn) {
         // Another browser may have become that device since the list was read.
+        // Last before registering, and never registered without an answer.
         const { isRead, same } = await readDevices();
-        if (isRead && same?.device !== existing.device.device) {
+        if (!isShown.current) return;
+        if (!isRead) {
+          setProblem("Home did not answer. Try again.");
+          setBusy(false);
+          return;
+        }
+        if (same?.device !== existing.device.device) {
           setChoice(undefined);
           setProblem("This browser is not that device any more. Choose again.");
           setBusy(false);
           return;
         }
       }
-      const matched = await roomForRegistering(
-        pendingRooms.current,
-        readRooms,
-        room,
-      );
       const registered = await register(bridge, platform, {
         kind: props.kind,
         deviceName: deviceName.trim(),

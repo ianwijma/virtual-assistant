@@ -310,6 +310,11 @@ test("the device that was filled in can be changed, and is asked about when it i
 
 test("a filled in device that another browser became since is not taken back", async () => {
   const { answers, bodiesOf } = await openPane(ofThisBrowser(false), inBrowser);
+  // Nor without an answer. The choice stays then, to try again.
+  answers["signin.devices_list"] = ["permission.denied", {}];
+  await press("Continue");
+  expect(screen.getByRole("alert").textContent).toMatch(/Try again/);
+  expect(canContinue()).toBe(true);
   answers["signin.devices_list"] = ["signin.devices", { devices: listed }];
   await press("Continue");
   expect(screen.getByRole("alert").textContent).toMatch(/Choose again/);
