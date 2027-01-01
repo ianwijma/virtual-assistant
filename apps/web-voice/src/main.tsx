@@ -1,5 +1,5 @@
 import { HeemIconProvider } from "@heem/assets/icons";
-import { ReducedMotionProvider } from "@heem/ui";
+import { ReducedMotionProvider, stopFieldZoom } from "@heem/ui";
 import "./styles.css";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
@@ -34,6 +34,7 @@ const root = document.getElementById("root");
 // An old browser has no `navigator.locks`.
 const place = createTabPlace(navigator.locks, PLACE_LOCK_NAME);
 if (root) {
+  stopFieldZoom();
   const platform = await platformOfPage();
   createRoot(root).render(
     // No `light` or `dark` class: the tokens follow the device's appearance.

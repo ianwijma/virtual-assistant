@@ -291,6 +291,11 @@ are a plain list under the search field.
   visible.** A phone's address bar, its own bar at the bottom and the
   on-screen keyboard do not cover it. Each column scrolls inside itself, so
   a long list or page never makes the panel taller.
+- **On the Home Screen of an iPhone or iPad it opens without the bars of the
+  browser,** on every page. Its web app manifest asks for it, as that of the
+  [web app](web-voice.md#iphone-and-ipad) does, and it is an app of its own
+  beside it, "Heem admin". This is still to be tried on an iPhone.
+- **A touch on a field does not zoom in on the page,** as in the web app.
 - **It shows the accent of the person signed in,** and the household's
   before anyone is signed in. It uses the compact density.
 - **Choosing an accent shows a preview.** The household's accent is

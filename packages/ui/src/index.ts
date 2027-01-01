@@ -8,4 +8,5 @@ export { WaitingCount } from "./composed/conversation";
 export * from "./composed/frames";
 export * from "./composed/tools";
 export * from "./core";
+export { stopFieldZoom } from "./fieldZoom";
 export { ReducedMotionProvider, useMotionTokens } from "./motion";

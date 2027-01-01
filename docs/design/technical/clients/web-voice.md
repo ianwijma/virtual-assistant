@@ -421,6 +421,11 @@ in [the research](../../../reference/ios.md#the-web-app-on-an-iphone).
   showed its bars on every page but the first. An address outside the scope,
   such as the admin panel, is expected to get them. The manifest is still to
   be tried on an iPhone.
+- **A touch on a field does not zoom in on the page.** iOS does that for text
+  under 16 pixels. The page tells iOS that its largest scale is 1, which
+  keeps the size of the text as designed. Zooming with two fingers in Safari
+  is expected to go on working. Other browsers are not told, since it would
+  stop that there. It is still to be tried on an iPhone.
 - **Talking takes one touch after opening it.** iOS asks for the microphone
   again at each start (reported). A widget is not possible for a web app.
 - **An iPad in a room is a household web app.** Guided Access, which a person
