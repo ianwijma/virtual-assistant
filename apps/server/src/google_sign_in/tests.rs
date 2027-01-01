@@ -355,8 +355,11 @@ async fn a_sign_in_registers_one_device_and_none_once_google_is_turned_off() {
     // Naming the device may take a while.
     world.clock.advance(10 * 60 * 1000);
     world.google.start_sign_in().await.unwrap();
-    assert!(world.google.use_sign_in(&first).await);
-    assert!(!world.google.use_sign_in(&first).await);
+    // Asking does not use it up: a device that is refused is tried again.
+    assert!(world.google.sign_in_stands(&first).await);
+    assert!(world.google.sign_in_stands(&first).await);
+    world.google.end_sign_in(&first);
+    assert!(!world.google.sign_in_stands(&first).await);
     let expired = GoogleRefusedReason::Expired;
     let again = world.google.check_sign_in(&first).await;
     assert_eq!(again, Checked::Refused(expired));
@@ -366,7 +369,7 @@ async fn a_sign_in_registers_one_device_and_none_once_google_is_turned_off() {
         client_secret: None,
     };
     world.send(Role::Admin, &off).await;
-    assert!(!world.google.use_sign_in(&second).await);
+    assert!(!world.google.sign_in_stands(&second).await);
     let again = world.google.check_sign_in(&second).await;
     assert!(matches!(again, Checked::Refused(_)));
 }
@@ -380,8 +383,9 @@ async fn an_accepted_sign_in_ends_after_an_hour() {
     world.clock.advance(5000);
     let checked = world.google.check_sign_in(&token).await;
     assert!(matches!(checked, Checked::Done(_)));
+    assert!(world.google.sign_in_stands(&token).await);
     world.clock.advance(61 * 60 * 1000);
-    assert!(!world.google.use_sign_in(&token).await);
+    assert!(!world.google.sign_in_stands(&token).await);
 }
 
 #[tokio::test]

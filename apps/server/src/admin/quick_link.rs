@@ -20,6 +20,15 @@ use crate::identity::secrets::{hash_credential, new_credential};
 /// How long a link works: 2 minutes.
 pub const LINK_VALID_MS: i64 = 2 * 60 * 1000;
 
+/// A link that was accepted, and that registered no device yet.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AcceptedLink {
+    /// The address of the person it signs in.
+    pub email: String,
+    /// What the device that made the link was signed in with, as its hash.
+    maker_credential_hash: String,
+}
+
 impl Admin {
     pub(super) fn handle_quick_link(
         &self,
@@ -115,20 +124,22 @@ impl Admin {
         Ok(found.map(|person| person.email).unwrap_or_default())
     }
 
-    /// Use a link's token. The link is deleted, so it works once. Gives the
-    /// email address of the person it signs in, or `None` when the token is
-    /// unknown, used, expired, or its person was removed.
-    pub fn redeem_admin_link(&self, token: &str) -> Result<Option<String>, PortError> {
+    /// Use a link's token. The link is deleted, so it works once. `None` when the token is
+    /// unknown, used or expired, when the sign-in that made it ended, or when its person
+    /// was removed.
+    pub fn redeem_admin_link(&self, token: &str) -> Result<Option<AcceptedLink>, PortError> {
         let hash = hash_credential(&Credential(token.to_string()));
         let now = self.clock.now().0;
-        let person_id: Option<String> = self.database.with(|c| {
+        let link: Option<(String, String)> = self.database.with(|c| {
             let tx = c.transaction()?;
             tx.execute("DELETE FROM admin_links WHERE valid_until < ?1", [now])?;
-            let person_id: Option<String> = tx
+            let link = tx
                 .query_row(
-                    "SELECT person_id FROM admin_links WHERE link_token_hash = ?1",
+                    "SELECT l.person_id, d.credential_hash
+                     FROM admin_links l JOIN devices d ON d.device_id = l.issued_by_device
+                     WHERE l.link_token_hash = ?1",
                     [&hash],
-                    |row| row.get(0),
+                    |row| Ok((row.get(0)?, row.get(1)?)),
                 )
                 .optional()?;
             tx.execute(
@@ -136,16 +147,29 @@ impl Admin {
                 [&hash],
             )?;
             tx.commit()?;
-            Ok(person_id)
+            Ok(link)
         })?;
-        let Some(person_id) = person_id else {
+        let Some((person_id, maker_credential_hash)) = link else {
             return Ok(None);
         };
-        Ok(self
+        let person = self.identity.person_by_id(&PersonId(person_id))?;
+        let Some(person) = person.filter(|person| !person.removed) else {
+            return Ok(None);
+        };
+        let link = AcceptedLink {
+            email: person.email,
+            maker_credential_hash,
+        };
+        Ok(self.admin_link_stands(&link)?.then_some(link))
+    }
+
+    /// Whether the sign-in that made an accepted link is still there: a link registers
+    /// nothing after it.
+    pub fn admin_link_stands(&self, link: &AcceptedLink) -> Result<bool, PortError> {
+        let maker = self
             .identity
-            .person_by_id(&PersonId(person_id))?
-            .filter(|person| !person.removed)
-            .map(|person| person.email))
+            .device_by_credential_hash(&link.maker_credential_hash)?;
+        Ok(maker.is_some())
     }
 }
 
@@ -155,11 +179,11 @@ mod tests {
     use heem_protocol::ids::DeviceId;
     use heem_protocol::people::Role;
     use heem_protocol::session::Capabilities;
-    use heem_protocol::signin::DeviceKind;
+    use heem_protocol::signin::{DeviceForm, DeviceKind};
 
     use super::*;
     use crate::admin::testing::Harness;
-    use crate::identity::NewDevice;
+    use crate::identity::{Identity, NewDevice};
 
     #[tokio::test]
     async fn link_works_once_and_not_after_its_time() {
@@ -206,10 +230,8 @@ mod tests {
         let told: AdminLinkRead = harness.next().decode().unwrap().unwrap();
         assert!(told.is_for_signed_in_person);
 
-        assert_eq!(
-            harness.admin.redeem_admin_link(&token).unwrap().as_deref(),
-            Some("bob@example.org")
-        );
+        let accepted = harness.admin.redeem_admin_link(&token).unwrap().unwrap();
+        assert_eq!(accepted.email, "bob@example.org");
         assert_eq!(harness.admin.redeem_admin_link(&token).unwrap(), None);
 
         // A link past its time is refused.
@@ -219,5 +241,57 @@ mod tests {
         harness.clock.advance(LINK_VALID_MS as u64 + 1);
         assert_eq!(harness.admin.redeem_admin_link(&token).unwrap(), None);
         assert_eq!(harness.admin.redeem_admin_link("nonsense").unwrap(), None);
+    }
+
+    #[tokio::test]
+    async fn a_link_ends_with_the_sign_in_that_made_it_also_when_it_was_accepted() {
+        type End = fn(&Identity, NewDevice);
+        let ends: [End; 3] = [
+            |identity, phone| assert!(identity.sign_out_device(&phone.id).unwrap()),
+            |identity, phone| assert!(identity.revoke_device(&phone.id).unwrap()),
+            |identity, phone| {
+                let taken = identity.take_device_place(&phone, DeviceForm::Phone);
+                assert!(taken.unwrap().is_some());
+            },
+        ];
+        for end in ends {
+            let harness = Harness::new();
+            let identity = &harness.admin.identity;
+            let ann = identity.create_first_admin("ann@example.org").unwrap();
+            let ann = ann.unwrap().id;
+            let phone = NewDevice {
+                id: DeviceId("d1".into()),
+                kind: DeviceKind::Personal,
+                person: Some(ann.clone()),
+                name: "phone".into(),
+                room: None,
+                capabilities: Capabilities::default(),
+            };
+            identity.register_device(phone.clone()).unwrap();
+            let actor = Actor {
+                device: phone.id.clone(),
+                person: Some(ann),
+                role: Some(CoreRole::Admin),
+            };
+            let mut tokens = Vec::new();
+            for _ in 0..2 {
+                harness.send(&actor, CreateAdminLink {}).await;
+                let created: AdminLinkCreated = harness.next().decode().unwrap().unwrap();
+                tokens.push(created.url.rsplit('=').next().unwrap().to_string());
+            }
+            let accepted = harness.admin.redeem_admin_link(&tokens[0]).unwrap();
+            let accepted = accepted.unwrap();
+            assert!(harness.admin.admin_link_stands(&accepted).unwrap());
+
+            end(identity, phone);
+            let open: i64 = harness
+                .admin
+                .database
+                .with(|c| c.query_row("SELECT count(*) FROM admin_links", [], |row| row.get(0)))
+                .unwrap();
+            assert_eq!(open, 0);
+            assert_eq!(harness.admin.redeem_admin_link(&tokens[1]).unwrap(), None);
+            assert!(!harness.admin.admin_link_stands(&accepted).unwrap());
+        }
     }
 }

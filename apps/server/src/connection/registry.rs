@@ -78,8 +78,9 @@ struct Entry {
 /// when nothing is sent to it any more.
 struct Claim {
     device: Option<DeviceId>,
-    /// Turns true when a newer connection of the same web app takes this one's place. The
-    /// connection's task holds a receiver until it has ended.
+    /// Turns true when a newer connection of the same web app takes this one's place, or
+    /// when the sign-in of its device ended. The connection's task holds a receiver until
+    /// it has ended.
     replaced: watch::Sender<bool>,
 }
 
@@ -400,12 +401,31 @@ impl Registry {
         }
     }
 
-    /// End every live connection of a device but this one, which takes its place. Nothing
-    /// more is sent to the others.
+    /// The sign-in of a device ended: every live connection of it but `except` takes and
+    /// sends nothing more from now on, also nothing that is queued, and ends. Call it under
+    /// the write lock that the sign-in was ended under. A connection becomes a device only
+    /// under that lock, so one that signs in as this device next is left alone.
+    pub fn end_sign_in(&self, device: &DeviceId, except: ConnectionId) {
+        let ended: Vec<ConnectionId> = self
+            .entries
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(id, entry)| **id != except && entry.device.as_ref() == Some(device))
+            .map(|(id, _)| *id)
+            .collect();
+        let claims = self.claims.lock().unwrap();
+        for claim in ended.iter().filter_map(|id| claims.get(id)) {
+            claim.replaced.send_replace(true);
+        }
+    }
+
+    /// This connection takes the place of a device: [`Self::end_sign_in`] for the others,
+    /// which are not that device any more.
     pub fn close_others(&self, device: &DeviceId, except: ConnectionId) {
+        self.end_sign_in(device, except);
         for (id, entry) in self.entries.lock().unwrap().iter_mut() {
             if *id != except && entry.device.as_ref() == Some(device) {
-                let _ = entry.commands.send(Command::Close);
                 entry.device = None;
             }
         }
@@ -553,6 +573,25 @@ mod tests {
         registry.remove(newer, |_| {});
         registry.remove(older, |_| {});
         assert!(!registry.can_ring_now(&device));
+    }
+
+    #[test]
+    fn a_sign_in_that_ended_ends_its_own_connections_and_not_the_next_one() {
+        let registry = Registry::new();
+        let device = DeviceId("phone".into());
+        let connect = || {
+            let connection = registry.register(unbounded_channel().0);
+            registry.set_device(connection, device.clone());
+            (connection, registry.replaced_signal(connection))
+        };
+        let (_, old) = connect();
+        let (asking, asks) = connect();
+        registry.end_sign_in(&device, asking);
+        // At once, whatever is still queued to it. The one that asked still answers.
+        assert!(*old.borrow());
+        assert!(!*asks.borrow());
+        let (_, next) = connect();
+        assert!(!*next.borrow());
     }
 
     #[test]

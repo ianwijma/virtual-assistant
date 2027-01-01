@@ -236,26 +236,28 @@ impl GoogleSignIn {
         }
     }
 
-    /// Use an accepted sign-in to register a device. That is done once: false when it was
-    /// used or cancelled, when it took too long, or when an admin changed or turned off
-    /// Google since.
-    pub async fn use_sign_in(&self, attempt_token: &str) -> bool {
+    /// Whether an accepted sign-in can still register a device: not when it was used or
+    /// cancelled, when it took too long, or when an admin changed or turned off Google
+    /// since. Once it has registered one, end it with [`Self::end_sign_in`].
+    pub async fn sign_in_stands(&self, attempt_token: &str) -> bool {
         let Some((_, attempt)) = self.attempt(attempt_token, None) else {
             return false;
         };
-        let kept_until = attempt.progress.lock().await.kept_until;
-        self.end(attempt_token, None) && kept_until > self.clock.monotonic_ms()
+        let progress = attempt.progress.lock().await;
+        progress.account.is_some() && progress.kept_until > self.clock.monotonic_ms()
     }
 
-    /// The person went back or left: the attempt signs nobody in and links nothing.
-    pub fn cancel_sign_in(&self, attempt_token: &str) {
+    /// The attempt signs nobody in any more: it registered its device, or the person went
+    /// back or left.
+    pub fn end_sign_in(&self, attempt_token: &str) {
         self.end(attempt_token, None);
     }
 
-    /// Take an attempt out of the list. False when it was over already.
-    fn end(&self, attempt_token: &str, links_to: Option<&PersonId>) -> bool {
-        self.attempt(attempt_token, links_to)
-            .is_some_and(|(hash, _)| self.attempts.lock().unwrap().remove(&hash).is_some())
+    /// Take an attempt out of the list.
+    fn end(&self, attempt_token: &str, links_to: Option<&PersonId>) {
+        if let Some((hash, _)) = self.attempt(attempt_token, links_to) {
+            self.attempts.lock().unwrap().remove(&hash);
+        }
     }
 
     /// Whom an account signs in: who linked it, else who has its address.

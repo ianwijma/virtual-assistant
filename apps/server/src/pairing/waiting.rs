@@ -261,12 +261,6 @@ impl WaitingDevices {
         })
     }
 
-    /// Whether a request that became this device is still kept: the device has not said
-    /// hello with its credential.
-    pub fn is_kept_for_device(&self, device: &DeviceId) -> Result<bool, PortError> {
-        Ok(self.find("registered_device_id", &device.0)?.is_some())
-    }
-
     /// The request that became this device has done its work, or its device is removed.
     pub fn remove_of_device(&self, device: &DeviceId) -> Result<(), PortError> {
         if let Some(request) = self.find("registered_device_id", &device.0)? {
@@ -281,15 +275,17 @@ impl WaitingDevices {
     }
 
     /// The connection ended. Drops the link when it is still this connection's.
-    /// The request stays.
-    pub fn disconnect(&self, device: &DeviceId, connection: &UnboundedSender<Command>) {
+    /// The request stays. Whether it was this connection's: not when another one took the
+    /// request over.
+    pub fn disconnect(&self, device: &DeviceId, connection: &UnboundedSender<Command>) -> bool {
         let mut live = self.live.lock().unwrap();
-        if live
+        let is_linked = live
             .get(device)
-            .is_some_and(|linked| linked.connection.same_channel(connection))
-        {
+            .is_some_and(|linked| linked.connection.same_channel(connection));
+        if is_linked {
             live.remove(device);
         }
+        is_linked
     }
 
     /// Approve a request. In one transaction its invite is checked again (not withdrawn,

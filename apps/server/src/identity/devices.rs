@@ -70,9 +70,20 @@ fn room_to_store(room: Option<&str>) -> Option<&str> {
     room.map(str::trim).filter(|room| !room.is_empty())
 }
 
-/// Forget how far the installation that was this device had stored the logs and the shared
-/// histories: the next one has nothing yet.
-fn forget_stored_logs(c: &rusqlite::Connection, device: &DeviceId) -> rusqlite::Result<()> {
+/// The sign-in of a device ends, in the transaction that ends it: the one-time links to the
+/// admin panel that it made go with it.
+fn end_links_of(c: &rusqlite::Connection, device: &DeviceId) -> rusqlite::Result<()> {
+    c.execute(
+        "DELETE FROM admin_links WHERE issued_by_device = ?1",
+        [&device.0],
+    )?;
+    Ok(())
+}
+
+/// Another installation becomes this device: forget what the earlier one made, and how far
+/// it had stored the logs and the shared histories. The next one has nothing yet.
+fn forget_installation(c: &rusqlite::Connection, device: &DeviceId) -> rusqlite::Result<()> {
+    end_links_of(c, device)?;
     c.execute("DELETE FROM positions WHERE device = ?1", [&device.0])?;
     c.execute(
         "DELETE FROM share_history_deliveries WHERE device = ?1",
@@ -115,12 +126,14 @@ fn take_place(
     }
     super::rooms::put_device_in_room(c, &new.id.0, room_to_store(new.room.as_deref()), now)?;
     super::device_forms::put_device_form(c, &new.id, form, now)?;
-    forget_stored_logs(c, &new.id)?;
+    forget_installation(c, &new.id)?;
     Ok(true)
 }
 
-/// Cancel a device's credential for good. Whether it was not revoked yet.
+/// Cancel a device's credential for good. Whether it was not revoked yet. In a transaction,
+/// as [`sign_out`].
 fn revoke(c: &rusqlite::Connection, device: &DeviceId, now: i64) -> rusqlite::Result<bool> {
+    end_links_of(c, device)?;
     let changed = c.execute(
         "UPDATE devices SET revoked_at = ?2 WHERE device_id = ?1 AND revoked_at IS NULL",
         params![device.0, now],
@@ -130,6 +143,7 @@ fn revoke(c: &rusqlite::Connection, device: &DeviceId, now: i64) -> rusqlite::Re
 
 /// End a device's sign-in and keep the device. Whether there is one that is not revoked.
 fn sign_out(c: &rusqlite::Connection, device: &DeviceId, now: i64) -> rusqlite::Result<bool> {
+    end_links_of(c, device)?;
     let changed = c.execute(
         "UPDATE devices SET signed_out_at = ?2 WHERE device_id = ?1 AND revoked_at IS NULL",
         params![device.0, now],
@@ -367,7 +381,7 @@ impl Identity {
                      WHERE device_id = ?1",
                     params![device.0, hash_credential(&credential)],
                 )?;
-                forget_stored_logs(&tx, &device)?;
+                forget_installation(&tx, &device)?;
                 device
             } else {
                 insert_device(&tx, &new, &credential, now)?;
@@ -447,7 +461,12 @@ impl Identity {
     /// not revoked was signed out.
     pub fn sign_out_device(&self, id: &DeviceId) -> Result<bool, PortError> {
         let now = self.clock.now().0;
-        self.db.with(|c| sign_out(c, id, now))
+        self.db.with(|c| {
+            let tx = c.transaction()?;
+            let signed_out = sign_out(&tx, id, now)?;
+            tx.commit()?;
+            Ok(signed_out)
+        })
     }
 
     /// The device that holds this credential. `None` when it is unknown, revoked,
@@ -456,11 +475,15 @@ impl Identity {
         &self,
         credential: &Credential,
     ) -> Result<Option<Device>, PortError> {
-        let hash = hash_credential(credential);
+        self.device_by_credential_hash(&hash_credential(credential))
+    }
+
+    /// [`Self::device_by_credential`], for who holds only the hash.
+    pub fn device_by_credential_hash(&self, hash: &str) -> Result<Option<Device>, PortError> {
         self.db.with(|c| {
             c.query_row(
                 &format!("{ACTIVE_DEVICES} AND d.credential_hash = ?1"),
-                [&hash],
+                [hash],
                 device_from_row,
             )
             .optional()
@@ -531,7 +554,12 @@ impl Identity {
     /// Cancel a device's credential. Returns whether a working device was revoked.
     pub fn revoke_device(&self, id: &DeviceId) -> Result<bool, PortError> {
         let now = self.clock.now().0;
-        self.db.with(|c| revoke(c, id, now))
+        self.db.with(|c| {
+            let tx = c.transaction()?;
+            let revoked = revoke(&tx, id, now)?;
+            tx.commit()?;
+            Ok(revoked)
+        })
     }
 
     /// Store what a device can do now.

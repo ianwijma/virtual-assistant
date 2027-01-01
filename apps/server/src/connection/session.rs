@@ -20,7 +20,7 @@ use heem_modules::feedback::ReportKind;
 use heem_protocol::a2ui::{
     CardAnswer, CardAnswerOutcome, CardAnswerResult, CardEntered, CardValuesResult,
 };
-use heem_protocol::admin::SignInLink;
+use heem_protocol::admin::{CreateAdminLink, SignInLink};
 use heem_protocol::admin_confirmation::{
     AdminConfirmationAccepted, AdminConfirmationCheckCode, AdminConfirmationCodeRequested,
     AdminConfirmationNeeded, AdminConfirmationRefused, AdminConfirmationRefusedReason,
@@ -90,6 +90,7 @@ use super::admin_confirmation::{self, Confirmation};
 use super::card_replies::{self, CardReply, WordsKept};
 use super::registry::{Command, ConnectionId, ConnectionSink, ConnectionVoiceSink};
 use crate::a2ui::PressedCard;
+use crate::admin::AcceptedLink;
 use crate::bootstrap::{AppState, HOUSEHOLD_TIME_ZONE_SETTING, is_known_time_zone};
 use crate::conversation::{
     NO_SUCH_CONVERSATION, OPENROUTER, OPENROUTER_VAULT_SECRET_NAME, PersonsWords, ReplySink,
@@ -104,7 +105,7 @@ use crate::feedback::{AppReport, FeedbackError, PictureProblem, clean_pictures};
 use crate::figures::assistants_and_figures_of_device;
 use crate::google_sign_in::Checked;
 use crate::identity::secrets::new_id;
-use crate::identity::{Device, NewDevice, area_of_kind, normalize_email};
+use crate::identity::{NewDevice, Person, area_of_kind, normalize_email};
 use crate::mail::{MailAccount, MailSecurity, send_sign_in_code};
 use crate::notifications::{CardReplyFor, SpokenNotice};
 use crate::pairing::codes::VALID_MS;
@@ -155,6 +156,20 @@ struct OwnRequest {
     waiting_token: String,
 }
 
+/// A personal sign-in that was accepted here, and that registered no device yet. Whether it
+/// still stands is asked again at each use, see [`Session::accepted_person`].
+enum AcceptedSignIn {
+    /// With a code, which is used up. This is the address it was for.
+    Code(String),
+    /// With a one-time link. It ends with the sign-in that made the link.
+    Link(AcceptedLink),
+    /// With Google, which registers one device over all connections.
+    Google {
+        email: String,
+        attempt_token: String,
+    },
+}
+
 /// Whose device is being set up, once that is certain.
 enum SetUpFor {
     /// A person whose sign-in was accepted.
@@ -180,10 +195,7 @@ pub struct Session {
     principal: Option<Principal>,
     /// An admin confirmed at this device; it may remove itself for a while.
     admin_confirmation: Option<Confirmation>,
-    confirmed_email: Option<String>,
-    /// The token of the sign-in with Google that confirmed the email. It registers one
-    /// device, over all connections.
-    google_attempt: Option<String>,
+    accepted_sign_in: Option<AcceptedSignIn>,
     invite: Option<String>,
     wrong_invites: u32,
     sign_in_attempt: Option<SignInAttempt>,
@@ -441,8 +453,7 @@ impl Session {
             capabilities: Capabilities::default(),
             principal: None,
             admin_confirmation: None,
-            confirmed_email: None,
-            google_attempt: None,
+            accepted_sign_in: None,
             invite: None,
             wrong_invites: 0,
             sign_in_attempt: None,
@@ -693,13 +704,14 @@ impl Session {
     }
 
     /// Let go of this connection's request to join, if it has one. The request
-    /// stays stored, so the device can take it over when it is back.
-    fn cancel_waiting(&mut self) {
-        if let Some(own) = self.own_request.take() {
-            self.state
-                .waiting_devices
-                .disconnect(&own.request, &self.commands);
-        }
+    /// stays stored, so the device can take it over when it is back. Gives the request
+    /// when it was still this connection's: another one may have taken it over.
+    fn cancel_waiting(&mut self) -> Option<DeviceId> {
+        let own = self.own_request.take()?;
+        self.state
+            .waiting_devices
+            .disconnect(&own.request, &self.commands)
+            .then_some(own.request)
     }
 
     /// Whether this connection waits with that request, or goes on with it.
@@ -909,8 +921,20 @@ impl Session {
                 });
                 return Ok(());
             }
-            if self.state.admin.handle(&actor, &envelope).await? {
-                return Ok(());
+            {
+                // A link ends with the sign-in that made it, so none is made after that:
+                // checked again under the lock that a sign-in ends under.
+                let _held = if envelope.is::<CreateAdminLink>() {
+                    let Some(held) = self.lock_writes().await? else {
+                        return Ok(());
+                    };
+                    Some(held)
+                } else {
+                    None
+                };
+                if self.state.admin.handle(&actor, &envelope).await? {
+                    return Ok(());
+                }
             }
             if self.state.admin_logs.handle(&actor, &envelope).await? {
                 return Ok(());
@@ -982,6 +1006,11 @@ impl Session {
             Ping::TYPE => self.reply(re, &Pong {}),
             CapabilitiesChanged::TYPE => {
                 if let Some(Ok(changed)) = envelope.decode::<CapabilitiesChanged>() {
+                    // Another installation may have become the device since: what this one
+                    // can do is not stored over that.
+                    let Some(_held) = self.lock_writes().await? else {
+                        return Ok(());
+                    };
                     self.capabilities = changed.capabilities;
                     let device = self.principal.as_ref().map(|p| p.device.clone());
                     let kept = device.map_or(Ok(()), |device| self.keep_capabilities(&device));
@@ -1102,8 +1131,8 @@ impl Session {
                     self.on_lists_end_share(re, end).await;
                 }
             }
-            ListRooms::TYPE => self.on_list_rooms(re)?,
-            ListExistingDevices::TYPE => self.on_list_existing_devices(re)?,
+            ListRooms::TYPE => self.on_list_rooms(re).await?,
+            ListExistingDevices::TYPE => self.on_list_existing_devices(re).await?,
             AskToJoin::TYPE => {
                 if let Some(Ok(ask)) = envelope.decode::<AskToJoin>() {
                     self.on_ask_to_join(re, ask).await?;
@@ -2158,21 +2187,26 @@ impl Session {
         self.state
             .connections
             .set_time_zone(self.connection, hello.time_zone.clone());
-        let device = match &hello.credential {
-            Some(credential) => self.device_that_proves(credential).await?,
-            None => None,
-        };
+        if let Some(credential) = &hello.credential {
+            // The credential is checked and the device attached under one lock, which a
+            // sign-in also ends under. So an old credential changes nothing of the device.
+            let Some(_held) = self.lock_set_up().await else {
+                return Ok(());
+            };
+            if let Some(device) = self.state.identity.device_by_credential(credential)? {
+                // It has its credential, so an approved request that was kept for it has
+                // done its work.
+                self.state.waiting_devices.remove_of_device(&device.id)?;
+                self.become_device(device.id, device.person, credential.clone());
+                // A person is removed without the lock.
+                self.still_active()?;
+            }
+        }
         // A registered device is what is stored; before that, what it says it is.
-        let web_app = match &device {
-            Some(device) => self.is_web_app(&device.id)?,
+        let web_app = match &self.principal {
+            Some(principal) => self.is_web_app(&principal.device)?,
             None => self.capabilities.web_app,
         };
-        if let (Some(device), Some(credential)) = (&device, &hello.credential) {
-            // Registered in the registry first, then checked again: a revoke in
-            // between is caught here or closes the connection.
-            self.become_device(device.id.clone(), device.person.clone(), credential.clone());
-            self.still_active()?;
-        }
         if self.principal.is_none() {
             let form = if self.capabilities.admin_panel {
                 Some(DeviceForm::AdminPanel)
@@ -2234,29 +2268,6 @@ impl Session {
             self.send(&setup);
         }
         self.send_assistants()
-    }
-
-    /// The device that says hello with this credential. It has its credential, so an
-    /// approved request that was kept for it has done its work and goes.
-    async fn device_that_proves(
-        &self,
-        credential: &Credential,
-    ) -> Result<Option<Device>, PortError> {
-        let identity = &self.state.identity;
-        let Some(device) = identity.device_by_credential(credential)? else {
-            return Ok(None);
-        };
-        if !self.state.waiting_devices.is_kept_for_device(&device.id)? {
-            return Ok(Some(device));
-        }
-        // Under the write lock, and read again: registering again with the waiting token
-        // may replace the credential meanwhile, and then the request stays.
-        let _held = self.state.write_lock.clone().lock_owned().await;
-        let device = identity.device_by_credential(credential)?;
-        if let Some(device) = &device {
-            self.state.waiting_devices.remove_of_device(&device.id)?;
-        }
-        Ok(device)
     }
 
     /// A household that was set up before the set-up asked for a time zone gets that of
@@ -2498,14 +2509,10 @@ impl Session {
                 .await?;
             return Ok(decision == Decision::Allow);
         }
-        let Some(email) = &self.confirmed_email else {
-            return Ok(false);
-        };
         Ok(self
-            .state
-            .identity
-            .person_by_email(email)?
-            .is_some_and(|person| !person.removed && person.role == WireRole::Admin))
+            .accepted_person()
+            .await?
+            .is_ok_and(|person| person.role == WireRole::Admin))
     }
 
     fn refuse_setup(&mut self, re: MessageId) {
@@ -2648,16 +2655,12 @@ impl Session {
                 tracing::warn!("the interface has no language {language:?}: English is kept");
                 ENGLISH
             };
-            let (person, device) = match (&self.principal, &self.confirmed_email) {
-                (Some(principal), _) => (principal.person.clone(), Some(principal.device.clone())),
-                (None, Some(email)) => (
-                    self.state
-                        .identity
-                        .person_by_email(email)?
-                        .map(|person| person.id),
-                    None,
-                ),
-                (None, None) => (None, None),
+            let (person, device) = match &self.principal {
+                Some(principal) => (principal.person.clone(), Some(principal.device.clone())),
+                None => {
+                    let person = self.accepted_person().await?;
+                    (person.ok().map(|person| person.id), None)
+                }
             };
             // Signed before anything is saved, so a failure saves nothing. The
             // watch stays held until the certificate is served.
@@ -2947,7 +2950,7 @@ impl Session {
     ) -> Result<(), PortError> {
         // A new attempt starts again.
         self.cancel_waiting();
-        self.confirmed_email = None;
+        self.accepted_sign_in = None;
         self.invite = None;
         let email = normalize_email(&email.email);
         // The same for a known and an unknown address. A code that is out already
@@ -3057,7 +3060,7 @@ impl Session {
     /// first admin, at once, so that only one address can win.
     async fn on_sign_in_code(&mut self, re: MessageId, code: SignInCode) -> Result<(), PortError> {
         self.cancel_waiting();
-        self.confirmed_email = None;
+        self.accepted_sign_in = None;
         self.invite = None;
         let email = normalize_email(&code.email);
         let lock = self.state.write_lock.clone();
@@ -3118,8 +3121,7 @@ impl Session {
             );
             return Ok(());
         }
-        self.confirmed_email = Some(email);
-        self.google_attempt = None;
+        self.accepted_sign_in = Some(AcceptedSignIn::Code(email));
         self.reply(re, &SignInAccepted {});
         Ok(())
     }
@@ -3128,14 +3130,13 @@ impl Session {
     /// person's address. Anything else is refused as a wrong code.
     async fn on_sign_in_link(&mut self, re: MessageId, link: SignInLink) -> Result<(), PortError> {
         self.cancel_waiting();
-        self.confirmed_email = None;
+        self.accepted_sign_in = None;
         self.invite = None;
         let lock = self.state.write_lock.clone();
         let _held = lock.lock().await;
         match self.state.admin.redeem_admin_link(&link.link_token)? {
-            Some(email) => {
-                self.confirmed_email = Some(email);
-                self.google_attempt = None;
+            Some(accepted) => {
+                self.accepted_sign_in = Some(AcceptedSignIn::Link(accepted));
                 self.reply(re, &SignInAccepted {});
             }
             None => self.reply(
@@ -3169,29 +3170,52 @@ impl Session {
             Checked::Done(person) => {
                 self.cancel_waiting();
                 self.invite = None;
-                self.confirmed_email = Some(person.email);
-                self.google_attempt = Some(check.attempt_token);
+                self.accepted_sign_in = Some(AcceptedSignIn::Google {
+                    email: person.email,
+                    attempt_token: check.attempt_token,
+                });
                 self.reply(re, &SignInAccepted {});
             }
             Checked::Refused(reason) => self.reply(re, &GoogleRefused { reason }),
         }
     }
 
-    /// The person went back. An attempt that was accepted meanwhile is taken back too.
+    /// The person went back. An attempt that was accepted meanwhile does not stand any more.
     fn on_google_sign_in_cancel(&mut self, cancel: &GoogleSignInCancel) {
-        self.state
-            .google_sign_in
-            .cancel_sign_in(&cancel.attempt_token);
-        if self.google_attempt.as_ref() == Some(&cancel.attempt_token) {
-            self.google_attempt = None;
-            self.confirmed_email = None;
+        self.state.google_sign_in.end_sign_in(&cancel.attempt_token);
+    }
+
+    /// Who signed in here with a code, a link or Google, and registered no device yet. Or
+    /// why nobody did: also when what they signed in with has ended since. Asking uses
+    /// nothing up.
+    async fn accepted_person(&self) -> Result<Result<Person, RefusedReason>, PortError> {
+        let (email, stands) = match &self.accepted_sign_in {
+            None => return Ok(Err(RefusedReason::Wrong)),
+            Some(AcceptedSignIn::Code(email)) => (email, true),
+            Some(AcceptedSignIn::Link(link)) => {
+                (&link.email, self.state.admin.admin_link_stands(link)?)
+            }
+            Some(AcceptedSignIn::Google {
+                email,
+                attempt_token,
+            }) => {
+                let google = &self.state.google_sign_in;
+                (email, google.sign_in_stands(attempt_token).await)
+            }
+        };
+        if !stands {
+            return Ok(Err(RefusedReason::Expired));
         }
+        let person = self.state.identity.person_by_email(email)?;
+        Ok(person
+            .filter(|person| !person.removed)
+            .ok_or(RefusedReason::Wrong))
     }
 
     /// Whose device is being set up here. None before a personal sign-in was accepted or
     /// an admin approved the request to join, and on a device that is signed in. The person
     /// and the request are checked again at each ask.
-    fn set_up_for(&self) -> Result<Option<SetUpFor>, PortError> {
+    async fn set_up_for(&self) -> Result<Option<SetUpFor>, PortError> {
         if self.principal.is_some() {
             return Ok(None);
         }
@@ -3201,19 +3225,14 @@ impl Session {
                 .filter(|request| request.approved)
                 .map(SetUpFor::Household));
         }
-        let Some(email) = &self.confirmed_email else {
-            return Ok(None);
-        };
-        let person = self.state.identity.person_by_email(email)?;
-        Ok(person
-            .filter(|person| !person.removed)
-            .map(|person| SetUpFor::Person(person.id)))
+        let person = self.accepted_person().await?;
+        Ok(person.ok().map(|person| SetUpFor::Person(person.id)))
     }
 
     /// A device that is being set up may read the rooms, as suggestions for its room, once
     /// it is certain whose it is. An invite alone is not enough: a stranger may have it.
-    fn on_list_rooms(&mut self, re: MessageId) -> Result<(), PortError> {
-        if self.set_up_for()?.is_some() {
+    async fn on_list_rooms(&mut self, re: MessageId) -> Result<(), PortError> {
+        if self.set_up_for().await?.is_some() {
             let rooms = super::rooms::rooms_listed(&self.state.identity)?;
             self.reply(re, &rooms);
         } else {
@@ -3223,10 +3242,11 @@ impl Session {
     }
 
     /// The devices that the device being set up may take the place of.
-    fn on_list_existing_devices(&mut self, re: MessageId) -> Result<(), PortError> {
+    async fn on_list_existing_devices(&mut self, re: MessageId) -> Result<(), PortError> {
+        let set_up_for = self.set_up_for().await?;
         let identity = &self.state.identity;
         let connected = self.state.connections.connected_devices();
-        let devices = match self.set_up_for()? {
+        let devices = match set_up_for {
             None => {
                 self.deny(re, NOT_SIGNED_IN);
                 return Ok(());
@@ -3249,7 +3269,7 @@ impl Session {
 
     fn on_sign_in_invite(&mut self, re: MessageId, invite: SignInInvite) -> Result<(), PortError> {
         self.cancel_waiting();
-        self.confirmed_email = None;
+        self.accepted_sign_in = None;
         self.invite = None;
         if self.wrong_invites >= MAX_INVITE_TRIES
             || !self.state.sign_in_limits.may_try_invite(self.place)
@@ -3282,9 +3302,10 @@ impl Session {
         Ok(())
     }
 
-    /// Take the write lock for a device that is being set up. Held so that an approval
-    /// cannot run between reading a request and linking this connection to it, or removing
-    /// it. `None`: a newer tab took this one's place while it waited, and it is closing.
+    /// Take the write lock for a device that is being set up or says hello. Held so that an
+    /// approval cannot run between reading a request and linking this connection to it, or
+    /// removing it, and no sign-in ends while this connection becomes its device. `None`:
+    /// a newer tab took this one's place while it waited, and it is closing.
     async fn lock_set_up(&mut self) -> Option<OwnedMutexGuard<()>> {
         let held = self.state.write_lock.clone().lock_owned().await;
         let connections = &self.state.connections;
@@ -3347,10 +3368,10 @@ impl Session {
             return Ok(());
         }
         self.capabilities = ask.capabilities.clone();
-        self.confirmed_email = None;
-        // A new announcement replaces an earlier one of this connection.
-        let earlier = self.own_request.as_ref().map(|own| own.request.clone());
-        self.cancel_waiting();
+        self.accepted_sign_in = None;
+        // A new announcement replaces an earlier one of this connection. One that another
+        // connection took over is not this one's to remove.
+        let earlier = self.cancel_waiting();
         let result = self.ask_to_join(re, ask);
         // A request this connection now waits with stays. So does one an admin already
         // approved: its device goes on with it when it comes back with its token.
@@ -3544,30 +3565,15 @@ impl Session {
         re: MessageId,
         register: Register,
     ) -> Result<(), PortError> {
-        let refused = Refused {
-            reason: RefusedReason::Wrong,
-        };
-        let Some(email) = self.confirmed_email.take() else {
-            self.reply(re, &refused);
-            return Ok(());
-        };
         // The person was made (the first admin) or found when the code was confirmed.
-        let person = self
-            .state
-            .identity
-            .person_by_email(&email)?
-            .filter(|person| !person.removed);
-        let Some(person) = person else {
-            self.reply(re, &refused);
-            return Ok(());
+        let person = match self.accepted_person().await? {
+            Ok(person) => person,
+            Err(reason) => {
+                self.accepted_sign_in = None;
+                self.reply(re, &Refused { reason });
+                return Ok(());
+            }
         };
-        if let Some(token) = self.google_attempt.take()
-            && !self.state.google_sign_in.use_sign_in(&token).await
-        {
-            let reason = RefusedReason::Expired;
-            self.reply(re, &Refused { reason });
-            return Ok(());
-        }
         let mut new = NewDevice {
             id: DeviceId(new_id()),
             kind: DeviceKind::Personal,
@@ -3584,7 +3590,6 @@ impl Session {
             new.id = existing;
             let Some(credential) = identity.take_device_place(&new, register.form)? else {
                 // The sign-in stays accepted here, so the person chooses again.
-                self.confirmed_email = Some(email);
                 let reason = RefusedReason::DeviceNotAvailable;
                 self.reply(re, &Refused { reason });
                 return Ok(());
@@ -3596,6 +3601,11 @@ impl Session {
             let device = new.id.clone();
             (device, identity.register_device(new)?)
         };
+        // It registered its device. Another connection with the same attempt at Google waits
+        // for the write lock, and finds it ended.
+        if let Some(AcceptedSignIn::Google { attempt_token, .. }) = self.accepted_sign_in.take() {
+            self.state.google_sign_in.end_sign_in(&attempt_token);
+        }
         self.capabilities = register.capabilities;
         self.device_form = Some(register.form);
         self.take_place_of_earlier_installation(&device);
@@ -3640,13 +3650,12 @@ impl Session {
             // is signed out.
             let removed_device = request.and_then(|request| request.registered_device);
             if let Some(device) = &removed_device {
-                self.forget_removed_device(device);
+                self.end_sign_in_of(device);
             }
             removed_device
         };
         self.reply(re, &Withdrawn {});
-        if let Some(device) = &removed_device {
-            self.state.connections.close_device(device);
+        if removed_device.is_some() {
             self.tell_voice_state_after_removal();
         }
         Ok(())
@@ -3668,11 +3677,20 @@ impl Session {
         Ok(Some(request))
     }
 
-    /// Drop what is kept for a registered device that was removed or signed out. Under the
-    /// write lock.
-    fn forget_removed_device(&self, device: &DeviceId) {
+    /// A registered device was removed or signed out: drop what is kept for it, and end its
+    /// connections. This one still answers when it is the device itself. Under the write
+    /// lock that the sign-in was ended under, so that a next sign-in is not ended with it.
+    fn end_sign_in_of(&mut self, device: &DeviceId) {
         self.state.confirmation_codes.forget(device);
         self.state.notifications.device_revoked(device);
+        self.state.connections.end_sign_in(device, self.connection);
+        if self
+            .principal
+            .as_ref()
+            .is_some_and(|principal| &principal.device == device)
+        {
+            self.closing = true;
+        }
     }
 
     /// The wake words a person records may have changed with a removed device.
@@ -3911,11 +3929,11 @@ impl Session {
                     return Ok(());
                 }
                 self.state.identity.sign_out_device(&revoke.device)?;
-                self.forget_removed_device(&revoke.device);
+                self.end_sign_in_of(&revoke.device);
                 None
             } else if device.is_some() {
                 self.state.identity.revoke_device(&revoke.device)?;
-                self.forget_removed_device(&revoke.device);
+                self.end_sign_in_of(&revoke.device);
                 // One that has not said hello yet may still have its request.
                 self.state
                     .waiting_devices
@@ -3933,19 +3951,14 @@ impl Session {
                 }
             }
         };
-        // The lock is released: now the other connections are told.
+        // The lock is released: now a device that waits is told.
         let was_registered = waiting.is_none();
-        match waiting {
-            Some(live) => {
-                if let Some(live) = live {
-                    let _ = live.connection.send(Command::Refuse {
-                        request: revoke.device.clone(),
-                        reason: RefusedReason::NotApproved,
-                        re: live.ask_message,
-                    });
-                }
-            }
-            None => self.state.connections.close_device(&revoke.device),
+        if let Some(Some(live)) = waiting {
+            let _ = live.connection.send(Command::Refuse {
+                request: revoke.device.clone(),
+                reason: RefusedReason::NotApproved,
+                re: live.ask_message,
+            });
         }
         self.reply(re, &DeviceDone {});
         if was_registered {

@@ -30,6 +30,10 @@ WHERE revoked_at IS NULL
 -- A request to join has no name and no room any more: the device gets them when it
 -- registers, after the approval. The requests that are open or approved are asked again. A
 -- rejected one stays, as its device is still to be told.
+--
+-- The device of an approved request stays too. Its request was kept until its next hello,
+-- also when it had its credential and was in use, so nothing here tells one that never got
+-- its credential from one that works. An admin can remove the first.
 DELETE FROM waiting_devices WHERE rejected_at IS NULL;
 ALTER TABLE waiting_devices DROP COLUMN device_name;
 ALTER TABLE waiting_devices DROP COLUMN room;

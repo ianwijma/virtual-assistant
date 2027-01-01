@@ -17,13 +17,14 @@ use heem_protocol::devices::{
 use heem_protocol::ids::DeviceId;
 use heem_protocol::people::Role;
 use heem_protocol::permission::PermissionDenied;
-use heem_protocol::session::{Capabilities, Hello, PROTOCOL_VERSION, Welcome};
+use heem_protocol::session::{Capabilities, CapabilitiesChanged, Hello, PROTOCOL_VERSION, Welcome};
 use heem_protocol::signin::{
     AskToJoin, DeviceForm, DeviceKind, ExistingDevices, Granted, JoinApproved, ListExistingDevices,
     Refused, RefusedReason, Register, WaitingForApproval, Withdraw, Withdrawn,
 };
 use heem_server::RunningServer;
 use heem_server::assistants::{AssistantDevices, NewAssistant};
+use heem_server::identity::NewDevice;
 use serde_json::json;
 
 const ADMIN: &str = "admin@example.org";
@@ -166,6 +167,81 @@ async fn a_personal_device_that_is_set_up_again_is_the_same_device() {
     assert_eq!(alarms[0].rings_on(), &first.device);
     let assistants = server.state.assistants.assigned_to(&first.device).unwrap();
     assert_eq!(assistants.len(), 1);
+
+    server.shutdown().await;
+}
+
+#[tokio::test]
+async fn an_old_credential_changes_nothing_of_the_device_once_it_is_replaced() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let (mut old, granted) = first_admin(&server, &sink).await;
+    let with_screen = Capabilities {
+        screen: true,
+        ..Capabilities::default()
+    };
+
+    // The old installation speaks up, and connects again, while another one takes its
+    // place under the write lock.
+    let held = server.state.write_lock.clone().lock_owned().await;
+    let changed = CapabilitiesChanged {
+        capabilities: with_screen.clone(),
+    };
+    old.send(&changed).await;
+    let mut reconnect = TestClient::connect(&server).await;
+    reconnect
+        .send(&Hello {
+            version: PROTOCOL_VERSION,
+            app_version: "test".to_string(),
+            credential: Some(granted.credential.clone()),
+            capabilities: with_screen,
+            time_zone: None,
+        })
+        .await;
+    let new = NewDevice {
+        id: granted.device.clone(),
+        kind: DeviceKind::Personal,
+        person: granted.person.clone(),
+        name: "New".to_string(),
+        room: None,
+        capabilities: Capabilities::default(),
+    };
+    let identity = &server.state.identity;
+    let taken = identity.take_device_place(&new, DeviceForm::Desktop);
+    assert!(taken.unwrap().is_some());
+    drop(held);
+
+    let (welcome, _) = reconnect.expect::<Welcome>().await;
+    assert_eq!(welcome.device, None);
+    old.expect_closed().await;
+    let record = identity.device_record(&granted.device).unwrap().unwrap();
+    assert_eq!(record.capabilities, Capabilities::default());
+
+    server.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_request_that_another_connection_took_over_is_not_removed_by_the_first() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let (mut admin, _) = first_admin(&server, &sink).await;
+    let hall = household_device(DeviceForm::Tablet, "Hall");
+    let mut first = new_client(&server).await;
+    let waiting: WaitingForApproval = first.ask(&asks_to_join(&hall)).await;
+    let mut second = new_client(&server).await;
+    let resumed = Register {
+        waiting_token: Some(waiting.waiting_token.clone()),
+        ..hall.clone()
+    };
+    let _: WaitingForApproval = second.ask(&asks_to_join(&resumed)).await;
+
+    // The first asks anew, without the token.
+    let _: WaitingForApproval = first.ask(&asks_to_join(&hall)).await;
+    admin.approve(waiting.match_number).await;
+    let (approved, _) = second.expect::<JoinApproved>().await;
+    assert_eq!(approved.waiting_token, waiting.waiting_token);
 
     server.shutdown().await;
 }
