@@ -67,8 +67,9 @@ server already has their voice. It is not on a household device. See
   boxes.
 - **A code is shown only while it can still be claimed.** A sign-in code
   or invite code that is claimed, or has run out, is shown nowhere.
-- **A household device waits for approval after the last pane,** so that
-  the admin sees its name and its room when they approve.
+- **A household device waits for approval before the last pane** (decision
+  2829). Only an approved device may see the household's devices and rooms,
+  to choose its name and its room.
 - **A code that is refused or has run out** shakes and says why in one
   line. It offers to ask an admin for a new one, which is a code an admin
   issues.
@@ -127,9 +128,79 @@ On the desktop:
 - **The words of panes 2, 4 and 5** are those that are built, until a
   design thread approves others.
 - **The set-up scans no QR code.**
-- **The invite code in the set-up comes later,** not in the first
-  desktop build.
+- **A household desktop joins as every household device does** (decision
+  2864): "Ask an admin", or "I have an invite code".
 - **There is no "I have no code" link** for now.
+
+## Choosing an existing device
+
+A device that is set up again, such as a web app that was deleted from the
+Home Screen, can take its old place (decision 2827). This holds for every
+client.
+
+- **The name field of the last pane is a search.** Touching it opens a list
+  of the existing devices, and typing makes the list shorter. It searches by
+  name only.
+- **It offers what fits the set-up** (decision 2828): a personal device gets
+  the person's own personal devices, never those of somebody else. A
+  household device gets the household devices. Every form is offered, also the
+  person's own admin panels (decision 2860). A browser whose admin panel was
+  taken gets a new device at its next sign-in.
+- **Each device shows** its icon, its name, its room, the date it was added
+  and a dot that says whether it is online (decision 2830).
+- **The last line is "Create new device"** with the typed name (decision
+  2834). A person always chooses a line: Continue stays off until then.
+  Changing the text takes the choice back. Nothing is saved before Continue.
+- **Choosing an existing device fills in its room,** which can be changed.
+- **When it is online, the set-up asks first** (decision 2832): "Use iPhone
+  here? iPhone is online now. It is signed out there, and this device takes
+  its place.", with "Cancel" and "Use it here". It asks this also when the
+  device came online only after the list was read.
+- **The device gets everything of the one it replaces** (decision 2835): its
+  key in the database stays the same, so its settings, room, assistants and
+  alarms stay. Its form and its capabilities become those of the new one. The
+  old credential stops working at once, and its connection is closed.
+- **The server checks the choice again** when the device registers: it exists,
+  is not removed, is of the same kind and belongs to the same person. Else the
+  answer is `signin.refused` with `device_not_available`, and the pane asks
+  to choose again.
+- **Sign out and Reset of a personal device keep it in the list,** without a
+  sign-in, so that it can be chosen later (decision 2859). It goes when
+  somebody removes it. A household device that is reset is removed.
+
+### A browser is known again
+
+- **Every page that signs in from a browser sends the key of that browser**
+  (decision 2866): the admin panel, the web app and any later one. The browser
+  makes one random key for the home and keeps it in its lasting storage, also
+  after a sign-out and a reset. The server keeps only its hash, in the table
+  `browser_devices`, with the device.
+- **The key is no sign-in.** It counts only after a sign-in of the same person,
+  or for an approved request of a household device. Another person in that
+  browser does not see whose device it was.
+- **One browser is one device per kind of page and per person.** Its admin
+  panel and its web app are two devices.
+- **The web app fills in the device it was** in the name field, with its room, as
+  the chosen one. The person taps Continue, or chooses another line. Nothing
+  is filled in over what somebody typed. When that device is online, the
+  question comes at Continue. The page reads the list again at Continue, and
+  asks to choose again when another browser became that device meanwhile.
+- **The admin panel has no name step,** so it is the same device by itself. See
+  [signing in and out](../clients/web-admin.md#signing-in-and-out).
+- **A browser that is set up as another device is that one from then on.** A
+  browser that cleared its storage is not known, and its device is found by
+  its name.
+
+## What is not signed in
+
+- **A device is saved only once it is signed in and set up** (decision 2826).
+- **The pages and apps that are open without a sign-in** are in a list of
+  their own, "Not signed in", folded, below the devices. It shows what each is
+  and since when it is open. Only an admin sees it.
+- **That list is not saved** (decision 2858). The server reads it from its open connections,
+  so one goes when it is closed or signs in. A stranger on the network cannot
+  fill the database with it. A device that waits for approval is not in it: it
+  is in the list of those.
 
 ## A personal device
 
@@ -156,18 +227,22 @@ that up. See [signing in with Google](google-sign-in.md).
 ## A household device
 
 It follows the personal flow as closely as it can. The difference is that
-it ends by waiting for an admin's approval.
+an admin approves it, in place of a person who signs in.
 
 1. The app finds the server on the home network and shows its name, as
    for a personal device.
-2. The person chooses "household device" and goes through the panes up
-   to the last, which gives the device its name and room. The device
-   then announces itself to the server with its name, room and
-   capabilities: "I am here".
-3. Its state is "waiting for approval", and it can do nothing yet.
-4. Every admin is notified. One of them approves it in the admin panel,
-   and can then name its room and assign assistants to it.
-5. The server gives the device its credential, as for a personal device.
+2. The person chooses "household device". The device then announces itself to
+   the server with its form and its capabilities: "I am here".
+3. Its state is "waiting for approval", and it can do nothing yet. It shows a
+   number of two digits, and the admin panel shows the same number with the
+   request (decision 2831). No two requests that wait have the same number,
+   while there are fewer than 90.
+4. Every admin is notified. One of them compares the number and approves it in
+   the admin panel.
+5. The device goes on to the last pane, for its name and its room. It may now
+   read the household devices and the rooms.
+6. At Continue it registers, and the server gives it its credential, as for a
+   personal device. Only now is it in the list of devices (decision 2836).
 
 Waiting lasts until an admin decides:
 
@@ -178,20 +253,20 @@ Waiting lasts until an admin decides:
 - **Stored requests have no time limit and no limit on their number.**
 - **A secret waiting token shows which request is the device's own.**
   The server gives it to the device with `signin.waiting`. The device
-  keeps it and sends it with `signin.register` when it announces itself
+  keeps it and sends it with `signin.ask_to_join` when it announces itself
   again. The server keeps only the token's hash. An announcement without
   the token, or with one the server does not know, is a new request. The web
-  app keeps the token, the name and the room in the table
-  `waiting_household_registration` of the device store, so it also waits on
-  after a restart. The row goes when the sign-in is kept.
-- **Approval is granted on the device's connection:** the server sends
-  `signin.granted` to the waiting device. An admin can approve a request
-  while its device is away; the device is then granted as soon as it
-  announces itself again.
+  app keeps the token in the table `waiting_household_registration` of the
+  device store, so it also waits on after a restart. The row goes when the
+  sign-in is kept.
+- **Approval is told on the device's connection:** the server sends
+  `signin.approved` to the waiting device. An admin can approve a request
+  while its device is away; the device is then told as soon as it
+  announces itself again, and goes on at the name step.
 - **An approved request is kept until the device has its credential:** it
   goes at the device's first `session.hello` with it, or when the device is
-  removed, and until then the token is granted again, with a fresh
-  credential.
+  removed. Until then the device may register again with the token, and gets a
+  fresh credential for the same device.
 - **An invite is counted as used when the device is approved,** not when
   it is entered.
 - **"Reject" on a waiting device in the admin panel sends
@@ -205,8 +280,10 @@ Waiting lasts until an admin decides:
   One that nobody comes back for goes after 90 days.
 - **"Start over" takes the request back** (decision 2665): the device sends
   `signin.withdraw` with its waiting token, and the request goes from the
-  admin's list. When it was approved meanwhile, the device that was
-  registered for it is removed too, and the invite gets its use back. The
+  admin's list. When it was approved meanwhile, the invite gets its use back,
+  and a new device that was registered for it is removed too. An existing
+  device whose place it took stays, without a sign-in. The name step of an
+  approved device has it too, in place of "Back" (decision 2863). The
   device offers it only while home can be reached, and forgets its token only
   once home has answered `signin.withdrawn`. Until then it goes on waiting.
 
@@ -324,10 +401,21 @@ Signing in a device uses these messages, in the envelope of
   `signin.code_sent`, whether the address is known or not.
 - The device sends `signin.code` with the address and the six digits, or
   `signin.invite` with an invite code.
+- A household device sends `signin.ask_to_join` with its form and its
+  capabilities, and with its waiting token when it announces itself again.
+  The server answers `signin.waiting` with the waiting token and the
+  `match_number`, or `signin.approved` once an admin has approved it.
+- A device whose code was accepted, or that was approved, asks
+  `signin.devices_list`, a browser with its `browser_key`. The server answers
+  `signin.devices` with the devices it may take the place of, each with its
+  key, name, room, form, when it was registered and whether it is connected.
+  `is_this_browser` marks those that the browser was. Before that the answer
+  is `permission.denied`.
 - It then sends `signin.register` with the kind of device, its name, its
-  room and its capabilities. For a household device this is its
-  announcement. A household device that announces itself again also
-  sends its waiting token. The app also says its form there: phone,
+  room and its capabilities. `existing_device` names the device whose place it
+  takes, and `confirms_online_device` says that the person agreed to take it
+  while it is online. A household device also sends its waiting token. A page in
+  a browser sends its `browser_key`. The app also says its form there: phone,
   tablet or desktop. The web app says that it is the web app, whatever it
   runs on, so it is never taken for a person's phone: by its form or by its
   capability `web_app`, and either way it is kept as the web app. The admin panel says
@@ -359,22 +447,18 @@ Signing in a device uses these messages, in the envelope of
   admin moves the devices first, and `rooms.remove` is refused
   (`admin.refused`, `invalid_value`). Renaming to a name another room has
   is refused the same way. The message is added to the protocol in a small pull
-  request of its own. A device whose code or invite was accepted may ask
-  before it registers, and so may any signed-in device. A device that
-  is not yet registered reads the list only once its code or invite is
-  accepted, so a stranger on the network does not see the household's
-  room names. The server checks an invite again at each `rooms.list`: when
-  it has expired or an admin has withdrawn it, the answer is
-  `permission.denied`. A one-time code is not checked again, as it is
-  used up when accepted.
+  request of its own. A device whose code was accepted, or that an admin
+  approved, may ask before it registers, and so may any signed-in device. So a
+  stranger on the network does not see the household's room names, also not
+  with an invite that no admin has approved yet.
 - The server answers `signin.register` with one of:
   - `signin.granted`, with the credential, the device, the person and
     the person's `role` (`admin` or `member`), as on the welcome. A
     household device has no person, so its grant carries no role;
-  - `signin.waiting`, while an admin has not approved the device, with
-    the waiting token;
   - `signin.refused`, with the reason: wrong, expired, too many tries,
-    `not_approved` or `setup_not_finished`. The last one answers a web
+    `not_approved`, `device_not_available`, `device_is_online` (the chosen
+    device is online and nobody confirmed it) or `setup_not_finished`. The last
+    one also answers `signin.ask_to_join`. It answers a web
     app until the [first set-up](protocol.md#the-set-up-messages) is
     finished, and nothing is stored or used up.
 
@@ -382,7 +466,13 @@ What an admin sends to invite a person, to approve or remove a device
 and to make an invite:
 
 - `people.invite`, answered by `people.invited`.
-- `devices.list_waiting`, answered by `devices.waiting_list`.
+- `devices.list_waiting`, answered by `devices.waiting_list`: each request
+  with its form, its `match_number` and when it was made.
+- `devices.list_not_signed_in`, answered by `devices.not_signed_in`: what is
+  open without a sign-in, each with its form, when it is known, and since when
+  it is connected.
+- `devices.revoke` with `keeps_device` only ends the sign-in of a personal
+  device. Sign out and Reset send it so.
 - `devices.approve`, `devices.revoke` and `devices.invite_withdraw`,
   each answered by `devices.done`.
 - `devices.invite_create`, answered by `devices.invite_created`, with

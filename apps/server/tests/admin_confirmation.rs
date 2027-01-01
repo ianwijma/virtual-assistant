@@ -6,7 +6,7 @@ mod common;
 
 use std::time::Duration;
 
-use common::client::{TestClient, code_sent_to};
+use common::client::{TestClient, code_sent_to, household_device};
 use common::{SmtpSink, start_server};
 use heem_core::settings::SETTING_CHANGED;
 use heem_protocol::admin_confirmation::{
@@ -14,14 +14,12 @@ use heem_protocol::admin_confirmation::{
     AdminConfirmationNeeded, AdminConfirmationRefused, AdminConfirmationRefusedReason,
     AdminConfirmationRequestCode,
 };
-use heem_protocol::devices::{ApproveDevice, DeviceDone, ListWaitingDevices, RevokeDevice};
+use heem_protocol::devices::{DeviceDone, RevokeDevice};
 use heem_protocol::ids::{ChangeId, DeviceId, LogId};
 use heem_protocol::people::Role;
 use heem_protocol::permission::PermissionDenied;
-use heem_protocol::session::Capabilities;
 use heem_protocol::signin::{
-    CodeSent, DeviceForm, DeviceKind, Granted, Refused, RefusedReason, Register, SignInAccepted,
-    SignInCode, SignInEmail, WaitingForApproval,
+    CodeSent, DeviceForm, Granted, Refused, RefusedReason, SignInAccepted, SignInCode, SignInEmail,
 };
 use heem_protocol::sync::{Change, NOT_ALLOWED, Push, PushResult};
 use heem_server::RunningServer;
@@ -42,33 +40,18 @@ async fn first_admin(server: &RunningServer, sink: &SmtpSink) -> TestClient {
 
 /// A household tablet the admin approved, on the connection it joined with.
 async fn tablet(server: &RunningServer, admin: &mut TestClient) -> (TestClient, Granted) {
-    household_device(server, admin, DeviceForm::Tablet).await
+    joined_device(server, admin, DeviceForm::Tablet).await
 }
 
-async fn household_device(
+async fn joined_device(
     server: &RunningServer,
     admin: &mut TestClient,
     form: DeviceForm,
 ) -> (TestClient, Granted) {
     let mut tablet = TestClient::connect(server).await;
     tablet.hello(None).await;
-    let _: WaitingForApproval = tablet
-        .ask(&Register {
-            kind: DeviceKind::Household,
-            form,
-            name: "Tablet".to_string(),
-            room: None,
-            capabilities: Capabilities::default(),
-            waiting_token: None,
-        })
-        .await;
-    let waiting: heem_protocol::devices::WaitingDevices = admin.ask(&ListWaitingDevices {}).await;
-    let _: DeviceDone = admin
-        .ask(&ApproveDevice {
-            device: waiting.devices[0].device.clone(),
-        })
-        .await;
-    let (granted, _) = tablet.expect::<Granted>().await;
+    let register = household_device(form, "Tablet");
+    let granted = tablet.join_household(admin, register).await;
     (tablet, granted)
 }
 
@@ -159,6 +142,7 @@ async fn confirm(client: &mut TestClient, sink: &SmtpSink) {
 async fn revoke_denied(client: &mut TestClient, device: &DeviceId) {
     let _: PermissionDenied = client
         .ask(&RevokeDevice {
+            keeps_device: false,
             device: device.clone(),
         })
         .await;
@@ -168,6 +152,7 @@ async fn revoke_denied(client: &mut TestClient, device: &DeviceId) {
 async fn confirmation_needed(client: &mut TestClient, device: &DeviceId) {
     let _: AdminConfirmationNeeded = client
         .ask(&RevokeDevice {
+            keeps_device: false,
             device: device.clone(),
         })
         .await;
@@ -184,6 +169,7 @@ async fn a_confirmed_tablet_removes_itself() {
     confirm(&mut tablet, &sink).await;
     let _: DeviceDone = tablet
         .ask(&RevokeDevice {
+            keeps_device: false,
             device: granted.device.clone(),
         })
         .await;
@@ -208,7 +194,7 @@ async fn a_confirmation_counts_for_its_connection_and_its_device_only() {
     // Without a code.
     confirmation_needed(&mut first, &granted.device).await;
     // A household desktop is told the same.
-    let (mut desktop, own) = household_device(&server, &mut admin, DeviceForm::Desktop).await;
+    let (mut desktop, own) = joined_device(&server, &mut admin, DeviceForm::Desktop).await;
     confirmation_needed(&mut desktop, &own.device).await;
     // A personal device may not ask an admin to confirm.
     let _: PermissionDenied = admin.ask(&AdminConfirmationRequestCode {}).await;

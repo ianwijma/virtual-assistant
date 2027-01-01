@@ -8,6 +8,7 @@ import {
   askToJoin,
   heading,
   isSetUpAsPersonal,
+  nameDevice,
   setUpAsPersonal,
   webAppAddress,
 } from "./webAppSteps";
@@ -125,27 +126,34 @@ test("a browser is set up as a personal and as a household device", async ({
     await test.step("household, approved while the page was closed", async () => {
       const household = await browser.newContext();
       const asking = await openWebApp(household);
-      await askToJoin(asking, "Kitchen tablet");
+      await askToJoin(asking);
+      const number = (page: Page, match: number | undefined) =>
+        page.getByText(String(match), { exact: true });
+      const devices = await waitingDevices(panel);
+      expect(devices).toHaveLength(1);
+      const { device, match_number } = devices[0] ?? {};
+      await expect(number(asking, match_number)).toBeVisible();
       await asking.close();
 
       // It waits on after a restart, as the same request.
       const waiting = await openWebApp(household);
       await expect(heading(waiting, "Waiting for approval")).toBeVisible();
+      await expect(number(waiting, match_number)).toBeVisible();
       // Only a page that is connected offers this.
       await expect(
         waiting.getByText("Start over", { exact: true }),
       ).toBeVisible();
       await waiting.close();
-      const devices = await waitingDevices(panel);
-      expect(devices).toMatchObject([
-        { name: "Kitchen tablet", room: "Kitchen" },
-      ]);
-      const device = devices[0]?.device as string;
-      const approved = await ask(panel, "devices.approve", { device });
+      const approved = await ask(panel, "devices.approve", {
+        device: device as string,
+      });
       expect(approved.type).toBe("devices.done");
 
       for (const when of ["approved", "opened once more"]) {
         const page = await openWebApp(household);
+        if (when === "approved") {
+          await nameDevice(page, "Kitchen tablet", "Kitchen");
+        }
         const idle = page.getByRole("button", { name: "Show the areas" });
         await expect(idle, when).toBeVisible();
         await expect(area(page, "Overview")).toHaveCount(0);
@@ -172,19 +180,17 @@ test("a browser is set up as a personal and as a household device", async ({
         expect.poll(() => waitingDevices(panel)).toEqual([]);
       const other = await browser.newContext();
       const page = await openWebApp(other);
-      await askToJoin(page, "Hall tablet");
-      expect(await waitingDevices(panel)).toMatchObject([
-        { name: "Hall tablet" },
-      ]);
+      await askToJoin(page);
+      expect(await waitingDevices(panel)).toHaveLength(1);
       await startOver(page);
       await nobodyWaits();
 
-      await askToJoin(page, "Attic tablet");
+      await askToJoin(page);
       await page.close();
-      const [attic] = await waitingDevices(panel);
-      expect(attic?.name).toBe("Attic tablet");
+      const waiting = await waitingDevices(panel);
+      expect(waiting).toHaveLength(1);
       const rejected = await ask(panel, "devices.revoke", {
-        device: attic?.device as string,
+        device: waiting[0]?.device as string,
       });
       expect(rejected.type).toBe("devices.done");
 

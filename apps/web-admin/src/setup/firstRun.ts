@@ -1,9 +1,10 @@
-import type {
-  Bridge,
-  MailSecurity,
-  Role,
-  SetupNeeded,
-  SetupRefusedReason,
+import {
+  type Bridge,
+  browserKey,
+  type MailSecurity,
+  type Role,
+  type SetupNeeded,
+  type SetupRefusedReason,
 } from "@heem/bridge";
 import { askWithLimit } from "@heem/screens/waits";
 import type { Place } from "../address";
@@ -123,6 +124,7 @@ export async function registerBrowser(
     form: "admin_panel",
     name: browserName(userAgent),
     capabilities: { screen: true, text_input: true, admin_panel: true },
+    browser_key: browserKey(),
   });
   if (answer.type !== "signin.granted") {
     throw new Error("This browser could not be signed in.");
@@ -171,15 +173,17 @@ export const SIGN_OUT_FAILED = "Sign-out did not work. Try again.";
 const SIGN_OUT_WAIT_MS = 10_000;
 
 /**
- * Signs this browser out: the server removes the device (`devices.done`), then
- * the core forgets the sign-in and says so. Rejects with one line when the
+ * Signs this browser out: the server ends its sign-in (`devices.done`), then
+ * the core forgets it and says so. A person's device stays in the list; the
+ * server allows that for no other, so a household sign-in passes
+ * `keepsDevice: false` and is removed. Rejects with one line when the
  * connection is lost or nothing answers in time; nothing is cleared then. The
  * caller reloads the page afterwards.
  */
 export async function signOut(
   bridge: Bridge,
   device: string,
-  waitMs = SIGN_OUT_WAIT_MS,
+  { waitMs = SIGN_OUT_WAIT_MS, keepsDevice = true } = {},
 ): Promise<void> {
   const failure = new Error(SIGN_OUT_FAILED);
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -195,7 +199,7 @@ export async function signOut(
   });
   lost.catch(() => {});
   const revoke = askWithLimit(() =>
-    bridge.request("devices.revoke", { device }),
+    bridge.request("devices.revoke", { device, keeps_device: keepsDevice }),
   );
   try {
     const answer = await Promise.race([revoke.answer, lost]);

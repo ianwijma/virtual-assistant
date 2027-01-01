@@ -234,7 +234,7 @@ mod migration_tests {
                         ('d2', 'y', '{}', NULL, 'h2', 1, NULL);",
         )
         .unwrap();
-        MIGRATIONS.to_latest(&mut c).unwrap();
+        MIGRATIONS.to_version(&mut c, 89).unwrap();
         let kept = |query: &str| -> String { c.query_row(query, [], |r| r.get(0)).unwrap() };
         assert_eq!(kept("SELECT device_form FROM device_forms"), "phone");
         assert_eq!(
@@ -244,6 +244,35 @@ mod migration_tests {
                  FROM (SELECT * FROM waiting_devices ORDER BY device_id)"
             ),
             "d1 phone h1 123456 2, d2 tablet h2 - -"
+        );
+    }
+
+    #[test]
+    fn old_place_migration_removes_the_admin_panels_and_the_undecided_requests() {
+        let mut c = Connection::open_in_memory().unwrap();
+        c.pragma_update(None, "foreign_keys", "ON").unwrap();
+        MIGRATIONS.to_version(&mut c, 92).unwrap();
+        c.execute_batch(
+            "INSERT INTO devices (device_id, device_kind, device_name,
+                     capabilities_json, credential_hash, registered_at)
+                 VALUES ('panel', 'personal', 'x', '{}', 'c1', 1),
+                        ('phone', 'personal', 'y', '{}', 'c2', 1);
+             INSERT INTO device_forms (device_id, device_form, stated_at)
+                 VALUES ('panel', 'admin_panel', 1), ('phone', 'phone', 1);
+             INSERT INTO waiting_devices (device_id, device_name, capabilities_json, device_form,
+                     waiting_token_hash, requested_at, approved_at, rejected_at)
+                 VALUES ('open', 'x', '{}', 'tablet', 'h1', 1, NULL, NULL),
+                        ('approved', 'x', '{}', 'tablet', 'h2', 1, 2, NULL),
+                        ('rejected', 'x', '{}', 'tablet', 'h3', 1, NULL, 2);",
+        )
+        .unwrap();
+        MIGRATIONS.to_latest(&mut c).unwrap();
+        let kept = |query: &str| -> String { c.query_row(query, [], |r| r.get(0)).unwrap() };
+        let in_use = "SELECT group_concat(device_id) FROM devices WHERE revoked_at IS NULL";
+        assert_eq!(kept(in_use), "phone");
+        assert_eq!(
+            kept("SELECT group_concat(device_id) FROM waiting_devices"),
+            "rejected"
         );
     }
 

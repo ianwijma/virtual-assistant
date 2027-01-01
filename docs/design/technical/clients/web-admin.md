@@ -122,6 +122,25 @@ costs what was typed.
   the server. It ends at sign-out or when the device is removed. In the
   browser it lives in the tab's temporary storage, so closing the tab also
   loses it.
+- **A browser stays the same device** (decisions 2833 and 2861). It makes a random key
+  once and keeps it in its lasting storage. It sends the key when it signs in,
+  and the server keeps only the hash, with the person and the device. The
+  next sign-in of that person in that browser gets the same device, with a
+  fresh credential, and the earlier credential stops working. So only the
+  newest tab stays signed in. The key is no sign-in: it counts only after a
+  code, a link or Google was accepted for the same person, so who steals it
+  gets nothing with it. Another person in the same browser gets a device of
+  their own. A browser that cleared its storage is a new device. The web app
+  uses the same key. See
+  [a browser is known again](../server/pairing.md#a-browser-is-known-again).
+- **The admin panels from before this are removed once,** at the update, as no
+  browser can be matched to them (decision 2862). Everyone signs in to the
+  panel once more.
+- **Signing out keeps the device** in the list, without a sign-in. Removing it
+  in the list takes it away.
+- **Below the devices is the folded list "Not signed in"** with what is open
+  without a sign-in. See
+  [pairing](../server/pairing.md#what-is-not-signed-in).
 - **The web admin says at sign-in that it is the admin panel,** so it is
   never picked as a person's phone or as a device that holds timers. See
   [phone and tablet app](mobile.md#personal-use) and
@@ -213,8 +232,8 @@ costs what was typed.
   1095).
 - **Each signed-in browser is a personal device** in the devices list,
   named after the browser, so it can be removed.
-- **A sign-out in the panel** clears the stored sign-in and removes that
-  browser's device. Its place is a plain "Sign out" button with an icon
+- **A sign-out in the panel** clears the stored sign-in and keeps that
+  browser's device in the list, signed out. Its place is a plain "Sign out" button with an icon
   at the foot of the side bar, bottom left (decision 1089). Above it is
   "Report a bug or idea" (decision 2475). Only the list of destinations
   scrolls, so both stay in sight.

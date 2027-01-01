@@ -90,11 +90,7 @@ async function expectNewCopy(page: Page) {
 test("a household device still waits for an admin after a restart", async ({
   browserType,
 }) => {
-  const registration = {
-    waiting_token: "a-secret-token",
-    device_name: "Kitchen",
-    room_name: "Kitchen",
-  };
+  const registration = { waiting_token: "a-secret-token" };
   const answer = "device_copy.waiting_registration";
   const read = (page: Page) =>
     ask(page, "device_copy.waiting_registration_read", {}, answer);

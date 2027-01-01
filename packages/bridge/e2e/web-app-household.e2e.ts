@@ -56,13 +56,13 @@ test("a household browser hears the wake word without a switch, and gets its gla
       {
         browserName: "kitchen",
         microphoneFile: home.questionFile,
-        prepare: (page) => askToJoin(page, "Kitchen tablet"),
+        prepare: askToJoin,
       },
       async (page) => {
         await test.step("an admin approves it, and it listens", async () => {
           // Without a light sensor it goes by the hours, and at night the idle
           // screen has no bars.
-          await approveWaitingDevice(page, home.server, [
+          await approveWaitingDevice(page, home.server, "Kitchen tablet", [
             { setting_key: "light_and_dark", value: "light" },
           ]);
           await expect(

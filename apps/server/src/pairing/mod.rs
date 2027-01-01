@@ -13,4 +13,5 @@ pub use announcer::Announcer;
 pub use codes::SignInCodes;
 pub use invites::DeviceInvites;
 pub use limits::{Place, SignInLimits};
-pub use waiting::{LiveConnection, WaitingDevices, WaitingRequest};
+pub(crate) use waiting::return_invite_use;
+pub use waiting::{Approval, LiveConnection, NewRequest, WaitingDevices, WaitingRequest};

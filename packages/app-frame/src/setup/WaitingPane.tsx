@@ -7,6 +7,11 @@ import { SetupPane } from "./Pane";
 export function WaitingPane(props: {
   step: number;
   steps: number;
+  /**
+   * The number that the admin panel shows with the request (decision 2831).
+   * Left out until home has said it.
+   */
+  matchNumber?: number;
   /** In place of the loader, such as that home cannot be reached. */
   notice?: ReactNode;
   /** One line about what did not work, while the waiting goes on. */
@@ -27,6 +32,16 @@ export function WaitingPane(props: {
           : undefined
       }
     >
+      {props.matchNumber === undefined ? null : (
+        <>
+          <p className="type-display-xl m-[0] text-center">
+            {props.matchNumber}
+          </p>
+          <p className="type-body m-[0] text-center text-text-2">
+            Check that the admin sees the same number.
+          </p>
+        </>
+      )}
       {props.notice ?? (
         <div className="flex items-center justify-center text-text-2">
           <Loader />

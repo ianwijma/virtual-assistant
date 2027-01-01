@@ -340,9 +340,9 @@ mod tests {
             database
                 .with(|c| {
                     c.execute(
-                        "INSERT INTO waiting_devices (device_id, device_name, capabilities_json,
+                        "INSERT INTO waiting_devices (device_id, capabilities_json,
                              device_form, waiting_token_hash, requested_at, rejected_at)
-                         VALUES (?1, ?1, '{}', 'tablet', ?1, 1, ?2)",
+                         VALUES (?1, '{}', 'tablet', ?1, 1, ?2)",
                         rusqlite::params![device, rejected_at],
                     )
                 })

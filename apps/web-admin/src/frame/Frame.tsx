@@ -972,6 +972,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
               devices={devicesState.devices}
               waiting={devicesState.waiting}
               invites={devicesState.invites}
+              notSignedIn={devicesState.notSignedIn}
               chosenId={devicesState.chosen}
               onChoose={(id) =>
                 leave(() => {

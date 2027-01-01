@@ -10,6 +10,7 @@ use axum::routing::post;
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use heem_core::fakes::FakeClock;
+use heem_core::ports::PortError;
 use heem_core::ports::permission::{Actor, Role};
 use heem_protocol::Envelope;
 use heem_protocol::google_sign_in::{
@@ -18,7 +19,7 @@ use heem_protocol::google_sign_in::{
 };
 use heem_protocol::ids::{DeviceId, PersonId, Timestamp};
 use heem_protocol::session::Capabilities;
-use heem_protocol::signin::DeviceKind;
+use heem_protocol::signin::{DeviceKind, RefusedReason};
 use heem_protocol::{Message, MessageId};
 use serde_json::{Value, json};
 use tokio::sync::Notify;
@@ -355,8 +356,18 @@ async fn a_sign_in_registers_one_device_and_none_once_google_is_turned_off() {
     // Naming the device may take a while.
     world.clock.advance(10 * 60 * 1000);
     world.google.start_sign_in().await.unwrap();
-    assert!(world.google.use_sign_in(&first).await);
-    assert!(!world.google.use_sign_in(&first).await);
+    // Asking does not use it up, nor does a device that is refused or not written: it is
+    // tried again.
+    assert!(world.google.sign_in_stands(&first).await);
+    let online = RefusedReason::DeviceIsOnline;
+    let refused = world.google.register_with::<()>(&first, || Ok(Err(online)));
+    assert_eq!(refused, Ok(Err(online)));
+    let failed = || Err(PortError::other("the disk is full"));
+    assert!(world.google.register_with::<()>(&first, failed).is_err());
+    assert!(world.google.sign_in_stands(&first).await);
+    let registered = world.google.register_with(&first, || Ok(Ok("device")));
+    assert_eq!(registered, Ok(Ok("device")));
+    assert!(!world.google.sign_in_stands(&first).await);
     let expired = GoogleRefusedReason::Expired;
     let again = world.google.check_sign_in(&first).await;
     assert_eq!(again, Checked::Refused(expired));
@@ -365,8 +376,14 @@ async fn a_sign_in_registers_one_device_and_none_once_google_is_turned_off() {
         client_id: None,
         client_secret: None,
     };
+    // Turned off after the sign-in was looked at, and before its device is written.
+    assert!(world.google.sign_in_stands(&second).await);
     world.send(Role::Admin, &off).await;
-    assert!(!world.google.use_sign_in(&second).await);
+    let late = world
+        .google
+        .register_with::<()>(&second, || panic!("nothing is written"));
+    assert_eq!(late, Ok(Err(RefusedReason::Expired)));
+    assert!(!world.google.sign_in_stands(&second).await);
     let again = world.google.check_sign_in(&second).await;
     assert!(matches!(again, Checked::Refused(_)));
 }
@@ -380,8 +397,9 @@ async fn an_accepted_sign_in_ends_after_an_hour() {
     world.clock.advance(5000);
     let checked = world.google.check_sign_in(&token).await;
     assert!(matches!(checked, Checked::Done(_)));
+    assert!(world.google.sign_in_stands(&token).await);
     world.clock.advance(61 * 60 * 1000);
-    assert!(!world.google.use_sign_in(&token).await);
+    assert!(!world.google.sign_in_stands(&token).await);
 }
 
 #[tokio::test]

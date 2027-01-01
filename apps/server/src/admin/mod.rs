@@ -55,6 +55,7 @@ use crate::timers::TimerService;
 use crate::vault::Vault;
 use crate::vendor_tools::VendorTools;
 use crate::voice::{CloudVoices, MakeWriter, real_writers};
+pub use quick_link::AcceptedLink;
 pub use speech::{ParakeetEngine, SpeechEngines, VoiceLoader};
 
 /// What the admin handlers need. Each area adds a field only for a service

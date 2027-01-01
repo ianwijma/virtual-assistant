@@ -13,13 +13,15 @@ export function RoomField(props: {
   onValueChange: (room: string) => void;
   /** Start with the list open (walk mode). */
   openAtStart?: boolean;
+  /** It can be read, not changed: the device is being registered. */
+  readOnly?: boolean;
 }) {
-  const { rooms, value, onValueChange } = props;
+  const { rooms, value, onValueChange, readOnly = false } = props;
   const listId = useId();
   const [open, setOpen] = useState(props.openAtStart ?? false);
   const [lit, setLit] = useState(-1);
   const suggestions = matchRooms(rooms, value);
-  const showing = open && suggestions.length > 0;
+  const showing = open && !readOnly && suggestions.length > 0;
 
   const take = (room: string) => {
     onValueChange(room);
@@ -30,6 +32,7 @@ export function RoomField(props: {
   const onKeyDown = (
     event: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>,
   ) => {
+    if (readOnly) return;
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
       if (!showing) {
@@ -68,15 +71,18 @@ export function RoomField(props: {
         aria-controls={listId}
         aria-autocomplete="list"
         aria-activedescendant={lit >= 0 ? `${listId}-${lit}` : undefined}
+        readOnly={readOnly}
         onValueChange={(room) => {
           onValueChange(room);
           setOpen(true);
           setLit(-1);
         }}
-        onFocus={() => setOpen(true)}
+        onFocus={() => {
+          if (!readOnly) setOpen(true);
+        }}
         onBlur={() => {
           const exact = canonicalRoom(rooms, value);
-          if (exact !== value) onValueChange(exact);
+          if (exact !== value && !readOnly) onValueChange(exact);
           setOpen(false);
           setLit(-1);
         }}

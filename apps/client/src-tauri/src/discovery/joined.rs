@@ -12,7 +12,7 @@ use heem_protocol::devices::{ApproveDevice, DeviceDone, WaitingDevices};
 use heem_protocol::rooms::RoomsListed;
 use heem_protocol::session::Welcome;
 use heem_protocol::setup::SetupSaved;
-use heem_protocol::signin::{CodeSent, Granted, SignInAccepted, WaitingForApproval};
+use heem_protocol::signin::{CodeSent, Granted, JoinApproved, SignInAccepted, WaitingForApproval};
 use heem_protocol::{Envelope, Message};
 use heem_server::{ServerConfig, start};
 use serde_json::{Value, json};
@@ -136,6 +136,38 @@ impl Ui {
                 "form": "desktop",
                 "name": "Admin desktop",
                 "capabilities": { "screen": true, "text_input": true },
+            }),
+        )
+        .await
+    }
+
+    /// Ask to join as a household desktop, have `admin`, a signed-in admin's page, approve
+    /// it, and register with this name in the kitchen.
+    pub(crate) async fn join_household(
+        &mut self,
+        admin: &mut Ui,
+        name: &str,
+        capabilities: Value,
+    ) -> Granted {
+        let asks = json!({ "form": "desktop", "capabilities": capabilities });
+        let waiting: WaitingForApproval = self.ask("signin.ask_to_join", asks).await;
+        let listed: WaitingDevices = admin.ask("devices.list_waiting", json!({})).await;
+        let approve = ApproveDevice {
+            device: listed.devices[0].device.clone(),
+        };
+        let _: DeviceDone = admin
+            .ask("devices.approve", serde_json::to_value(approve).unwrap())
+            .await;
+        self.expect::<JoinApproved>().await;
+        self.ask(
+            "signin.register",
+            json!({
+                "kind": "household",
+                "form": "desktop",
+                "name": name,
+                "room": "Kitchen",
+                "capabilities": capabilities,
+                "waiting_token": waiting.waiting_token,
             }),
         )
         .await
@@ -292,24 +324,8 @@ async fn the_desktop_finds_the_server_pairs_and_gets_its_rooms() {
     let kitchen_dir = tempfile::tempdir().unwrap();
     let mut kitchen = Ui::start(kitchen_dir.path());
     kitchen.connect(address, fingerprint).await;
-    let _: WaitingForApproval = kitchen
-        .ask(
-            "signin.register",
-            json!({
-                "kind": "household",
-                "form": "desktop",
-                "name": "Kitchen tablet",
-                "room": "Kitchen",
-                "capabilities": {},
-            }),
-        )
-        .await;
-    let waiting: WaitingDevices = admin.ask("devices.list_waiting", json!({})).await;
-    let approve = ApproveDevice {
-        device: waiting.devices[0].device.clone(),
-    };
-    let _: DeviceDone = admin
-        .ask("devices.approve", serde_json::to_value(approve).unwrap())
+    kitchen
+        .join_household(&mut admin, "Kitchen tablet", json!({}))
         .await;
 
     // The desktop under test: a fresh app folder, confirms its email, lists the

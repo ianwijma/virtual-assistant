@@ -2,6 +2,8 @@ import {
   createBridge,
   type DeviceWebAppListening,
   type Envelope,
+  type ExistingDevice,
+  type Register,
 } from "@heem/bridge";
 import type { CoreSound } from "@heem/bridge/core-sound";
 import type { SavedCopyBridge } from "@heem/bridge/saved-copy-worker";
@@ -10,6 +12,62 @@ import { answerFakeWords, fakeHomeAnswers, sayFakeHome } from "./fakeHome";
 
 /** The code that this home takes, mailed or as an invite. */
 const RIGHT_CODE = "123456";
+
+/** An admin approves a household device after this, unless it is to wait. */
+const APPROVAL_MS = 3000;
+
+const fakeRooms = ["Bedroom", "Kitchen", "Living room", "Study"].map(
+  (room_name, place) => ({ room: String(place), room_name }),
+);
+
+/** In the list, and removed by the time that it is chosen. */
+const GONE_DEVICE = "old-laptop";
+
+const added = (month: number, day: number) =>
+  new Date(new Date().getFullYear() - 1, month - 1, day).getTime();
+
+/** The devices whose place a new one may take. */
+const fakeDevices: ExistingDevice[] = [
+  {
+    device: "iphone",
+    device_name: "iPhone",
+    room_name: "Living room",
+    form: "web_app",
+    registered_at: added(12, 12),
+    connected: true,
+  },
+  {
+    device: "old-iphone",
+    device_name: "iPhone",
+    room_name: "Bedroom",
+    form: "phone",
+    registered_at: added(11, 3),
+    connected: false,
+  },
+  {
+    device: "ipad",
+    device_name: "iPad",
+    room_name: "Kitchen",
+    form: "tablet",
+    registered_at: added(10, 21),
+    connected: false,
+  },
+  {
+    device: "macbook",
+    device_name: "MacBook",
+    room_name: "Study",
+    form: "desktop",
+    registered_at: added(9, 8),
+    connected: true,
+  },
+  {
+    device: GONE_DEVICE,
+    device_name: "Old laptop",
+    form: "desktop",
+    registered_at: added(2, 17),
+    connected: false,
+  },
+];
 
 /** Nobody speaks here, and what the page hears goes nowhere. */
 const silentSound: CoreSound = {
@@ -26,7 +84,8 @@ const silentSound: CoreSound = {
  * Stands in for the core and its home on the dev server and in tests.
  * `?state=` says how the browser is: not set up when it is left out, or one of
  * `unfinished`, `away`, `personal`, `household`, `waiting`, `waiting_silent`
- * (home does not take the request back), `refused`, `full`, `not_saved` (at the
+ * (home does not take the request back), `approved` (with its name left to
+ * choose), `refused`, `full`, `not_saved` (at the
  * end of the set-up), `damaged` and `other` (no core). `personal_away`,
  * `household_away` and `waiting_away` are the same without home, and with `_older`
  * home runs an older version. `personal_newer` and `personal_ready`, and the same
@@ -53,11 +112,7 @@ export function openFakeCore(
     queueMicrotask(() => receive(JSON.stringify(envelope)));
   };
   const isSetUp = state === "personal" || state === "household";
-  const registration = {
-    waiting_token: "token",
-    device_name: "Kitchen tablet",
-    room_name: "Kitchen",
-  };
+  const registration = { waiting_token: "token" };
   const granted = { credential: "secret", device: "device" };
   let identity: object = isSetUp ? { device_id: "device" } : {};
   if (state === "personal") identity = { ...identity, person_id: "ada" };
@@ -75,9 +130,7 @@ export function openFakeCore(
     "device_copy.waiting_registration_read": (_, id) =>
       say(
         "device_copy.waiting_registration",
-        state.startsWith("waiting") || state === "refused"
-          ? { registration }
-          : {},
+        /^(waiting|approved|refused)/.test(state) ? { registration } : {},
         id,
       ),
     "device_copy.waiting_registration_save": (body, id) =>
@@ -92,15 +145,28 @@ export function openFakeCore(
     "signin.email": (_, id) => say("signin.code_sent", {}, id),
     "signin.code": ({ code }: { code: string }, id) => checkCode(code, id),
     "signin.invite": ({ code }: { code: string }, id) => checkCode(code, id),
-    "rooms.list": (_, id) =>
-      say("rooms.listed", { rooms: [{ room: "1", room_name: "Study" }] }, id),
-    "signin.register": ({ kind }: { kind: string }, id) => {
+    "rooms.list": (_, id) => say("rooms.listed", { rooms: fakeRooms }, id),
+    "signin.ask_to_join": (_, id) => {
       if (state === "refused") {
         say("signin.refused", { reason: "not_approved" }, id);
-      } else if (kind === "household") {
-        say("signin.waiting", { waiting_token: "token" }, id);
+      } else if (state === "approved") say("signin.approved", registration, id);
+      else {
+        say("signin.waiting", { ...registration, match_number: 47 }, id);
+        if (state.startsWith("waiting")) return;
+        setTimeout(() => say("signin.approved", registration), APPROVAL_MS);
+      }
+    },
+    "signin.devices_list": (_, id) =>
+      say("signin.devices", { devices: fakeDevices }, id),
+    "signin.register": ({ kind, existing_device }: Register, id) => {
+      if (existing_device === GONE_DEVICE) {
+        say("signin.refused", { reason: "device_not_available" }, id);
       } else if (state === "not_saved") say("signin.not_saved", {}, id);
-      else grant(id);
+      else if (kind === "personal") grant(id);
+      else {
+        identity = { device_id: "device", household: true };
+        say("signin.granted", granted, id);
+      }
     },
     "session.keep_sign_in_again": (_, id) => {
       // The second try is stored.

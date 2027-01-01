@@ -1,5 +1,6 @@
 import {
-  registrationOf,
+  announcementOf,
+  isAboutChosenDevice,
   rejectsDevice,
   voiceStepDoneLocation,
   voiceStepLocation,
@@ -37,6 +38,17 @@ export type RefusedWhy = "not_approved" | "invite";
 /** Whose the browser is set up as. */
 export type SetUpAs = "household" | "personal";
 
+/** The request of a household device, which an admin approves. */
+export type RequestToJoin = {
+  waitingToken: string;
+  /** The number of dots. */
+  steps: number;
+  /** Home knows the request on this connection, so it can take it back. */
+  isAnnounced: boolean;
+  /** Home did not answer when the person wanted to stop. */
+  isWithdrawalLost: boolean;
+};
+
 /** What the page shows. */
 export type View =
   /** Not known yet whether this browser is set up, or home has not said more. */
@@ -45,15 +57,10 @@ export type View =
   | { at: "out_of_reach" }
   /** The first set-up of the server comes first. */
   | { at: "finish_set_up" }
-  | { at: "set_up" }
-  /** `isWithdrawalLost`: home did not answer when the person wanted to stop. */
-  | {
-      at: "waiting";
-      steps: number;
-      /** Home knows the request on this connection, so it can take it back. */
-      isAnnounced: boolean;
-      isWithdrawalLost?: boolean;
-    }
+  /** With `approved` an admin took this device in: only its name is left. */
+  | { at: "set_up"; approved?: RequestToJoin }
+  /** `matchNumber`: not known until home has said it. */
+  | (RequestToJoin & { at: "waiting"; matchNumber?: number })
   | { at: "refused"; why: RefusedWhy }
   | { at: "not_saved"; isTrying: boolean }
   /** Signed in as a person: the last step of the set-up, recording their voice. */
@@ -124,6 +131,10 @@ export function followSignIn(
   // Home said on this connection that this device waits. Before that it may still
   // make a new request, which the old token does not take back.
   let isAnnounced = false;
+  // What home said of the request last, also on an earlier connection.
+  let isApproved = false;
+  let matchNumber: number | undefined;
+  let isWithdrawalLost = false;
   // Home said on this connection that its own first set-up is not finished.
   let isSetUpNeeded = false;
   // Runs out when home does not answer that it took the request back.
@@ -161,6 +172,27 @@ export function followSignIn(
   ): Promise<boolean> =>
     (await ask()).type === "device_copy.waiting_registration";
 
+  /** The waiting, or after it the pane with the name. */
+  const showRequest = () => {
+    if (!waiting) return;
+    const request: RequestToJoin = {
+      waitingToken: waiting.waiting_token,
+      steps: waitingSteps,
+      isAnnounced,
+      isWithdrawalLost,
+    };
+    if (isApproved) show({ at: "set_up", approved: request });
+    else show({ at: "waiting", matchNumber, ...request });
+  };
+
+  const isRequestShown = () =>
+    view.at === "waiting" || (view.at === "set_up" && !!view.approved);
+
+  /** Show what changed of the request, when it is the request that shows. */
+  const showRequestAnew = () => {
+    if (isRequestShown()) showRequest();
+  };
+
   const keepWaiting = (registration: WaitingRegistration, steps: number) => {
     waiting = registration;
     waitingSteps = steps;
@@ -169,11 +201,18 @@ export function followSignIn(
         bridge.request("device_copy.waiting_registration_save", registration),
       );
       // Meanwhile an admin may have said yes or no.
-      if (isKept && waiting === registration) {
-        show({ at: "waiting", steps, isAnnounced });
-      }
+      if (isKept && waiting === registration) showRequest();
       return isKept || waiting !== registration;
     });
+  };
+
+  /** Home answered the announcement, or an admin has approved it since. */
+  const onRequest = (waiting_token: string) => {
+    isAnnounced = true;
+    // Home did not know the request any more and made a new one.
+    if (waiting && waiting.waiting_token !== waiting_token) {
+      keepWaiting({ waiting_token }, waitingSteps);
+    } else showRequestAnew();
   };
 
   const forgetsWaiting = () =>
@@ -185,7 +224,8 @@ export function followSignIn(
   const withdrawalFailed = () => {
     clearTimeout(withdrawal);
     withdrawal = undefined;
-    if (view.at === "waiting") show({ ...view, isWithdrawalLost: true });
+    isWithdrawalLost = true;
+    showRequestAnew();
   };
 
   /**
@@ -227,14 +267,13 @@ export function followSignIn(
 
   /** Announce the device that waits again: home knows nothing of it here. */
   const announce = async (registration: WaitingRegistration) => {
-    const { waiting_token, device_name, room_name } = registration;
-    const announcement = await registrationOf(platform, {
-      kind: "household",
-      deviceName: device_name,
-      room: room_name,
-      waitingToken: waiting_token,
-    });
-    if (waiting === registration) bridge.send("signin.register", announcement);
+    const announcement = await announcementOf(
+      platform,
+      registration.waiting_token,
+    );
+    if (waiting === registration) {
+      bridge.send("signin.ask_to_join", announcement);
+    }
   };
 
   /**
@@ -297,6 +336,8 @@ export function followSignIn(
   };
 
   const onRefused = (reason: RefusedReason) => {
+    // The pane with the name has the person choose again, or confirm.
+    if (isAboutChosenDevice(reason)) return;
     if (reason === "setup_not_finished") show({ at: "finish_set_up" });
     // Any other refusal is told by the pane that asked.
     if (!waiting || reason === "setup_not_finished") return;
@@ -316,7 +357,7 @@ export function followSignIn(
       isSetUpNeeded = false;
       // Also after a switch of connections, which tells of no loss.
       isAnnounced = false;
-      if (view.at === "waiting") show({ ...view, isAnnounced });
+      showRequestAnew();
       onWelcome(body as Messages["session.welcome"]);
     } else if (type === "session.connect_failed") {
       isConnected = false;
@@ -324,7 +365,7 @@ export function followSignIn(
       const { failure } = body as Messages["session.connect_failed"];
       handlers.onConnection(false, failure);
       if (withdrawal) withdrawalFailed();
-      if (view.at === "waiting") show({ ...view, isAnnounced });
+      showRequestAnew();
       if (view.at === "starting") show({ at: "out_of_reach" });
       // Not on `not_saved`: home may have signed this browser in already.
       const holdsNothing =
@@ -356,12 +397,13 @@ export function followSignIn(
       };
       show({ at: "not_saved", isTrying: false });
     } else if (type === "signin.waiting") {
-      const { waiting_token } = body as Messages["signin.waiting"];
-      isAnnounced = true;
-      // Home did not know the request any more and made a new one.
-      if (waiting && waiting.waiting_token !== waiting_token) {
-        keepWaiting({ ...waiting, waiting_token }, waitingSteps);
-      } else if (view.at === "waiting") show({ ...view, isAnnounced });
+      const waits = body as Messages["signin.waiting"];
+      isApproved = false;
+      matchNumber = waits.match_number;
+      onRequest(waits.waiting_token);
+    } else if (type === "signin.approved") {
+      isApproved = true;
+      onRequest((body as Messages["signin.approved"]).waiting_token);
     } else if (type === "signin.refused") {
       onRefused((body as Messages["signin.refused"]).reason);
     }
@@ -401,7 +443,7 @@ export function followSignIn(
     else if (device_id) openFirstScreen();
     else {
       waiting = (registration.body as DeviceWaitingRegistration).registration;
-      if (waiting) show({ at: "waiting", steps: waitingSteps, isAnnounced });
+      showRequest();
     }
     early = undefined;
     for (const envelope of kept) hear(envelope);
@@ -414,10 +456,9 @@ export function followSignIn(
     startOver() {
       if (view.at === "refused") return loadAnew();
       // Only home can take the request back. Set: it was asked already.
-      if (view.at !== "waiting" || !waiting || !isAnnounced || withdrawal) {
-        return;
-      }
-      show({ ...view, isWithdrawalLost: false });
+      if (!isRequestShown() || !waiting || !isAnnounced || withdrawal) return;
+      isWithdrawalLost = false;
+      showRequest();
       const { waiting_token } = waiting;
       withdrawal = setTimeout(withdrawalFailed, WITHDRAW_WAIT_MS);
       bridge.send("signin.withdraw", { waiting_token });

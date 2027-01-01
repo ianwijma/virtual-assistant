@@ -20,6 +20,7 @@ import {
   Field,
   List,
   Loader,
+  OutOfReachBanner,
   RadioGroup,
   Row,
   Select,
@@ -38,7 +39,7 @@ import { InvitePane, JoinPane, type JoinWay } from "./JoinPanes";
 import { createOwnServer } from "./ownServer";
 import { PairingScreen } from "./PairingScreen";
 import { SetupPane } from "./Pane";
-import { sendInvite } from "./pairing";
+import { askToJoin, sendInvite } from "./pairing";
 import {
   ADDRESS_HINT,
   CONNECT_PROBLEMS,
@@ -46,8 +47,10 @@ import {
   UPDATE_PROBLEMS,
 } from "./serverAddress";
 import { canChoose, type FoundServer, firstChoosable } from "./serverSearch";
+import { useJoinRequest } from "./useJoinRequest";
 import { useWalk, walkVariant } from "./useWalk";
 import { readVoiceState, showsVoiceStep } from "./voiceStep";
+import { WaitingPane } from "./WaitingPane";
 
 // English is the only language at first.
 const LANGUAGES = [{ value: "en", label: "English" }];
@@ -64,12 +67,31 @@ type Pane =
   | "kind"
   | "join"
   | "invite"
+  // An admin has to approve. It has no dot of its own.
+  | "waiting"
   | "signin"
   | "device"
   | "voice"
   | "recording"
   // The set-up is over and the app has opened: nothing stays mounted.
   | "finished";
+
+/** The request of a household device that an admin approved. */
+export type ApprovedRequest = {
+  waitingToken: string;
+  /** The number of dots, when it is known. */
+  steps?: number;
+  /** Takes the request back. Left out while home cannot do that. */
+  onStartOver?: () => void;
+  /** One line about a try to take it back that did not work. */
+  problem?: string;
+};
+
+/** Why a device that asked to join did not: the words of the web app's page. */
+const NOT_JOINED = {
+  not_approved: "An admin did not approve this device.",
+  invite: "The invite of this device no longer works.",
+};
 
 /** The panes that a device goes through, with one dot for each. */
 function panesOf({
@@ -119,21 +141,22 @@ export function SetupScreen(props: {
   /**
    * An admin has to approve this device. The page keeps `registration`, shows
    * the waiting in place of the set-up, and announces the device again.
-   * `steps` is the number of dots. Without it the set-up shows the waiting.
+   * `steps` is the number of dots. Without it the set-up does all that.
    */
   onWaiting?: (registration: WaitingRegistration, steps: number) => void;
+  /** From that page: an admin approved the device, so only its name is left. */
+  approved?: ApprovedRequest;
   /** The set-up is over: the app opens. */
   onFinished: () => void;
 }) {
   const { walk, onlyVoiceStep, signedIn, onWaiting, onFinished } = props;
   const { isPhoneApp, commandKeys, enrolment, microphone, ...platform } =
     usePlatform();
-  const [ownServer] = useState(() =>
-    platform.hasOwnServer && !platform.watchServers
-      ? createOwnServer(props.bridge)
-      : undefined,
-  );
-  useEffect(() => ownServer?.follow(), [ownServer]);
+  // The server that this device is at, in an installed app the chosen one.
+  const [home] = useState(() => createOwnServer(props.bridge));
+  useEffect(() => home.follow(), [home]);
+  const ownServer =
+    platform.hasOwnServer && !platform.watchServers ? home : undefined;
   const bridge = ownServer?.bridge ?? props.bridge;
   // The last pane names the launcher's.
   const launcherKeys = workingKeys(
@@ -143,7 +166,7 @@ export function SetupScreen(props: {
   // Every device is asked whose it is (decision 2180).
   const form = deviceForm();
   const isWebApp = platform.registrationForm() === "web_app";
-  const [pane, setPane] = useState<Pane>("welcome");
+  const [chosenPane, setPane] = useState<Pane>("welcome");
   const [language, setLanguage] = useState("en");
   const [serverAddress, setServerAddress] = useState("");
   // The key fingerprint of a server chosen from the found ones. It stays with
@@ -160,35 +183,73 @@ export function SetupScreen(props: {
     setServerFingerprint(undefined);
   }, []);
   // The household walk chooses a household device.
-  const [kind, setKind] = useState<DeviceKind>(
+  const [chosenKind, setKind] = useState<DeviceKind>(
     walkVariant === "household" ? "household" : "personal",
   );
-  // A household device in a browser gives no email address (decision 2660).
+  // A household device gives no email address (decision 2660): an admin
+  // approves it in place of a person who signs in.
   const [joinWay, setJoinWay] = useState<JoinWay>("ask");
   const [inviteCode, setInviteCode] = useState("");
-  const joinsAs = isWebApp && kind === "household" ? joinWay : undefined;
+  // The server took an invite, and no request went with it yet.
+  const isInviteTaken = useRef(false);
+  const connectId = useRef<MessageId | null>(null);
+  const connectAgain = () => {
+    connectId.current = connectServer(props.bridge, {
+      address: serverAddress,
+      ...(serverFingerprint
+        ? { server_key_fingerprint: serverFingerprint }
+        : {}),
+    });
+  };
+  // Why the server cannot be joined. Shown on the server pane.
+  const [connectProblem, setConnectProblem] = useState("");
+  const joining = useJoinRequest({
+    bridge: props.bridge,
+    device: platform,
+    connectAgain,
+    onEnd: (why) => {
+      if (why === "withdrawn") {
+        setPane("welcome");
+        return;
+      }
+      // Home ends the connection after it: that is no other problem.
+      connectId.current = null;
+      setConnectProblem(NOT_JOINED[why]);
+      setPane("server");
+    },
+  });
+  // The page follows the request itself, or the set-up does.
+  const approved: ApprovedRequest | undefined =
+    props.approved ??
+    (joining.request?.isApproved
+      ? {
+          waitingToken: joining.request.waitingToken,
+          onStartOver: joining.startOver,
+          problem: joining.problem,
+        }
+      : undefined);
+  const isJoined = joining.request !== undefined;
+  const pane = approved ? "device" : isJoined ? "waiting" : chosenPane;
+  const kind = approved ? "household" : chosenKind;
+  // The installed apps show its dot always.
+  const hasVoiceStep = !ownServer || (kind === "personal" && !!enrolment);
   const panes = panesOf({
     hasOwnServer: ownServer !== undefined,
-    // The installed apps show its dot always.
-    hasVoiceStep: !ownServer || (kind === "personal" && !!enrolment),
-    joinWay: joinsAs,
+    hasVoiceStep,
+    joinWay: kind === "household" ? joinWay : undefined,
   });
-  const steps = panes.length;
+  // A page that is opened after the approval does not know how it was asked.
+  const steps = props.approved?.steps ?? panes.length;
   const go = (by: 1 | -1) =>
     setPane(panes[panes.indexOf(pane) + by] ?? "welcome");
   const goBack = () => go(-1);
   const goOn = () => go(1);
-  // The connection on which the server took the invite.
-  const inviteConnection = useRef<number>(undefined);
-  const giveInvite = async () => {
-    const connection = await ownServer?.connection();
-    await sendInvite(bridge, inviteCode);
-    inviteConnection.current = connection;
-  };
-  // A new connection knows nothing of the invite: send it again.
-  const inviteAgain = async () => {
-    if ((await ownServer?.connection()) !== inviteConnection.current)
-      await giveInvite();
+  /** Ask to join, and then show the waiting. */
+  const join = async () => {
+    const asked = await askToJoin(home.bridge, platform);
+    isInviteTaken.current = false;
+    if (!onWaiting) return joining.begin(asked);
+    onWaiting({ waiting_token: asked.waiting_token }, steps);
   };
   // The device was granted, or only the voice step was left.
   const handled = useRef(false);
@@ -206,9 +267,6 @@ export function SetupScreen(props: {
     });
   }, [ownServer, pane, kind]);
   const [email, setEmail] = useState(walk ? "alex@example.com" : "");
-  // Why the server cannot be joined. Shown on the server pane.
-  const [connectProblem, setConnectProblem] = useState("");
-  const connectId = useRef<MessageId | null>(null);
   // The server pane waits for the server's answer before the next pane opens.
   const [checking, setChecking] = useState(false);
   const stopChecking = useCallback((problem: string) => {
@@ -223,16 +281,18 @@ export function SetupScreen(props: {
   }, [onFinished]);
 
   // A failed or dropped connection answers the `session.connect`: go back to
-  // the server pane, so a person can choose again.
+  // the server pane, so a person can choose again. A device that asked to join
+  // stays with its request, and is connected again.
   useEffect(
     () =>
       bridge.on("session.connect_failed", (body, envelope) => {
+        if (isJoined) return;
         if (connectId.current === null || envelope.re !== connectId.current)
           return;
         stopChecking(CONNECT_PROBLEMS[body.failure ?? "lost"]);
         setPane("server");
       }),
-    [bridge, stopChecking],
+    [bridge, stopChecking, isJoined],
   );
 
   // The server answers the check: it is a Heem server, or one of the two has
@@ -283,7 +343,9 @@ export function SetupScreen(props: {
     // Not known: a step that is left stays for the next start.
     if (state) props.onVoiceStepDone?.();
     if (!showsVoiceStep(kind, state)) {
-      onFinished();
+      // The app connects for itself from here on.
+      joining.close();
+      finish();
       return;
     }
     setWakeWords(state ? wakeWordNames(state, "all") : []);
@@ -390,17 +452,37 @@ export function SetupScreen(props: {
       <JoinPane
         step={panes.indexOf("join")}
         steps={steps}
+        walk={walk}
+        device={isWebApp ? "browser" : deviceWords[form]}
         way={joinWay}
         onWayChange={setJoinWay}
         onBack={goBack}
-        onContinue={() => {
+        onInvite={goOn}
+        onAsk={async () => {
           // The server would count the invite that it took on this connection.
-          if (joinWay === "ask" && inviteConnection.current !== undefined) {
-            inviteConnection.current = undefined;
+          if (isInviteTaken.current) {
+            isInviteTaken.current = false;
             ownServer?.connectAnew();
           }
-          goOn();
+          await join();
         }}
+      />
+    );
+  }
+  if (pane === "waiting") {
+    return (
+      <WaitingPane
+        // Waiting is the end of joining: it has no dot of its own.
+        step={panes.indexOf("device") - 1}
+        steps={steps}
+        matchNumber={joining.request?.matchNumber}
+        notice={
+          joining.request?.isAway ? (
+            <OutOfReachBanner onTryAgain={connectAgain} />
+          ) : undefined
+        }
+        problem={joining.problem}
+        onStartOver={joining.startOver}
       />
     );
   }
@@ -413,8 +495,9 @@ export function SetupScreen(props: {
         onCodeChange={setInviteCode}
         onBack={goBack}
         onGive={async () => {
-          await giveInvite();
-          goOn();
+          await sendInvite(home.bridge, inviteCode);
+          isInviteTaken.current = true;
+          await join();
         }}
       />
     );
@@ -484,20 +567,21 @@ export function SetupScreen(props: {
   if (pane === "finished") return null;
   return (
     <DevicePane
-      bridge={bridge}
-      step={panes.indexOf("device")}
+      // A question whose connection is lost fails here. For a person's device
+      // that connection also ends the sign-in, which is told above.
+      bridge={approved ? home.bridge : bridge}
+      step={steps - (hasVoiceStep ? 2 : 1)}
       steps={steps}
       walk={walk}
       kind={kind}
+      waitingToken={approved?.waitingToken}
       // A household device has no launcher.
       launcherKeys={kind === "personal" ? launcherKeys : undefined}
-      onBack={goBack}
+      // An approved request is not left by going back, only taken back.
+      onBack={approved ? undefined : goBack}
+      onStartOver={approved?.onStartOver}
+      problem={approved?.problem}
       onGranted={afterGranted}
-      mayReadRooms={joinsAs !== "ask"}
-      beforeRegister={joinsAs === "invite" ? inviteAgain : undefined}
-      onWaiting={
-        onWaiting && ((registration) => onWaiting(registration, steps))
-      }
     />
   );
 }

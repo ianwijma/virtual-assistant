@@ -304,10 +304,11 @@ impl ApprovalAsker for TurnApprovalAsker {
         if kind != ApprovalKind::Personal || !on_household_device {
             return Ok(false);
         }
-        let has_own_device =
-            self.identity.list_devices()?.into_iter().any(|record| {
-                !record.revoked && record.person.as_ref() == Some(&request.for_person)
-            });
+        let has_own_device = self.identity.list_devices()?.into_iter().any(|record| {
+            !record.revoked
+                && !record.signed_out
+                && record.person.as_ref() == Some(&request.for_person)
+        });
         if !has_own_device {
             return Err(PortError::refused(
                 "it needs the person's approval, and they have no device of their own to \

@@ -1,4 +1,9 @@
-import type { ListedDevice, ListedInvite, WaitingDevice } from "@heem/bridge";
+import type {
+  ListedDevice,
+  ListedInvite,
+  OpenWithoutSignIn,
+  WaitingDevice,
+} from "@heem/bridge";
 import { askInBackground } from "@heem/screens/waits";
 import {
   type Dispatch,
@@ -16,10 +21,12 @@ export type DevicesState = {
   devices: ListedDevice[];
   waiting: WaitingDevice[];
   invites: ListedInvite[];
+  /** What is open without a sign-in. */
+  notSignedIn: OpenWithoutSignIn[];
   /** The id of the chosen device, waiting or not. */
   chosen?: string;
   setChosen: Dispatch<SetStateAction<string | undefined>>;
-  /** Loads the three lists again. */
+  /** Loads the lists again. */
   reload: () => void;
   /** Withdraws an invite, then reloads. */
   withdraw: (code: string) => void;
@@ -35,7 +42,7 @@ export function useDevices(
   enabled = true,
   /** True while the Devices destination is open: the lists reload every 5 seconds. */
   watching = false,
-  /** A member: only the devices list is read (the waiting list and invites are admin-only). */
+  /** A member: only the devices list is read; the other lists are admin-only. */
   member = false,
   /** The device whose page is open at the start: the one with unsaved changes. */
   openAtStart?: string,
@@ -43,6 +50,7 @@ export function useDevices(
   const [devices, setDevices] = useState<ListedDevice[]>([]);
   const [waiting, setWaiting] = useState<WaitingDevice[]>([]);
   const [invites, setInvites] = useState<ListedInvite[]>([]);
+  const [notSignedIn, setNotSignedIn] = useState<OpenWithoutSignIn[]>([]);
   const [chosen, setChosen] = useState(openAtStart);
   const [problem, setProblem] = useState("");
   // Which load is the newest; an older answer is dropped.
@@ -56,12 +64,14 @@ export function useDevices(
       api.listDevices(),
       member ? Promise.resolve([]) : api.listWaiting(),
       member ? Promise.resolve([]) : api.listInvites(),
+      member ? Promise.resolve([]) : api.listNotSignedIn(),
     ]).then(
-      ([listed, waitingListed, invitesListed]) => {
+      ([listed, waitingListed, invitesListed, open]) => {
         if (mine !== loadId.current) return;
         setDevices(listed);
         setWaiting(waitingListed);
         setInvites(invitesListed);
+        setNotSignedIn(open);
         setProblem("");
       },
       (error: unknown) => {
@@ -112,6 +122,7 @@ export function useDevices(
     devices,
     waiting,
     invites,
+    notSignedIn,
     chosen,
     setChosen,
     reload,
