@@ -416,6 +416,10 @@ in [the research](../../../reference/ios.md#the-web-app-on-an-iphone).
   while it is closed, and the saved copy is not cleared after 7 days. The
   page shows how, before the set-up, since Safari and the icon each keep a
   set-up of their own.
+- **Every page under `/app/` opens without the bars of the browser.** The web
+  app manifest says so with its `scope`. Without one, iOS shows its bars on
+  every page but the first. An address outside it, such as the admin panel,
+  does get them, with a cross to come back.
 - **Talking takes one touch after opening it.** iOS asks for the microphone
   again at each start (reported). A widget is not possible for a web app.
 - **An iPad in a room is a household web app.** Guided Access, which a person

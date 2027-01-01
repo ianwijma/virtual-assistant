@@ -84,7 +84,7 @@ goes to the owner before anything else is built.
 ### Heem on the Home Screen
 
 - A web app manifest and Heem's icons, so that it opens without the bars of
-  the browser.
+  the browser. This is built, and is still to be tried on an iPhone.
 - A pane that shows, in Safari on an iPhone or iPad, how to add Heem to the
   Home Screen, with "Open as Web App" left on. Slice 6 puts it before the
   set-up: Safari and the icon each have their own storage, so a set-up made in
