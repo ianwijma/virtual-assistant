@@ -2241,7 +2241,7 @@ checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
 
 [[package]]
 name = "heem-ai"
-version = "0.0.1-rc.8"
+version = "0.0.1-rc.9"
 dependencies = [
  "async-trait",
  "futures",
@@ -2257,7 +2257,7 @@ dependencies = [
 
 [[package]]
 name = "heem-bridge"
-version = "0.0.1-rc.8"
+version = "0.0.1-rc.9"
 dependencies = [
  "async-trait",
  "futures",
@@ -2279,7 +2279,7 @@ dependencies = [
 
 [[package]]
 name = "heem-browser-database"
-version = "0.0.1-rc.8"
+version = "0.0.1-rc.9"
 dependencies = [
  "futures",
  "futures-timer",
@@ -2350,7 +2350,7 @@ dependencies = [
 
 [[package]]
 name = "heem-core"
-version = "0.0.1-rc.8"
+version = "0.0.1-rc.9"
 dependencies = [
  "ammonia",
  "async-trait",
@@ -2364,7 +2364,7 @@ dependencies = [
 
 [[package]]
 name = "heem-device-copy"
-version = "0.0.1-rc.8"
+version = "0.0.1-rc.9"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -2382,7 +2382,7 @@ dependencies = [
 
 [[package]]
 name = "heem-device-store"
-version = "0.0.1-rc.8"
+version = "0.0.1-rc.9"
 dependencies = [
  "async-trait",
  "chrono",
@@ -2403,7 +2403,7 @@ dependencies = [
 
 [[package]]
 name = "heem-echo"
-version = "0.0.1-rc.8"
+version = "0.0.1-rc.9"
 dependencies = [
  "heem-core",
  "heem-protocol",
@@ -2412,7 +2412,7 @@ dependencies = [
 
 [[package]]
 name = "heem-figure"
-version = "0.0.1-rc.8"
+version = "0.0.1-rc.9"
 dependencies = [
  "heem-protocol",
  "serde",
@@ -2423,7 +2423,7 @@ dependencies = [
 
 [[package]]
 name = "heem-modules"
-version = "0.0.1-rc.8"
+version = "0.0.1-rc.9"
 dependencies = [
  "async-trait",
  "futures",
@@ -2436,7 +2436,7 @@ dependencies = [
 
 [[package]]
 name = "heem-protocol"
-version = "0.0.1-rc.8"
+version = "0.0.1-rc.9"
 dependencies = [
  "serde",
  "serde_json",
@@ -2445,7 +2445,7 @@ dependencies = [
 
 [[package]]
 name = "heem-server"
-version = "0.0.1-rc.8"
+version = "0.0.1-rc.9"
 dependencies = [
  "a2ui-express",
  "async-imap",
@@ -2496,7 +2496,7 @@ dependencies = [
 
 [[package]]
 name = "heem-voice"
-version = "0.0.1-rc.8"
+version = "0.0.1-rc.9"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -2526,7 +2526,7 @@ dependencies = [
 
 [[package]]
 name = "heem-window-blur"
-version = "0.0.1-rc.8"
+version = "0.0.1-rc.9"
 dependencies = [
  "wayland-client",
  "wayland-protocols",
