@@ -132,7 +132,7 @@ async fn a_device_that_is_not_signed_in_keeps_the_registration_that_waits() {
 
     let save = "device_copy.waiting_registration_save";
     let read = "device_copy.waiting_registration_read";
-    let asked = json!({ "waiting_token": "t1", "device_name": "Kitchen" });
+    let asked = json!({ "waiting_token": "t1" });
     let new_dir = tempfile::tempdir().unwrap();
     let store = Arc::new(DeviceStore::open(new_dir.path().join("device.sqlite")).unwrap());
     let new_copy = Arc::new(DeviceCopy::new(store, Arc::new(OfflineHost)));

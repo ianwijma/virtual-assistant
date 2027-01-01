@@ -1,0 +1,43 @@
+-- A device that is set up again takes its old place, and a household device is approved
+-- before it gets its name (decisions 2826 to 2836).
+
+-- When the sign-in of a device was ended while the device stays in the list, in
+-- milliseconds since 1970. Its credential does not work then. Null while it is signed in;
+-- set up again, it is null again.
+ALTER TABLE devices ADD COLUMN signed_out_at INTEGER;
+
+-- Which device a browser is in the admin panel, one row per browser and person, so that it
+-- stays the same device after a new sign-in. It signs nobody in.
+CREATE TABLE admin_panel_browsers (
+    -- The SHA-256 of the random key the browser keeps, as lowercase hex. The key itself is
+    -- not kept.
+    browser_key_hash TEXT NOT NULL,
+    -- The person who signed in there.
+    person_id TEXT NOT NULL REFERENCES people (person_id),
+    -- The admin panel they got.
+    device_id TEXT NOT NULL UNIQUE REFERENCES devices (device_id),
+    -- When the browser became that device, in milliseconds since 1970.
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (browser_key_hash, person_id)
+);
+
+-- Every sign-in to the admin panel made a device of its own until now. They go once, and
+-- each browser makes one that stays at its next sign-in.
+UPDATE devices SET revoked_at = CAST(strftime('%s', 'now') AS INTEGER) * 1000
+WHERE revoked_at IS NULL
+  AND device_id IN (SELECT device_id FROM device_forms WHERE device_form = 'admin_panel');
+
+-- A request to join has no name and no room any more: the device gets them when it
+-- registers, after the approval. The requests that are open or approved are asked again. A
+-- rejected one stays, as its device is still to be told.
+DELETE FROM waiting_devices WHERE rejected_at IS NULL;
+ALTER TABLE waiting_devices DROP COLUMN device_name;
+ALTER TABLE waiting_devices DROP COLUMN room;
+-- The number of two digits that the device and the admin panel show. Null only on a request
+-- that was rejected before there were numbers.
+ALTER TABLE waiting_devices ADD COLUMN match_number INTEGER
+    CHECK (match_number BETWEEN 10 AND 99);
+-- The device the approved request became. Null until it registers. It is the request's own
+-- `device_id` for a new device, and another one when it took the place of that device.
+ALTER TABLE waiting_devices ADD COLUMN registered_device_id TEXT
+    REFERENCES devices (device_id);

@@ -6,14 +6,13 @@ mod common;
 
 use std::time::Duration;
 
-use common::client::TestClient;
+use common::client::{TestClient, household_device};
 use common::{SmtpSink, start_server};
 use heem_core::timers::{NewTimer, TimerKind as CoreKind, Timers};
-use heem_protocol::devices::{ApproveDevice, DeviceDone, ListWaitingDevices, WaitingDevices};
 use heem_protocol::feedback::{FeedbackFiled, FeedbackKind, FileFeedback};
 use heem_protocol::glance::{GlanceBarsChanged, GlanceFact};
 use heem_protocol::session::{Capabilities, Hello, PROTOCOL_VERSION, Welcome};
-use heem_protocol::signin::{DeviceForm, DeviceKind, Granted, Register, WaitingForApproval};
+use heem_protocol::signin::{DeviceForm, Register};
 use heem_server::RunningServer;
 
 fn idle_screen() -> Capabilities {
@@ -28,23 +27,11 @@ fn idle_screen() -> Capabilities {
 async fn connect_household_tablet(server: &RunningServer, admin: &mut TestClient) -> TestClient {
     let mut tablet = TestClient::connect(server).await;
     tablet.hello(None).await;
-    let _: WaitingForApproval = tablet
-        .ask(&Register {
-            kind: DeviceKind::Household,
-            form: DeviceForm::Tablet,
-            name: "Kitchen tablet".to_string(),
-            room: None,
-            capabilities: idle_screen(),
-            waiting_token: None,
-        })
-        .await;
-    let waiting: WaitingDevices = admin.ask(&ListWaitingDevices {}).await;
-    let _: DeviceDone = admin
-        .ask(&ApproveDevice {
-            device: waiting.devices[0].device.clone(),
-        })
-        .await;
-    let (tablet_granted, _) = tablet.expect::<Granted>().await;
+    let register = Register {
+        capabilities: idle_screen(),
+        ..household_device(DeviceForm::Tablet, "Kitchen tablet")
+    };
+    let tablet_granted = tablet.join_household(admin, register).await;
     drop(tablet);
     let mut tablet = TestClient::connect(server).await;
     // The device tells its capabilities again in its hello.

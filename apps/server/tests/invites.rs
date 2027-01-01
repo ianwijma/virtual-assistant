@@ -2,7 +2,7 @@
 
 mod common;
 
-use common::client::TestClient;
+use common::client::{TestClient, asks_to_join, household_device};
 use common::{SmtpSink, start_server};
 use heem_protocol::devices::{
     ApproveDevice, CreateDeviceInvite, DeviceDone, DeviceInviteCreated, ListWaitingDevices,
@@ -10,10 +10,9 @@ use heem_protocol::devices::{
 };
 use heem_protocol::ids::Timestamp;
 use heem_protocol::permission::PermissionDenied;
-use heem_protocol::session::Capabilities;
 use heem_protocol::signin::{
-    DeviceForm, DeviceKind, Granted, Refused, RefusedReason, Register, SignInAccepted,
-    SignInInvite, WaitingForApproval,
+    AskToJoin, DeviceForm, JoinApproved, Refused, RefusedReason, SignInAccepted, SignInInvite,
+    WaitingForApproval,
 };
 use heem_server::RunningServer;
 
@@ -48,15 +47,8 @@ async fn invite(
     SignInInvite { code: created.code }
 }
 
-fn household_device(name: &str) -> Register {
-    Register {
-        kind: DeviceKind::Household,
-        form: DeviceForm::Tablet,
-        name: name.to_string(),
-        room: None,
-        capabilities: Capabilities::default(),
-        waiting_token: None,
-    }
+fn tablet_asks() -> AskToJoin {
+    asks_to_join(&household_device(DeviceForm::Tablet, "Tablet"))
 }
 
 #[tokio::test]
@@ -102,7 +94,7 @@ async fn a_right_invite_is_accepted_and_any_other_is_refused_with_its_reason() {
     drop(dropped);
     let mut back = new_device(&server).await;
     let _: SignInAccepted = back.ask(&open).await;
-    let _: WaitingForApproval = back.ask(&household_device("Hall tablet")).await;
+    let _: WaitingForApproval = back.ask(&tablet_asks()).await;
 
     server.shutdown().await;
 }
@@ -119,22 +111,15 @@ async fn of_two_devices_with_one_invite_for_one_the_first_approved_gets_in() {
     let mut hall = new_device(&server).await;
     let _: SignInAccepted = kitchen.ask(&one).await;
     let _: SignInAccepted = hall.ask(&one).await;
-    let _: WaitingForApproval = kitchen.ask(&household_device("Kitchen")).await;
-    let _: WaitingForApproval = hall.ask(&household_device("Hall")).await;
+    let first: WaitingForApproval = kitchen.ask(&tablet_asks()).await;
+    let _: WaitingForApproval = hall.ask(&tablet_asks()).await;
 
+    admin.approve(first.match_number).await;
+    kitchen.expect::<JoinApproved>().await;
     let waiting: WaitingDevices = admin.ask(&ListWaitingDevices {}).await;
-    let approve = |name: &str| ApproveDevice {
-        device: waiting
-            .devices
-            .iter()
-            .find(|device| device.name == name)
-            .expect("the device waits")
-            .device
-            .clone(),
-    };
-    let _: DeviceDone = admin.ask(&approve("Kitchen")).await;
-    kitchen.expect::<Granted>().await;
-    let _: PermissionDenied = admin.ask(&approve("Hall")).await;
+    assert_eq!(waiting.devices.len(), 1);
+    let device = waiting.devices[0].device.clone();
+    let _: PermissionDenied = admin.ask(&ApproveDevice { device }).await;
     let (refused, _) = hall.expect::<Refused>().await;
     assert_eq!(refused.reason, RefusedReason::Expired);
 

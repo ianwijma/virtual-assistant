@@ -7,9 +7,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
 use heem_protocol::conversations::ConversationEntered;
+use heem_protocol::devices::OpenWithoutSignIn;
 use heem_protocol::ids::DeviceId;
 use heem_protocol::permission::PermissionDenied;
-use heem_protocol::signin::{Granted, RefusedReason};
+use heem_protocol::signin::RefusedReason;
 use heem_protocol::{Envelope, MessageId};
 use tokio::sync::mpsc::UnboundedSender;
 use tokio::sync::watch;
@@ -23,19 +24,17 @@ use crate::voice::VoiceSink;
 /// What the rest of the server asks a connection to do.
 #[derive(Debug)]
 pub enum Command {
-    /// The waiting device was approved: send its credential, as the answer to its
-    /// `signin.register`, and treat the connection as that device from now on.
-    Granted {
-        /// The credential, device and person.
-        message: Granted,
-        /// The id of the message the grant answers.
-        re: MessageId,
+    /// An admin approved the request this connection waits with: tell the device, which goes
+    /// on with its name and its room.
+    Approved {
+        /// The request that was approved.
+        request: DeviceId,
     },
     /// The waiting device was not approved (or its invite ran out): tell it, as the
-    /// answer to its `signin.register`, and end the connection.
+    /// answer to its `signin.ask_to_join`, and end the connection.
     Refuse {
-        /// The waiting device the refusal is for.
-        device: DeviceId,
+        /// The request the refusal is for.
+        request: DeviceId,
         /// Why.
         reason: RefusedReason,
         /// The id of the message the refusal answers.
@@ -70,6 +69,8 @@ struct Entry {
     can_ring_now: bool,
     /// The time zone the device said it is in.
     time_zone: Option<String>,
+    /// What said hello without a sign-in, and when.
+    open_without_sign_in: Option<OpenWithoutSignIn>,
     commands: UnboundedSender<Command>,
 }
 
@@ -119,6 +120,7 @@ impl Registry {
                 admin_panel: false,
                 can_ring_now: false,
                 time_zone: None,
+                open_without_sign_in: None,
                 commands,
             },
         );
@@ -396,6 +398,45 @@ impl Registry {
                 let _ = entry.commands.send(Command::Close);
             }
         }
+    }
+
+    /// End every live connection of a device but this one, which takes its place. Nothing
+    /// more is sent to the others.
+    pub fn close_others(&self, device: &DeviceId, except: ConnectionId) {
+        for (id, entry) in self.entries.lock().unwrap().iter_mut() {
+            if *id != except && entry.device.as_ref() == Some(device) {
+                let _ = entry.commands.send(Command::Close);
+                entry.device = None;
+            }
+        }
+    }
+
+    /// Note that a connection said hello without a sign-in.
+    pub fn set_open_without_sign_in(&self, connection: ConnectionId, open: OpenWithoutSignIn) {
+        if let Some(entry) = self.entries.lock().unwrap().get_mut(&connection) {
+            entry.open_without_sign_in = Some(open);
+        }
+    }
+
+    /// What is open without a sign-in now and does not ask to join, the longest open
+    /// first.
+    pub fn open_without_sign_in(&self) -> Vec<OpenWithoutSignIn> {
+        // A connection claims the device it is, or asks to become.
+        let claims_nothing: Vec<ConnectionId> = self
+            .claims
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(_, claim)| claim.device.is_none())
+            .map(|(id, _)| *id)
+            .collect();
+        let entries = self.entries.lock().unwrap();
+        let mut open: Vec<OpenWithoutSignIn> = claims_nothing
+            .iter()
+            .filter_map(|id| entries.get(id)?.open_without_sign_in.clone())
+            .collect();
+        open.sort_by_key(|open| open.connected_at);
+        open
     }
 
     /// Tell every connection that a person was invited, renamed, removed or restored.

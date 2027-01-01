@@ -32,8 +32,8 @@ use heem_protocol::conversations::{ConversationRead, ConversationsList};
 use heem_protocol::device_control::DeviceCommandOutcome;
 use heem_protocol::devices::{
     ApproveDevice, CreateDeviceInvite, DeviceDone, DeviceInviteCreated, HouseholdDeviceName,
-    HouseholdDevices, HouseholdDevicesRead, ListWaitingDevices, RevokeDevice, WaitingDevices,
-    WithdrawDeviceInvite,
+    HouseholdDevices, HouseholdDevicesRead, ListNotSignedIn, ListWaitingDevices, NotSignedIn,
+    OpenWithoutSignIn, RevokeDevice, WaitingDevices, WithdrawDeviceInvite,
 };
 use heem_protocol::email::{
     EmailEmail, EmailReference, EmailReplySend, EmailSummarise, EmailSummaryStarted, EmailTurnBusy,
@@ -75,8 +75,9 @@ use heem_protocol::setup::{
     SetupNeeded, SetupRefused, SetupRefusedReason, SetupSaved,
 };
 use heem_protocol::signin::{
-    CodeSent, DeviceForm, DeviceKind, Granted, Refused, RefusedReason, Register, SignInAccepted,
-    SignInCode, SignInEmail, SignInInvite, WaitingForApproval, Withdraw, Withdrawn,
+    AskToJoin, CodeSent, DeviceForm, DeviceKind, ExistingDevices, Granted, JoinApproved,
+    ListExistingDevices, Refused, RefusedReason, Register, SignInAccepted, SignInCode, SignInEmail,
+    SignInInvite, WaitingForApproval, Withdraw, Withdrawn,
 };
 use heem_protocol::speaker::{ReportWrongMatch, SpeakerChipId};
 use heem_protocol::sync::{Accepted, Follow, Followed, NOT_ALLOWED, Push, ReadTo, RefusedChange};
@@ -107,7 +108,9 @@ use crate::identity::{Device, NewDevice, area_of_kind, normalize_email};
 use crate::mail::{MailAccount, MailSecurity, send_sign_in_code};
 use crate::notifications::{CardReplyFor, SpokenNotice};
 use crate::pairing::codes::VALID_MS;
-use crate::pairing::{LiveConnection, Place, WaitingRequest, household_address};
+use crate::pairing::{
+    Approval, LiveConnection, NewRequest, Place, WaitingRequest, household_address,
+};
 use crate::settings::SettingWrite;
 use crate::setup::{DefaultAssistantChoice, can_be_called, make_default_assistant};
 use crate::voice::VoiceSession;
@@ -117,6 +120,10 @@ const MAX_INVITE_TRIES: u32 = 5;
 
 /// How many wrong sign-in codes one attempt may give.
 const MAX_CODE_TRIES: u32 = 5;
+
+/// How many characters the key of a browser has at least. A shorter one could be guessed,
+/// and is not used.
+const SHORTEST_BROWSER_KEY: usize = 32;
 
 /// One pairing attempt by email: when `signin.email` came and how the codes went.
 /// The same for every address, so the answers tell nothing about the address.
@@ -133,6 +140,27 @@ struct SignInAttempt {
 struct Principal {
     device: DeviceId,
     person: Option<PersonId>,
+    /// What signed the connection in. Once the device has another one, this connection is
+    /// not the device any more.
+    credential: Credential,
+}
+
+/// The request to join that a connection waits with, or goes on with once it is approved.
+struct OwnRequest {
+    /// The id of the request.
+    request: DeviceId,
+    /// The device it becomes: another one than the request when it took its place.
+    becomes: DeviceId,
+    /// The device's secret for it. The server stores only the hash.
+    waiting_token: String,
+}
+
+/// Whose device is being set up, once that is certain.
+enum SetUpFor {
+    /// A person whose sign-in was accepted.
+    Person(PersonId),
+    /// The household, by a request that an admin approved.
+    Household(WaitingRequest),
 }
 
 /// One connection's state and its handling of messages. It does no input or
@@ -159,7 +187,7 @@ pub struct Session {
     invite: Option<String>,
     wrong_invites: u32,
     sign_in_attempt: Option<SignInAttempt>,
-    waiting_device: Option<DeviceId>,
+    own_request: Option<OwnRequest>,
     /// The form the device said it has in `signin.register`. Kept when the connection
     /// becomes that device. A connection that resumes with a credential has none.
     device_form: Option<DeviceForm>,
@@ -418,7 +446,7 @@ impl Session {
             invite: None,
             wrong_invites: 0,
             sign_in_attempt: None,
-            waiting_device: None,
+            own_request: None,
             device_form: None,
             sync: None,
             turns: None,
@@ -568,7 +596,7 @@ impl Session {
         self.principal
             .as_ref()
             .map(|principal| &principal.device)
-            .or(self.waiting_device.as_ref())
+            .or(self.own_request.as_ref().map(|own| &own.becomes))
     }
 
     /// The older connections that have to end before this message is handled, told to do
@@ -610,15 +638,19 @@ impl Session {
         if self.principal.is_some() {
             return Ok(None);
         }
-        let Some(Ok(register)) = envelope.decode::<Register>() else {
-            return Ok(None);
+        let waiting_token = if let Some(Ok(ask)) = envelope.decode::<AskToJoin>() {
+            ask.waiting_token
+        } else if let Some(Ok(register)) = envelope.decode::<Register>() {
+            household_token(&register).cloned()
+        } else {
+            None
         };
         // While the set-up is not finished it is refused, and ends nobody.
-        Ok(match self.resumed_request(&register)? {
+        Ok(match self.request_of(waiting_token.as_ref())? {
             Some(request)
                 if request.form == DeviceForm::WebApp && self.default_assistant_exists()? =>
             {
-                Some(request.device)
+                Some(request.becomes().clone())
             }
             _ => None,
         })
@@ -649,24 +681,32 @@ impl Session {
             .set_capabilities(device, &self.capabilities)
     }
 
-    /// The stored request that an announcement takes over with its waiting token.
-    fn resumed_request(&self, register: &Register) -> Result<Option<WaitingRequest>, PortError> {
-        match (register.kind, &register.waiting_token) {
-            (DeviceKind::Household, Some(token)) => {
-                self.state.waiting_devices.request_of_token(token)
-            }
-            _ => Ok(None),
+    /// The stored request of a waiting token.
+    fn request_of(
+        &self,
+        waiting_token: Option<&String>,
+    ) -> Result<Option<WaitingRequest>, PortError> {
+        match waiting_token {
+            Some(token) => self.state.waiting_devices.request_of_token(token),
+            None => Ok(None),
         }
     }
 
     /// Let go of this connection's request to join, if it has one. The request
     /// stays stored, so the device can take it over when it is back.
     fn cancel_waiting(&mut self) {
-        if let Some(device) = self.waiting_device.take() {
+        if let Some(own) = self.own_request.take() {
             self.state
                 .waiting_devices
-                .disconnect(&device, &self.commands);
+                .disconnect(&own.request, &self.commands);
         }
+    }
+
+    /// Whether this connection waits with that request, or goes on with it.
+    fn has_request(&self, request: &DeviceId) -> bool {
+        self.own_request
+            .as_ref()
+            .is_some_and(|own| &own.request == request)
     }
 
     fn send<M: Message>(&mut self, message: &M) {
@@ -703,39 +743,29 @@ impl Session {
     /// Handle a command from the rest of the server.
     pub async fn command(&mut self, command: Command) {
         let result = match command {
-            Command::Granted { message, re } => {
-                // Only the connection that waits as this device may become it. One that
-                // does not any more does nothing: the approval stays until the device
-                // says hello with its credential, or an admin removes the device.
-                if self.waiting_device.as_ref() != Some(&message.device) {
-                    Ok(())
-                } else {
-                    self.waiting_device = None;
-                    // Only the stored request stays, approved, until the device says
-                    // hello with its credential.
-                    self.state
-                        .waiting_devices
-                        .disconnect(&message.device, &self.commands);
-                    self.become_device(message.device.clone(), message.person.clone());
-                    match self.still_active() {
-                        Ok(true) => {
-                            self.reply(re, &message);
-                            self.send_assistants()
-                        }
-                        // Revoked meanwhile: closing.
-                        Ok(false) => Ok(()),
-                        Err(error) => {
-                            // Unknown state: close, so the device comes back.
-                            self.closing = true;
-                            Err(error)
-                        }
-                    }
+            Command::Approved { request } => {
+                // Only the connection that waits with this request is told. For one that
+                // does not any more, the approval stays until the device comes back.
+                if let Some(own) = self
+                    .own_request
+                    .as_ref()
+                    .filter(|own| own.request == request)
+                {
+                    let approved = JoinApproved {
+                        waiting_token: own.waiting_token.clone(),
+                    };
+                    self.send(&approved);
                 }
+                Ok(())
             }
-            Command::Refuse { device, reason, re } => {
+            Command::Refuse {
+                request,
+                reason,
+                re,
+            } => {
                 // Only the current waiting request of this connection is refused.
-                if self.waiting_device.as_ref() == Some(&device) {
-                    self.waiting_device = None;
+                if self.has_request(&request) {
+                    self.own_request = None;
                     self.reply(re, &Refused { reason });
                     self.closing = true;
                 }
@@ -1073,6 +1103,12 @@ impl Session {
                 }
             }
             ListRooms::TYPE => self.on_list_rooms(re)?,
+            ListExistingDevices::TYPE => self.on_list_existing_devices(re)?,
+            AskToJoin::TYPE => {
+                if let Some(Ok(ask)) = envelope.decode::<AskToJoin>() {
+                    self.on_ask_to_join(re, ask).await?;
+                }
+            }
             Register::TYPE => {
                 if let Some(Ok(register)) = envelope.decode::<Register>() {
                     self.on_register(re, register).await?;
@@ -1101,6 +1137,7 @@ impl Session {
                 }
             }
             ListWaitingDevices::TYPE => self.on_list_waiting(re).await?,
+            ListNotSignedIn::TYPE => self.on_list_not_signed_in(re).await?,
             ApproveDevice::TYPE => {
                 if let Some(Ok(approve)) = envelope.decode::<ApproveDevice>() {
                     self.on_approve(re, approve).await?;
@@ -2130,11 +2167,23 @@ impl Session {
             Some(device) => self.is_web_app(&device.id)?,
             None => self.capabilities.web_app,
         };
-        if let Some(device) = &device {
+        if let (Some(device), Some(credential)) = (&device, &hello.credential) {
             // Registered in the registry first, then checked again: a revoke in
             // between is caught here or closes the connection.
-            self.become_device(device.id.clone(), device.person.clone());
+            self.become_device(device.id.clone(), device.person.clone(), credential.clone());
             self.still_active()?;
+        }
+        if self.principal.is_none() {
+            let form = if self.capabilities.admin_panel {
+                Some(DeviceForm::AdminPanel)
+            } else {
+                self.capabilities.web_app.then_some(DeviceForm::WebApp)
+            };
+            let connected_at = self.state.clock.now();
+            self.state.connections.set_open_without_sign_in(
+                self.connection,
+                OpenWithoutSignIn { form, connected_at },
+            );
         }
         let person = self
             .principal
@@ -2197,15 +2246,15 @@ impl Session {
         let Some(device) = identity.device_by_credential(credential)? else {
             return Ok(None);
         };
-        if self.state.waiting_devices.get(&device.id)?.is_none() {
+        if !self.state.waiting_devices.is_kept_for_device(&device.id)? {
             return Ok(Some(device));
         }
-        // Under the write lock, and read again: an announcement with the waiting token
+        // Under the write lock, and read again: registering again with the waiting token
         // may replace the credential meanwhile, and then the request stays.
         let _held = self.state.write_lock.clone().lock_owned().await;
         let device = identity.device_by_credential(credential)?;
         if let Some(device) = &device {
-            self.state.waiting_devices.remove(&device.id)?;
+            self.state.waiting_devices.remove_of_device(&device.id)?;
         }
         Ok(device)
     }
@@ -2325,8 +2374,13 @@ impl Session {
         connections.set_can_ring_now(self.connection, self.capabilities.can_ring_now);
     }
 
-    /// From now on this connection is that registered device.
-    fn become_device(&mut self, device: DeviceId, person: Option<PersonId>) {
+    /// From now on this connection is that registered device, by that credential.
+    fn become_device(
+        &mut self,
+        device: DeviceId,
+        person: Option<PersonId>,
+        credential: Credential,
+    ) {
         let log: Arc<dyn EventLog> = self.state.event_log.clone();
         let positions: Arc<dyn Positions> = self.state.positions.clone();
         self.sync = Some(
@@ -2352,12 +2406,17 @@ impl Session {
         self.state.notifications.device_connected(&device);
         self.state.timers.device_connected(&device);
         self.admin_confirmation = None;
-        self.principal = Some(Principal { device, person });
+        self.principal = Some(Principal {
+            device,
+            person,
+            credential,
+        });
     }
 
-    /// Whether this connection's device is still active. When it was revoked (or
-    /// its person removed) the connection forgets it and is closed. A connection
-    /// that is not a registered device has nothing to lose: `true`.
+    /// Whether this connection is still its device. When the device was revoked or signed
+    /// out, its person removed, or its place taken by another installation, the connection
+    /// forgets it and is closed. A connection that is not a registered device has nothing
+    /// to lose: `true`.
     fn still_active(&mut self) -> Result<bool, PortError> {
         let Some(principal) = &self.principal else {
             return Ok(true);
@@ -2365,8 +2424,7 @@ impl Session {
         if self
             .state
             .identity
-            .device_by_id(&principal.device)?
-            .is_some()
+            .credential_works(&principal.device, &principal.credential)?
         {
             return Ok(true);
         }
@@ -3130,28 +3188,62 @@ impl Session {
         }
     }
 
-    /// A device that is not signed in yet may read the rooms once it has a
-    /// confirmed email or an accepted invite, as suggestions for its room. The
-    /// invite and the person are checked again at each ask, so an expired or
-    /// withdrawn invite, or a removed person, is denied. A device that has registered and waits for approval is
-    /// denied: it can do nothing yet.
+    /// Whose device is being set up here. None before a personal sign-in was accepted or
+    /// an admin approved the request to join, and on a device that is signed in. The person
+    /// and the request are checked again at each ask.
+    fn set_up_for(&self) -> Result<Option<SetUpFor>, PortError> {
+        if self.principal.is_some() {
+            return Ok(None);
+        }
+        if let Some(own) = &self.own_request {
+            let request = self.state.waiting_devices.get(&own.request)?;
+            return Ok(request
+                .filter(|request| request.approved)
+                .map(SetUpFor::Household));
+        }
+        let Some(email) = &self.confirmed_email else {
+            return Ok(None);
+        };
+        let person = self.state.identity.person_by_email(email)?;
+        Ok(person
+            .filter(|person| !person.removed)
+            .map(|person| SetUpFor::Person(person.id)))
+    }
+
+    /// A device that is being set up may read the rooms, as suggestions for its room, once
+    /// it is certain whose it is. An invite alone is not enough: a stranger may have it.
     fn on_list_rooms(&mut self, re: MessageId) -> Result<(), PortError> {
-        let allowed = self.waiting_device.is_none()
-            && (match &self.confirmed_email {
-                Some(email) => super::rooms::member_still_exists(&self.state.identity, email)?,
-                None => match &self.invite {
-                    Some(code) => {
-                        super::rooms::invite_still_works(&self.state.device_invites, code)?
-                    }
-                    None => false,
-                },
-            });
-        if allowed {
+        if self.set_up_for()?.is_some() {
             let rooms = super::rooms::rooms_listed(&self.state.identity)?;
             self.reply(re, &rooms);
         } else {
             self.deny(re, NOT_SIGNED_IN);
         }
+        Ok(())
+    }
+
+    /// The devices that the device being set up may take the place of.
+    fn on_list_existing_devices(&mut self, re: MessageId) -> Result<(), PortError> {
+        let identity = &self.state.identity;
+        let connected = self.state.connections.connected_devices();
+        let devices = match self.set_up_for()? {
+            None => {
+                self.deny(re, NOT_SIGNED_IN);
+                return Ok(());
+            }
+            Some(SetUpFor::Person(person)) => {
+                identity.existing_devices(Some(&person), &connected)?
+            }
+            Some(SetUpFor::Household(request)) => {
+                let mut devices = identity.existing_devices(None, &connected)?;
+                // It registered already and lost the answer: it stays what it became then.
+                if let Some(became) = &request.registered_device {
+                    devices.retain(|one| request.took_a_place() && &one.device == became);
+                }
+                devices
+            }
+        };
+        self.reply(re, &ExistingDevices { devices });
         Ok(())
     }
 
@@ -3190,64 +3282,84 @@ impl Session {
         Ok(())
     }
 
-    async fn on_register(
-        &mut self,
-        re: MessageId,
-        mut register: Register,
-    ) -> Result<(), PortError> {
-        // A device that is a registered device already is not registered twice.
-        if self.principal.is_some() {
-            return Ok(());
-        }
-        // Held so an approval cannot run between reading a request and linking
-        // this connection to it, or removing it.
-        let _held = self.state.write_lock.clone().lock_owned().await;
-        // A newer tab may have taken this one's place while it waited for the lock.
+    /// Take the write lock for a device that is being set up. Held so that an approval
+    /// cannot run between reading a request and linking this connection to it, or removing
+    /// it. `None`: a newer tab took this one's place while it waited, and it is closing.
+    async fn lock_set_up(&mut self) -> Option<OwnedMutexGuard<()>> {
+        let held = self.state.write_lock.clone().lock_owned().await;
         let connections = &self.state.connections;
         if connections
             .unless_replaced(self.connection, || ())
             .is_none()
         {
             self.closing = true;
-            return Ok(());
+            return None;
         }
-        // A request that is taken over is what is stored. A new one is a web app when its
-        // form says so, or what it can do, as told in the hello or here.
-        let web_app = match self.resumed_request(&register)? {
+        Some(held)
+    }
+
+    /// Whether what is being set up is a web app that may not be yet: the first set-up of
+    /// the server is not finished. It is told so then. Ask it before anything is stored or
+    /// used up, so the same code or invite still works after that set-up.
+    ///
+    /// A request that is stored says what it is. Anything else is a web app when its form
+    /// says so, or what it can do, as told in the hello or here. It is stored as one then,
+    /// so what comes later agrees.
+    fn is_too_early(
+        &mut self,
+        re: MessageId,
+        request: Option<&WaitingRequest>,
+        form: &mut DeviceForm,
+        capabilities: &mut Capabilities,
+    ) -> Result<bool, PortError> {
+        let web_app = match request {
             Some(request) => request.form == DeviceForm::WebApp,
             None => {
-                let says_so = register.form == DeviceForm::WebApp
-                    || register.capabilities.web_app
+                let says_so = *form == DeviceForm::WebApp
+                    || capabilities.web_app
                     || self.capabilities.web_app;
                 if says_so {
-                    // Stored as one, so what comes later agrees.
-                    register.form = DeviceForm::WebApp;
-                    register.capabilities.web_app = true;
+                    *form = DeviceForm::WebApp;
+                    capabilities.web_app = true;
                 }
                 says_so
             }
         };
-        // Before anything is stored or used up, so the same code or invite still works
-        // once the set-up is finished.
-        if web_app && !self.default_assistant_exists()? {
-            let reason = RefusedReason::SetupNotFinished;
-            self.reply(re, &Refused { reason });
+        if !web_app || self.default_assistant_exists()? {
+            return Ok(false);
+        }
+        let reason = RefusedReason::SetupNotFinished;
+        self.reply(re, &Refused { reason });
+        Ok(true)
+    }
+
+    /// A household device announces itself: it asks to join, or comes back to its request.
+    async fn on_ask_to_join(
+        &mut self,
+        re: MessageId,
+        mut ask: AskToJoin,
+    ) -> Result<(), PortError> {
+        // A registered device does not ask.
+        if self.principal.is_some() {
             return Ok(());
         }
-        self.capabilities = register.capabilities.clone();
-        self.device_form = Some(register.form);
-        // A new announcement replaces an earlier one of this connection.
-        let earlier = self.waiting_device.clone();
-        self.cancel_waiting();
-        let result = match register.kind {
-            DeviceKind::Personal => self.register_personal(re, register).await,
-            DeviceKind::Household => self.register_household(re, register),
+        let Some(_held) = self.lock_set_up().await else {
+            return Ok(());
         };
-        // A request this connection now waits as stays. So does one an admin already
-        // approved: its device is registered and is granted when it comes back with its
-        // token.
+        let request = self.request_of(ask.waiting_token.as_ref())?;
+        if self.is_too_early(re, request.as_ref(), &mut ask.form, &mut ask.capabilities)? {
+            return Ok(());
+        }
+        self.capabilities = ask.capabilities.clone();
+        self.confirmed_email = None;
+        // A new announcement replaces an earlier one of this connection.
+        let earlier = self.own_request.as_ref().map(|own| own.request.clone());
+        self.cancel_waiting();
+        let result = self.ask_to_join(re, ask);
+        // A request this connection now waits with stays. So does one an admin already
+        // approved: its device goes on with it when it comes back with its token.
         if let Some(earlier) = earlier
-            && self.waiting_device.as_ref() != Some(&earlier)
+            && !self.has_request(&earlier)
             && self
                 .state
                 .waiting_devices
@@ -3259,94 +3371,175 @@ impl Session {
         result
     }
 
-    fn register_household(&mut self, re: MessageId, register: Register) -> Result<(), PortError> {
-        self.confirmed_email = None;
+    fn ask_to_join(&mut self, re: MessageId, ask: AskToJoin) -> Result<(), PortError> {
         let live = LiveConnection {
             connection: self.commands.clone(),
-            register_message: re,
+            ask_message: re,
         };
-        // A device that shows the token of its request takes that request over.
-        if let Some(token) = &register.waiting_token
-            && let Some(request) = self.state.waiting_devices.take_over(token, live.clone())?
+        // A device that shows the token of its request takes that request over. What is
+        // stored stays, whatever this announcement says.
+        if let Some(waiting_token) = ask.waiting_token
+            && let Some(request) = self
+                .state
+                .waiting_devices
+                .take_over(&waiting_token, live.clone())?
         {
-            // An admin rejected it, and the device did not hear it: it is told now, and
-            // forgets its token, so the request is done with.
             if request.rejected {
-                self.state.waiting_devices.remove(&request.device)?;
-                let reason = RefusedReason::NotApproved;
-                self.reply(re, &Refused { reason });
-                self.closing = true;
-                return Ok(());
+                return self.tell_rejected(re, &request);
             }
-            // The stored form stays, whatever this announcement says.
-            self.device_form = Some(request.form);
-            if !request.approved {
-                self.waiting_device = Some(request.device);
-                // The same token: a reply lost on the way strands nothing.
+            self.own_request = Some(OwnRequest {
+                request: request.device.clone(),
+                becomes: request.becomes().clone(),
+                waiting_token: waiting_token.clone(),
+            });
+            // The same token: a reply lost on the way strands nothing.
+            if request.approved {
+                self.reply(re, &JoinApproved { waiting_token });
+            } else {
+                let match_number = request.match_number;
                 self.reply(
                     re,
                     &WaitingForApproval {
-                        waiting_token: token.clone(),
+                        waiting_token,
+                        match_number,
                     },
                 );
-                return Ok(());
             }
-            // It is granted now: only the stored request stays.
-            self.state
-                .waiting_devices
-                .disconnect(&request.device, &self.commands);
-            // Approved while the device was away: it gets a fresh credential. No newer
-            // tab can take this one's place while that is written.
-            let replaced = self.state.connections.unless_replaced(self.connection, || {
-                self.state.identity.replace_credential(&request.device)
-            });
-            let Some(replaced) = replaced else {
-                self.closing = true;
-                return Ok(());
-            };
-            let Some(credential) = replaced? else {
-                // Revoked meanwhile.
-                self.state.waiting_devices.remove(&request.device)?;
-                self.reply(
-                    re,
-                    &Refused {
-                        reason: RefusedReason::NotApproved,
-                    },
-                );
-                self.closing = true;
-                return Ok(());
-            };
-            // The request stays until the device says hello with this credential: when
-            // the answer is lost, the same token gets a fresh one.
-            self.become_device(request.device.clone(), None);
-            self.reply(
-                re,
-                &Granted {
-                    credential,
-                    device: request.device,
-                    person: None,
-                    role: None,
-                },
-            );
-            return self.send_assistants();
+            return Ok(());
         }
         let device = DeviceId(new_id());
-        let waiting_token = self.state.waiting_devices.add(
-            &WaitingRequest {
+        let (waiting_token, match_number) = self.state.waiting_devices.add(
+            &NewRequest {
                 device: device.clone(),
-                name: register.name,
-                room: register.room,
-                capabilities: register.capabilities,
-                form: register.form,
+                capabilities: ask.capabilities,
+                form: ask.form,
                 invite: self.invite.clone(),
-                approved: false,
-                rejected: false,
             },
             live,
         )?;
-        self.waiting_device = Some(device);
-        self.reply(re, &WaitingForApproval { waiting_token });
+        self.own_request = Some(OwnRequest {
+            request: device.clone(),
+            becomes: device,
+            waiting_token: waiting_token.clone(),
+        });
+        self.reply(
+            re,
+            &WaitingForApproval {
+                waiting_token,
+                match_number,
+            },
+        );
         Ok(())
+    }
+
+    /// An admin rejected the request, and its device did not hear it: it is told now, and
+    /// forgets its token, so the request is done with.
+    fn tell_rejected(&mut self, re: MessageId, request: &WaitingRequest) -> Result<(), PortError> {
+        self.state.waiting_devices.remove(&request.device)?;
+        let reason = RefusedReason::NotApproved;
+        self.reply(re, &Refused { reason });
+        self.closing = true;
+        Ok(())
+    }
+
+    async fn on_register(
+        &mut self,
+        re: MessageId,
+        mut register: Register,
+    ) -> Result<(), PortError> {
+        // A device that is a registered device already is not registered twice.
+        if self.principal.is_some() {
+            return Ok(());
+        }
+        let Some(_held) = self.lock_set_up().await else {
+            return Ok(());
+        };
+        let request = self.request_of(household_token(&register))?;
+        if self.is_too_early(
+            re,
+            request.as_ref(),
+            &mut register.form,
+            &mut register.capabilities,
+        )? {
+            return Ok(());
+        }
+        match register.kind {
+            DeviceKind::Personal => self.register_personal(re, register).await,
+            DeviceKind::Household => self.register_household(re, register, request),
+        }
+    }
+
+    /// The last step of a household device: its request was approved, and it has its name
+    /// and its room now.
+    fn register_household(
+        &mut self,
+        re: MessageId,
+        register: Register,
+        request: Option<WaitingRequest>,
+    ) -> Result<(), PortError> {
+        let request = match request {
+            Some(request) if request.rejected => return self.tell_rejected(re, &request),
+            Some(request) if request.approved => request,
+            _ => {
+                let reason = RefusedReason::NotApproved;
+                self.reply(re, &Refused { reason });
+                return Ok(());
+            }
+        };
+        let new = NewDevice {
+            id: request.device.clone(),
+            kind: DeviceKind::Household,
+            person: None,
+            name: register.name,
+            room: register.room,
+            capabilities: register.capabilities.clone(),
+        };
+        // No newer tab can take this one's place while that is written.
+        let registered = self.state.connections.unless_replaced(self.connection, || {
+            self.state
+                .identity
+                .register_approved_device(&request, new, register.existing_device)
+        });
+        let Some(registered) = registered else {
+            self.closing = true;
+            return Ok(());
+        };
+        // The request stays approved, so the person chooses again.
+        let Some((device, credential)) = registered? else {
+            let reason = RefusedReason::DeviceNotAvailable;
+            self.reply(re, &Refused { reason });
+            return Ok(());
+        };
+        // Only the stored request stays, until the device says hello with this credential:
+        // when the answer is lost, the same token gets a fresh one.
+        self.state
+            .waiting_devices
+            .disconnect(&request.device, &self.commands);
+        self.own_request = None;
+        self.capabilities = register.capabilities;
+        // The stored form stays, whatever the device says now.
+        self.device_form = Some(request.form);
+        self.take_place_of_earlier_installation(&device);
+        self.become_device(device.clone(), None, credential.clone());
+        self.reply(
+            re,
+            &Granted {
+                credential,
+                device,
+                person: None,
+                role: None,
+            },
+        );
+        self.send_assistants()
+    }
+
+    /// This connection is about to be a device that another installation was, or may have
+    /// been: what is kept for that one is reset, and its connections are ended. Under the
+    /// write lock, and before [`Self::become_device`].
+    fn take_place_of_earlier_installation(&self, device: &DeviceId) {
+        self.state.confirmation_codes.forget(device);
+        self.state.notifications.device_replaced(device);
+        self.state.connections.close_others(device, self.connection);
     }
 
     async fn register_personal(
@@ -3378,16 +3571,38 @@ impl Session {
             self.reply(re, &Refused { reason });
             return Ok(());
         }
-        let device = DeviceId(new_id());
-        let credential = self.state.identity.register_device(NewDevice {
-            id: device.clone(),
+        let mut new = NewDevice {
+            id: DeviceId(new_id()),
             kind: DeviceKind::Personal,
             person: Some(person.id.clone()),
             name: register.name,
             room: register.room,
-            capabilities: register.capabilities,
-        })?;
-        self.become_device(device.clone(), Some(person.id.clone()));
+            capabilities: register.capabilities.clone(),
+        };
+        let browser_key = register.browser_key.filter(|key| {
+            register.form == DeviceForm::AdminPanel && key.chars().count() >= SHORTEST_BROWSER_KEY
+        });
+        let identity = &self.state.identity;
+        let (device, credential) = if let Some(existing) = register.existing_device {
+            new.id = existing;
+            let Some(credential) = identity.take_device_place(&new, register.form)? else {
+                // The sign-in stays accepted here, so the person chooses again.
+                self.confirmed_email = Some(email);
+                let reason = RefusedReason::DeviceNotAvailable;
+                self.reply(re, &Refused { reason });
+                return Ok(());
+            };
+            (new.id, credential)
+        } else if let Some(browser_key) = browser_key {
+            identity.register_admin_panel(new, &person.id, &browser_key)?
+        } else {
+            let device = new.id.clone();
+            (device, identity.register_device(new)?)
+        };
+        self.capabilities = register.capabilities;
+        self.device_form = Some(register.form);
+        self.take_place_of_earlier_installation(&device);
+        self.become_device(device.clone(), Some(person.id.clone()), credential.clone());
         self.reply(
             re,
             &Granted {
@@ -3420,14 +3635,13 @@ impl Session {
             };
             let request = taken?;
             if let Some(request) = &request
-                && self.waiting_device.as_ref() == Some(&request.device)
+                && self.has_request(&request.device)
             {
-                self.waiting_device = None;
+                self.own_request = None;
             }
-            // Approved meanwhile: its device was registered, and goes too.
-            let removed_device = request
-                .filter(|request| request.approved)
-                .map(|request| request.device);
+            // It registered meanwhile: a new device goes too, and one whose place it took
+            // is signed out.
+            let removed_device = request.and_then(|request| request.registered_device);
             if let Some(device) = &removed_device {
                 self.forget_removed_device(device);
             }
@@ -3441,26 +3655,24 @@ impl Session {
         Ok(())
     }
 
-    /// Take out the request of a waiting token. One that was approved had its device
-    /// registered, which has not said hello with its credential yet, also when the grant
-    /// reached it: that is undone, and the invite gets its use back. Must not call the
-    /// connections' registry.
+    /// Take out the request of a waiting token. One that was approved is undone: the invite
+    /// gets its use back, and the device it registered as, which has not said hello with
+    /// its credential yet, loses it. Must not call the connections' registry.
     fn take_back_request(&self, token: &str) -> Result<Option<WaitingRequest>, PortError> {
         let Some(request) = self.state.waiting_devices.request_of_token(token)? else {
             return Ok(None);
         };
         if request.approved {
             // The device, the invite's use and the row of the request, all or nothing.
-            self.state
-                .identity
-                .undo_device_with_invite(&request.device, request.invite.as_deref())?;
+            self.state.identity.undo_approved_request(&request)?;
         }
         // The row of one that was not approved, and the live link of any.
         self.state.waiting_devices.remove(&request.device)?;
         Ok(Some(request))
     }
 
-    /// Drop what is kept for a registered device that was removed. Under the write lock.
+    /// Drop what is kept for a registered device that was removed or signed out. Under the
+    /// write lock.
     fn forget_removed_device(&self, device: &DeviceId) {
         self.state.confirmation_codes.forget(device);
         self.state.notifications.device_revoked(device);
@@ -3607,80 +3819,62 @@ impl Session {
         Ok(())
     }
 
+    /// What is open without a sign-in, for an admin. Read from the open connections: nothing
+    /// of it is stored.
+    async fn on_list_not_signed_in(&mut self, re: MessageId) -> Result<(), PortError> {
+        if !self
+            .allowed(re, "devices", Risk::Change, Owner::Household)
+            .await?
+        {
+            return Ok(());
+        }
+        let open_without_sign_in = self.state.connections.open_without_sign_in();
+        self.reply(
+            re,
+            &NotSignedIn {
+                open_without_sign_in,
+            },
+        );
+        Ok(())
+    }
+
+    /// Approve a request to join. The device is not in the list yet: it gets its name and
+    /// its room next, and registers with them.
     async fn on_approve(&mut self, re: MessageId, approve: ApproveDevice) -> Result<(), PortError> {
-        let (request, credential, live) = {
-            let Some(_held) = self.lock_allowed(re, "devices", Owner::Household).await? else {
-                return Ok(());
-            };
-            // The request stays stored until the registration has worked.
-            let request = match self.state.waiting_devices.get(&approve.device)? {
-                Some(request) if request.is_waiting() => request,
-                _ => {
-                    self.deny(re, "that device is not waiting for approval");
-                    return Ok(());
+        let Some(_held) = self.lock_allowed(re, "devices", Owner::Household).await? else {
+            return Ok(());
+        };
+        let request = approve.device;
+        let live = self.state.waiting_devices.live_connection(&request);
+        match self.state.waiting_devices.approve(&request) {
+            Ok(Approval::Done) => {
+                // Told at once when it is connected. When it is away, or the send fails, it
+                // is told when it is back.
+                if let Some(live) = live {
+                    let _ = live.connection.send(Command::Approved { request });
                 }
-            };
-            // The invite is checked again, counted and the device stored in one transaction,
-            // with its form: the device list is right also while the device is away.
-            let registered = self.state.identity.register_device_with_invite(
-                NewDevice {
-                    id: request.device.clone(),
-                    kind: DeviceKind::Household,
-                    person: None,
-                    name: request.name.clone(),
-                    room: request.room.clone(),
-                    capabilities: request.capabilities.clone(),
-                },
-                request.form,
-                request.invite.as_deref(),
-            );
-            let credential = match registered {
-                Ok(credential) => credential,
-                Err(error) => {
-                    // The device keeps waiting, so the admin can try again.
-                    tracing::warn!("a device could not be approved: {error}");
-                    self.deny(re, "the device could not be registered, try again");
-                    return Ok(());
-                }
-            };
-            let live = self.state.waiting_devices.live_connection(&request.device);
-            let Some(credential) = credential else {
-                // The invite no longer works: the request is refused.
-                self.state.waiting_devices.remove(&request.device)?;
+                self.reply(re, &DeviceDone {});
+            }
+            Ok(Approval::NotWaiting) => {
+                self.deny(re, "that device is not waiting for approval");
+            }
+            Ok(Approval::InviteEnded) => {
+                self.state.waiting_devices.remove(&request)?;
                 if let Some(live) = live {
                     let _ = live.connection.send(Command::Refuse {
-                        device: request.device,
+                        request,
                         reason: RefusedReason::Expired,
-                        re: live.register_message,
+                        re: live.ask_message,
                     });
                 }
                 self.deny(re, "the invite of this device no longer works");
-                return Ok(());
-            };
-            if !self.state.waiting_devices.mark_approved(&request.device)? {
-                // The request was withdrawn meanwhile: nobody can hold this device.
-                self.state
-                    .identity
-                    .undo_device_with_invite(&request.device, request.invite.as_deref())?;
-                self.deny(re, "the device is no longer waiting");
-                return Ok(());
             }
-            (request, credential, live)
-        };
-        // The device is granted at once when it is connected. When it is away, or
-        // the send fails, the request stays approved and it is granted when it is back.
-        if let Some(live) = live {
-            let _ = live.connection.send(Command::Granted {
-                message: Granted {
-                    credential,
-                    device: request.device.clone(),
-                    person: None,
-                    role: None,
-                },
-                re: live.register_message,
-            });
+            Err(error) => {
+                // The device keeps waiting, so the admin can try again.
+                tracing::warn!("a device could not be approved: {error}");
+                self.deny(re, "the device could not be approved, try again");
+            }
         }
-        self.reply(re, &DeviceDone {});
         Ok(())
     }
 
@@ -3689,7 +3883,9 @@ impl Session {
             let Some(_held) = self.lock_writes().await? else {
                 return Ok(());
             };
-            let device = self.state.identity.device_by_id(&revoke.device)?;
+            // Also one that is signed out: it goes when somebody removes it.
+            let record = self.state.identity.device_record(&revoke.device)?;
+            let device = record.filter(|device| !device.revoked);
             // A person may remove their own device; anything else is for an admin.
             let owner = match device.as_ref().and_then(|device| device.person.clone()) {
                 Some(person) => Owner::Person(person),
@@ -3712,11 +3908,19 @@ impl Session {
                 }
                 return Ok(());
             }
-            if device.is_some() {
+            if revoke.keeps_device {
+                if device.is_none_or(|device| device.kind != DeviceKind::Personal) {
+                    self.deny(re, "only a personal device stays in the list");
+                    return Ok(());
+                }
+                self.state.identity.sign_out_device(&revoke.device)?;
+                self.forget_removed_device(&revoke.device);
+                None
+            } else if device.is_some() {
                 self.state.identity.revoke_device(&revoke.device)?;
                 self.forget_removed_device(&revoke.device);
-                // A device that was approved while away may still have its request.
-                self.state.waiting_devices.remove(&revoke.device)?;
+                // One that has not said hello yet may still have its request.
+                self.state.waiting_devices.remove_of_device(&revoke.device)?;
                 None
             } else {
                 // The request stays, marked: a device that does not hear this now is
@@ -3736,9 +3940,9 @@ impl Session {
             Some(live) => {
                 if let Some(live) = live {
                     let _ = live.connection.send(Command::Refuse {
-                        device: revoke.device.clone(),
+                        request: revoke.device.clone(),
                         reason: RefusedReason::NotApproved,
-                        re: live.register_message,
+                        re: live.ask_message,
                     });
                 }
             }
@@ -4014,6 +4218,14 @@ impl Session {
             self.send(&page);
         }
         Ok(())
+    }
+}
+
+/// The waiting token a household device registers with. A personal device has none.
+fn household_token(register: &Register) -> Option<&String> {
+    match register.kind {
+        DeviceKind::Household => register.waiting_token.as_ref(),
+        DeviceKind::Personal => None,
     }
 }
 

@@ -66,7 +66,8 @@ impl DeviceSender for RegistryDeviceSender {
 }
 
 /// The people and devices of the household, read from the identity tables on
-/// every call. Removed people and revoked devices do not count.
+/// every call. Removed people and revoked devices do not count, and nothing is sent to a
+/// device that is signed out.
 pub struct TableDirectory {
     db: Database,
 }
@@ -140,9 +141,11 @@ impl Directory for TableDirectory {
 
     fn device_is_removed(&self, device: &DeviceId) -> bool {
         self.one_string(
-            // Removing a person does not revoke their devices.
+            // Removing a person does not revoke their devices. One that is signed out gets
+            // nothing either, until it is set up again.
             "SELECT d.device_id FROM devices d LEFT JOIN people p ON p.person_id = d.person_id \
-             WHERE d.device_id = ?1 AND (d.revoked_at IS NOT NULL OR p.removed_at IS NOT NULL)",
+             WHERE d.device_id = ?1 AND (d.revoked_at IS NOT NULL \
+                OR d.signed_out_at IS NOT NULL OR p.removed_at IS NOT NULL)",
             &device.0,
         )
         .is_some()
@@ -195,7 +198,8 @@ impl Directory for TableDirectory {
 
     fn devices_of(&self, person: &PersonId) -> Vec<DeviceId> {
         self.strings(
-            "SELECT device_id FROM devices WHERE person_id = ?1 AND revoked_at IS NULL",
+            "SELECT device_id FROM devices \
+             WHERE person_id = ?1 AND revoked_at IS NULL AND signed_out_at IS NULL",
             Some(&person.0),
         )
         .into_iter()
@@ -262,13 +266,15 @@ impl Directory for TableDirectory {
         // An id wins, so a device named like another's id never hides it.
         self.only_string(
             "SELECT device_id FROM devices \
-             WHERE lower(device_id) = lower(?1) AND revoked_at IS NULL",
+             WHERE lower(device_id) = lower(?1) AND revoked_at IS NULL \
+               AND signed_out_at IS NULL",
             name_or_id,
         )
         .or_else(|| {
             self.only_string(
                 "SELECT device_id FROM devices \
-                 WHERE lower(device_name) = lower(?1) AND revoked_at IS NULL",
+                 WHERE lower(device_name) = lower(?1) AND revoked_at IS NULL \
+                   AND signed_out_at IS NULL",
                 name_or_id,
             )
         })

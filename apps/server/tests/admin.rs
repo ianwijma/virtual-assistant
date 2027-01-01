@@ -592,6 +592,8 @@ fn register() -> Register {
         room: None,
         capabilities: Capabilities::default(),
         waiting_token: None,
+        existing_device: None,
+        browser_key: None,
     }
 }
 
@@ -778,6 +780,7 @@ async fn a_member_does_not_get_their_removed_devices() {
         .admin
         .ask(&RevokeDevice {
             device: removed.clone(),
+            keeps_device: false,
         })
         .await;
 

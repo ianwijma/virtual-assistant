@@ -22,7 +22,7 @@ pub fn send_targets(
 ) -> Result<ListsSendTargets, PortError> {
     let mut devices = Vec::new();
     for record in identity.list_devices()? {
-        if record.revoked || record.id == actor.device {
+        if record.revoked || record.signed_out || record.id == actor.device {
             continue;
         }
         let own = actor.person.is_some() && record.person == actor.person;

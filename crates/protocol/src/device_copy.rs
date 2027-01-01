@@ -256,14 +256,9 @@ impl Message for DeviceCopySaveFailed {
 /// admin, also after a restart.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct WaitingRegistration {
-    /// The secret of `signin.waiting`, for the next `signin.register`.
+    /// The secret of `signin.waiting`, for the next `signin.ask_to_join` and for
+    /// `signin.register`.
     pub waiting_token: String,
-    /// The name the device was given.
-    pub device_name: String,
-    /// The room it was given.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub room_name: Option<String>,
 }
 
 /// Page to core: keep the registration that waits, in place of an earlier one.
@@ -274,12 +269,6 @@ pub struct WaitingRegistration {
 pub struct DeviceWaitingRegistrationSave {
     /// The secret of `signin.waiting`.
     pub waiting_token: String,
-    /// The name the device was given.
-    pub device_name: String,
-    /// The room it was given.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub room_name: Option<String>,
 }
 
 impl Message for DeviceWaitingRegistrationSave {

@@ -1,17 +1,20 @@
 //! Devices, their credentials, and the answer to "what may this device follow".
 
+use std::collections::BTreeSet;
+
 use heem_core::ports::PortError;
-use heem_protocol::ids::{Credential, DeviceId, PersonId};
+use heem_protocol::ids::{Credential, DeviceId, PersonId, Timestamp};
 use heem_protocol::people::Role;
 use heem_protocol::session::Capabilities;
-use heem_protocol::signin::{DeviceForm, DeviceKind};
+use heem_protocol::signin::{DeviceForm, DeviceKind, ExistingDevice};
 use rusqlite::{OptionalExtension, Row, params};
 
-use super::Identity;
-use super::secrets::{hash_credential, new_credential};
+use super::secrets::{hash_browser_key, hash_credential, new_credential};
+use super::{Identity, form_from_text};
 use crate::db::devices::{DeviceAccess, Devices};
+use crate::pairing::{WaitingRequest, return_invite_use};
 
-/// A registered device whose credential still works.
+/// A registered device that is signed in: its credential still works.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Device {
     /// The device's id.
@@ -52,45 +55,117 @@ fn kind_text(kind: DeviceKind) -> &'static str {
     }
 }
 
-/// The columns of a device, then the join that leaves out revoked devices and
-/// devices of a removed person.
+/// The columns of a device, then the join that leaves out revoked and signed-out devices
+/// and devices of a removed person.
 const ACTIVE_DEVICES: &str =
     "SELECT d.device_id, d.device_kind, d.person_id, d.device_name, r.room_name, d.capabilities_json
      FROM devices d LEFT JOIN people p ON p.person_id = d.person_id
      LEFT JOIN device_rooms dr ON dr.device_id = d.device_id
      LEFT JOIN rooms r ON r.room_id = dr.room_id
-     WHERE d.revoked_at IS NULL AND (d.person_id IS NULL OR p.removed_at IS NULL)";
+     WHERE d.revoked_at IS NULL AND d.signed_out_at IS NULL
+       AND (d.person_id IS NULL OR p.removed_at IS NULL)";
+
+/// The name of a room as it is stored. None for no room.
+fn room_to_store(room: Option<&str>) -> Option<&str> {
+    room.map(str::trim).filter(|room| !room.is_empty())
+}
+
+/// Forget how far the installation that was this device had stored the logs and the shared
+/// histories: the next one has nothing yet.
+fn forget_stored_logs(c: &rusqlite::Connection, device: &DeviceId) -> rusqlite::Result<()> {
+    c.execute("DELETE FROM positions WHERE device = ?1", [&device.0])?;
+    c.execute(
+        "DELETE FROM share_history_deliveries WHERE device = ?1",
+        [&device.0],
+    )?;
+    Ok(())
+}
+
+/// Let what is being set up take the place of the device `new.id`: that device keeps its id
+/// and everything that is stored for it, and gets this name, room, form, capabilities and
+/// credential. `false`, and nothing changed, when it is not there, is removed, is of
+/// another kind or person, or when one of the two is an admin panel.
+fn take_place(
+    c: &rusqlite::Connection,
+    new: &NewDevice,
+    form: DeviceForm,
+    credential: &Credential,
+    now: i64,
+) -> rusqlite::Result<bool> {
+    if form == DeviceForm::AdminPanel {
+        return Ok(false);
+    }
+    let taken = c.execute(
+        "UPDATE devices
+         SET device_name = ?4, capabilities_json = ?5, credential_hash = ?6, signed_out_at = NULL
+         WHERE device_id = ?1 AND device_kind = ?2 AND person_id IS ?3 AND revoked_at IS NULL
+           AND device_id NOT IN
+               (SELECT device_id FROM device_forms WHERE device_form = 'admin_panel')",
+        params![
+            new.id.0,
+            kind_text(new.kind),
+            new.person.as_ref().map(|person| &person.0),
+            new.name,
+            capabilities_text(&new.capabilities)?,
+            hash_credential(credential),
+        ],
+    )?;
+    if taken == 0 {
+        return Ok(false);
+    }
+    super::rooms::put_device_in_room(c, &new.id.0, room_to_store(new.room.as_deref()), now)?;
+    super::device_forms::put_device_form(c, &new.id, form, now)?;
+    forget_stored_logs(c, &new.id)?;
+    Ok(true)
+}
+
+/// Cancel a device's credential for good. Whether it was not revoked yet.
+fn revoke(c: &rusqlite::Connection, device: &DeviceId, now: i64) -> rusqlite::Result<bool> {
+    let changed = c.execute(
+        "UPDATE devices SET revoked_at = ?2 WHERE device_id = ?1 AND revoked_at IS NULL",
+        params![device.0, now],
+    )?;
+    Ok(changed > 0)
+}
+
+/// End a device's sign-in and keep the device. Whether there is one that is not revoked.
+fn sign_out(c: &rusqlite::Connection, device: &DeviceId, now: i64) -> rusqlite::Result<bool> {
+    let changed = c.execute(
+        "UPDATE devices SET signed_out_at = ?2 WHERE device_id = ?1 AND revoked_at IS NULL",
+        params![device.0, now],
+    )?;
+    Ok(changed > 0)
+}
+
+fn capabilities_text(capabilities: &Capabilities) -> rusqlite::Result<String> {
+    serde_json::to_string(capabilities)
+        .map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))
+}
 
 fn insert_device(
     c: &rusqlite::Connection,
-    device: NewDevice,
+    device: &NewDevice,
     credential: &Credential,
-    capabilities_json: &str,
     now: i64,
-) -> rusqlite::Result<usize> {
-    let inserted = c.execute(
+) -> rusqlite::Result<()> {
+    c.execute(
         "INSERT INTO devices (device_id, device_kind, person_id, device_name,
              capabilities_json, credential_hash, registered_at)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
         params![
             device.id.0,
             kind_text(device.kind),
-            device.person.map(|person| person.0),
+            device.person.as_ref().map(|person| &person.0),
             device.name,
-            capabilities_json,
+            capabilities_text(&device.capabilities)?,
             hash_credential(credential),
             now
         ],
     )?;
-    if let Some(room) = device
-        .room
-        .as_deref()
-        .map(str::trim)
-        .filter(|r| !r.is_empty())
-    {
+    if let Some(room) = room_to_store(device.room.as_deref()) {
         super::rooms::put_device_in_room(c, &device.id.0, Some(room), now)?;
     }
-    Ok(inserted)
+    Ok(())
 }
 
 /// One device with everything the admin panel lists, revoked or not.
@@ -110,12 +185,15 @@ pub struct DeviceRecord {
     pub registered_at: i64,
     /// Whether the credential was cancelled.
     pub revoked: bool,
+    /// Whether its sign-in was ended while the device stays in the list.
+    pub signed_out: bool,
     /// What the device can do.
     pub capabilities: Capabilities,
 }
 
 const DEVICE_RECORDS: &str = "SELECT d.device_id, d.device_kind, d.person_id, d.device_name,
-        r.room_name, d.registered_at, d.revoked_at IS NOT NULL, d.capabilities_json
+        r.room_name, d.registered_at, d.revoked_at IS NOT NULL, d.capabilities_json,
+        d.signed_out_at IS NOT NULL
      FROM devices d
      LEFT JOIN device_rooms dr ON dr.device_id = d.device_id
      LEFT JOIN rooms r ON r.room_id = dr.room_id";
@@ -135,6 +213,7 @@ fn record_from_row(row: &Row<'_>) -> rusqlite::Result<DeviceRecord> {
         room_name: row.get(4)?,
         registered_at: row.get(5)?,
         revoked: row.get(6)?,
+        signed_out: row.get(8)?,
         capabilities: serde_json::from_str(&capabilities_json).unwrap_or_default(),
     })
 }
@@ -160,92 +239,215 @@ impl Identity {
     /// Register a device and give it a new credential. Only the credential's hash is kept.
     pub fn register_device(&self, device: NewDevice) -> Result<Credential, PortError> {
         let credential = new_credential();
-        let capabilities_json = serde_json::to_string(&device.capabilities)
-            .map_err(|e| PortError::other(e.to_string()))?;
         let now = self.clock.now().0;
         self.db
-            .with(|c| insert_device(c, device, &credential, &capabilities_json, now))?;
+            .with(|c| insert_device(c, &device, &credential, now))?;
         Ok(credential)
     }
 
-    /// Register a household device that was approved with an invite, if it has
-    /// one. In one transaction the invite is checked again (not withdrawn, not
-    /// expired, uses left), its use is counted, and the device is stored with
-    /// its form. Gives `None` when the invite no longer works; nothing is stored
-    /// then.
-    pub fn register_device_with_invite(
+    /// Let what is being set up take the place of the device `new.id`, in one transaction,
+    /// with a fresh credential: the old one stops working. `None`, and nothing changed,
+    /// when that device cannot be taken.
+    pub fn take_device_place(
         &self,
-        device: NewDevice,
+        new: &NewDevice,
         form: DeviceForm,
-        invite: Option<&str>,
     ) -> Result<Option<Credential>, PortError> {
         let credential = new_credential();
-        let capabilities_json = serde_json::to_string(&device.capabilities)
-            .map_err(|e| PortError::other(e.to_string()))?;
         let now = self.clock.now().0;
         self.db.with(|c| {
             let tx = c.transaction()?;
-            if let Some(code) = invite {
-                let counted = tx.execute(
-                    "UPDATE device_invites SET devices_added = devices_added + 1
-                     WHERE invite_code = ?1 AND withdrawn_at IS NULL
-                       AND (valid_until IS NULL OR valid_until >= ?2)
-                       AND (max_devices IS NULL OR devices_added < max_devices)",
-                    params![code, now],
-                )?;
-                if counted == 0 {
-                    return Ok(None);
-                }
+            if !take_place(&tx, new, form, &credential, now)? {
+                return Ok(None);
             }
-            let id = device.id.clone();
-            insert_device(&tx, device, &credential, &capabilities_json, now)?;
-            super::device_forms::put_device_form(&tx, &id, form, now)?;
             tx.commit()?;
             Ok(Some(credential))
         })
     }
 
-    /// Give a device that is not revoked a fresh credential, which replaces the
-    /// old one. `None` when there is no such device.
-    pub fn replace_credential(&self, id: &DeviceId) -> Result<Option<Credential>, PortError> {
-        let credential = new_credential();
-        let hash = hash_credential(&credential);
-        self.db
-            .with(|c| {
-                c.execute(
-                    "UPDATE devices SET credential_hash = ?2 WHERE device_id = ?1 AND revoked_at IS NULL",
-                    params![id.0, hash],
-                )
-            })
-            .map(|changed| (changed > 0).then_some(credential))
-    }
-
-    /// Undo [`Self::register_device_with_invite`] for a device that has not said
-    /// hello with its credential: revoke it if it is not revoked yet, give the invite
-    /// its use back in any case and remove its request to join, in one transaction.
-    /// Call it once per grant.
-    pub fn undo_device_with_invite(
+    /// Register the household device of an approved request, in one transaction: as a new
+    /// device, or in the place of `existing`. The request remembers which device it became.
+    /// Registered again, before its first hello, it is the same device with what it says
+    /// now and a fresh credential. `None`, and nothing changed, when `existing` cannot be
+    /// taken, or is another device than the one it became.
+    pub fn register_approved_device(
         &self,
-        id: &DeviceId,
-        invite: Option<&str>,
-    ) -> Result<(), PortError> {
+        request: &WaitingRequest,
+        mut new: NewDevice,
+        existing: Option<DeviceId>,
+    ) -> Result<Option<(DeviceId, Credential)>, PortError> {
+        if let (Some(became), Some(existing)) = (&request.registered_device, &existing)
+            && became != existing
+        {
+            return Ok(None);
+        }
+        let place = request.registered_device.clone().or(existing);
+        let credential = new_credential();
         let now = self.clock.now().0;
         self.db.with(|c| {
             let tx = c.transaction()?;
-            tx.execute(
-                "UPDATE devices SET revoked_at = ?2 WHERE device_id = ?1 AND revoked_at IS NULL",
-                params![id.0, now],
-            )?;
-            if let Some(code) = invite {
+            if let Some(place) = place {
+                new.id = place;
+                if !take_place(&tx, &new, request.form, &credential, now)? {
+                    return Ok(None);
+                }
+                // Another request became that device and lost it just now.
                 tx.execute(
-                    "UPDATE device_invites SET devices_added = devices_added - 1
-                     WHERE invite_code = ?1 AND devices_added > 0",
-                    [code],
+                    "DELETE FROM waiting_devices
+                     WHERE registered_device_id = ?1 AND device_id <> ?2",
+                    params![new.id.0, request.device.0],
                 )?;
+            } else {
+                new.id = request.device.clone();
+                insert_device(&tx, &new, &credential, now)?;
+                super::device_forms::put_device_form(&tx, &new.id, request.form, now)?;
             }
-            tx.execute("DELETE FROM waiting_devices WHERE device_id = ?1", [&id.0])?;
+            tx.execute(
+                "UPDATE waiting_devices SET registered_device_id = ?2 WHERE device_id = ?1",
+                params![request.device.0, new.id.0],
+            )?;
+            tx.commit()?;
+            Ok(Some((new.id, credential)))
+        })
+    }
+
+    /// Undo an approved request whose device has not said hello with its credential, in one
+    /// transaction: its invite gets its use back, a new device that was registered for it
+    /// is revoked, and a device whose place it took stays without a sign-in.
+    pub fn undo_approved_request(&self, request: &WaitingRequest) -> Result<(), PortError> {
+        let now = self.clock.now().0;
+        self.db.with(|c| {
+            let tx = c.transaction()?;
+            return_invite_use(&tx, request.invite.as_deref())?;
+            if let Some(device) = &request.registered_device {
+                if request.took_a_place() {
+                    sign_out(&tx, device, now)?;
+                } else {
+                    revoke(&tx, device, now)?;
+                }
+            }
+            tx.execute(
+                "DELETE FROM waiting_devices WHERE device_id = ?1",
+                [&request.device.0],
+            )?;
             tx.commit()
         })
+    }
+
+    /// Sign a person in to the admin panel of a browser, which the key it keeps tells
+    /// apart. The same person in the same browser gets the same device, with a fresh
+    /// credential and the name and the room it has; the earlier credential stops working.
+    /// Anybody else, and a browser whose device was removed, gets a new one. Call it only
+    /// once the sign-in of that person was accepted: the key proves nothing.
+    pub fn register_admin_panel(
+        &self,
+        new: NewDevice,
+        person: &PersonId,
+        browser_key: &str,
+    ) -> Result<(DeviceId, Credential), PortError> {
+        let credential = new_credential();
+        let key_hash = hash_browser_key(browser_key);
+        let now = self.clock.now().0;
+        self.db.with(|c| {
+            let tx = c.transaction()?;
+            let known: Option<String> = tx
+                .query_row(
+                    "SELECT b.device_id FROM admin_panel_browsers b
+                     JOIN devices d ON d.device_id = b.device_id
+                     WHERE b.browser_key_hash = ?1 AND b.person_id = ?2
+                       AND d.revoked_at IS NULL",
+                    params![key_hash, person.0],
+                    |row| row.get(0),
+                )
+                .optional()?;
+            let device = if let Some(known) = known {
+                let device = DeviceId(known);
+                tx.execute(
+                    "UPDATE devices SET credential_hash = ?2, signed_out_at = NULL
+                     WHERE device_id = ?1",
+                    params![device.0, hash_credential(&credential)],
+                )?;
+                forget_stored_logs(&tx, &device)?;
+                device
+            } else {
+                insert_device(&tx, &new, &credential, now)?;
+                tx.execute(
+                    "INSERT INTO admin_panel_browsers
+                         (browser_key_hash, person_id, device_id, created_at)
+                     VALUES (?1, ?2, ?3, ?4)
+                     ON CONFLICT (browser_key_hash, person_id) DO UPDATE
+                     SET device_id = excluded.device_id, created_at = excluded.created_at",
+                    params![key_hash, person.0, new.id.0, now],
+                )?;
+                new.id
+            };
+            super::device_forms::put_device_form(&tx, &device, DeviceForm::AdminPanel, now)?;
+            tx.commit()?;
+            Ok((device, credential))
+        })
+    }
+
+    /// The devices that a device being set up may take the place of, by name: the personal
+    /// devices of `person`, or the household devices without one. No removed device and no
+    /// admin panel. `connected` says which of them are online.
+    pub fn existing_devices(
+        &self,
+        person: Option<&PersonId>,
+        connected: &BTreeSet<DeviceId>,
+    ) -> Result<Vec<ExistingDevice>, PortError> {
+        let kind = match person {
+            Some(_) => DeviceKind::Personal,
+            None => DeviceKind::Household,
+        };
+        self.db.with(|c| {
+            let mut statement = c.prepare(
+                "SELECT d.device_id, d.device_name, r.room_name, f.device_form, d.registered_at
+                 FROM devices d
+                 LEFT JOIN device_forms f ON f.device_id = d.device_id
+                 LEFT JOIN device_rooms dr ON dr.device_id = d.device_id
+                 LEFT JOIN rooms r ON r.room_id = dr.room_id
+                 WHERE d.device_kind = ?1 AND d.person_id IS ?2 AND d.revoked_at IS NULL
+                   AND f.device_form IS NOT 'admin_panel'
+                 ORDER BY d.device_name COLLATE NOCASE, d.registered_at, d.rowid",
+            )?;
+            statement
+                .query_map(
+                    params![kind_text(kind), person.map(|person| &person.0)],
+                    |row| {
+                        let device = DeviceId(row.get(0)?);
+                        let form: Option<String> = row.get(3)?;
+                        Ok(ExistingDevice {
+                            connected: connected.contains(&device),
+                            device,
+                            device_name: row.get(1)?,
+                            room_name: row.get(2)?,
+                            form: form.as_deref().and_then(form_from_text),
+                            registered_at: Timestamp(row.get(4)?),
+                        })
+                    },
+                )?
+                .collect()
+        })
+    }
+
+    /// Whether this credential is the one that signs the device in now. Not when the device
+    /// is revoked or signed out, when its person was removed, or when another installation
+    /// took its place.
+    pub fn credential_works(
+        &self,
+        id: &DeviceId,
+        credential: &Credential,
+    ) -> Result<bool, PortError> {
+        Ok(self
+            .device_by_credential(credential)?
+            .is_some_and(|device| &device.id == id))
+    }
+
+    /// End the sign-in of a device and keep the device. Returns whether a device that is
+    /// not revoked was signed out.
+    pub fn sign_out_device(&self, id: &DeviceId) -> Result<bool, PortError> {
+        let now = self.clock.now().0;
+        self.db.with(|c| sign_out(c, id, now))
     }
 
     /// The device that holds this credential. `None` when it is unknown, revoked,
@@ -329,14 +531,7 @@ impl Identity {
     /// Cancel a device's credential. Returns whether a working device was revoked.
     pub fn revoke_device(&self, id: &DeviceId) -> Result<bool, PortError> {
         let now = self.clock.now().0;
-        self.db
-            .with(|c| {
-                c.execute(
-                    "UPDATE devices SET revoked_at = ?2 WHERE device_id = ?1 AND revoked_at IS NULL",
-                    params![id.0, now],
-                )
-            })
-            .map(|changed| changed > 0)
+        self.db.with(|c| revoke(c, id, now))
     }
 
     /// Store what a device can do now.
@@ -387,36 +582,77 @@ mod tests {
 
     use super::*;
     use crate::db::Database;
-    use crate::pairing::invites::DeviceInvites;
 
-    #[test]
-    fn undo_refunds_the_invite_also_when_the_device_was_revoked_already() {
-        let db = Database::open_in_memory().unwrap();
-        let clock = Arc::new(FakeClock::new(Timestamp(1_000)));
-        let identity = Identity::new(db.clone(), clock.clone());
-        let invites = DeviceInvites::new(db, clock);
-        let admin = identity
-            .create_first_admin("a@example.org")
-            .unwrap()
-            .unwrap();
-        let code = invites.create(&admin.id, Some(1), None).unwrap();
-        let id = DeviceId("device-1".to_string());
-        let device = NewDevice {
-            id: id.clone(),
-            kind: DeviceKind::Household,
-            person: None,
-            name: "kitchen".to_string(),
+    fn device(id: &str, person: Option<&PersonId>) -> NewDevice {
+        NewDevice {
+            id: DeviceId(id.to_string()),
+            kind: match person {
+                Some(_) => DeviceKind::Personal,
+                None => DeviceKind::Household,
+            },
+            person: person.cloned(),
+            name: id.to_string(),
             room: None,
             capabilities: Capabilities::default(),
-        };
-        let credential = identity
-            .register_device_with_invite(device, DeviceForm::Tablet, Some(&code))
+        }
+    }
+
+    #[test]
+    fn a_place_is_taken_only_by_the_same_kind_and_person_and_never_of_an_admin_panel() {
+        let db = Database::open_in_memory().unwrap();
+        let clock = Arc::new(FakeClock::new(Timestamp(1_000)));
+        let identity = Identity::new(db.clone(), clock);
+        let first_admin = identity.create_first_admin("a@example.org").unwrap();
+        let ann = first_admin.unwrap().id;
+        let bob = identity
+            .invite_person("b@example.org", Role::Member)
+            .unwrap()
+            .id;
+        for (id, form) in [
+            ("phone", DeviceForm::Phone),
+            ("panel", DeviceForm::AdminPanel),
+        ] {
+            identity.register_device(device(id, Some(&ann))).unwrap();
+            identity
+                .set_device_form(&DeviceId(id.to_string()), form)
+                .unwrap();
+        }
+        let phone = DeviceId("phone".to_string());
+        // What the old installation had stored.
+        db.with(|c| {
+            c.execute(
+                "INSERT INTO positions (device, log, seq) VALUES ('phone', 'household', 7)",
+                [],
+            )
+        })
+        .unwrap();
+
+        let take = |new: NewDevice, form| identity.take_device_place(&new, form).unwrap();
+        let web_app = DeviceForm::WebApp;
+        assert_eq!(take(device("phone", Some(&bob)), web_app), None);
+        assert_eq!(take(device("phone", None), web_app), None);
+        assert_eq!(take(device("panel", Some(&ann)), web_app), None);
+        assert_eq!(take(device("unknown", Some(&ann)), web_app), None);
+        let as_panel = take(device("phone", Some(&ann)), DeviceForm::AdminPanel);
+        assert_eq!(as_panel, None);
+
+        assert!(identity.sign_out_device(&phone).unwrap());
+        assert_eq!(identity.device_by_id(&phone).unwrap(), None);
+        let existing = identity
+            .existing_devices(Some(&ann), &BTreeSet::new())
             .unwrap();
-        assert!(credential.is_some());
-        assert!(invites.check(&code).unwrap().is_err());
-        // An admin revokes the device before the grant is written.
-        assert!(identity.revoke_device(&id).unwrap());
-        identity.undo_device_with_invite(&id, Some(&code)).unwrap();
-        assert!(invites.check(&code).unwrap().is_ok());
+        assert_eq!(existing.len(), 1);
+        assert_eq!(existing[0].device, phone);
+
+        let credential = take(device("phone", Some(&ann)), web_app).unwrap();
+        assert!(identity.credential_works(&phone, &credential).unwrap());
+        assert_eq!(identity.device_form(&phone).unwrap(), Some(web_app));
+        let positions: i64 = db
+            .with(|c| c.query_row("SELECT count(*) FROM positions", [], |row| row.get(0)))
+            .unwrap();
+        assert_eq!(positions, 0);
+
+        assert!(identity.revoke_device(&phone).unwrap());
+        assert_eq!(take(device("phone", Some(&ann)), web_app), None);
     }
 }

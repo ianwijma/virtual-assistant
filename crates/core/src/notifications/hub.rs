@@ -660,8 +660,48 @@ impl NotificationHub {
         self.latest_now = now;
         self.connected.remove(device);
         let mut out = Vec::new();
-        // It confirms nothing any more: a reply it did not confirm counts as one that
-        // still waits for it, and is not delivered.
+        self.lose_sources_of(device, &mut out);
+        self.queues.remove(device);
+        self.held.retain(|delivery| &delivery.device != device);
+        self.unconfirmed
+            .retain(|unconfirmed| &unconfirmed.sent.device != device);
+        for stored in self.notifications.values_mut() {
+            stored.delivered_to.remove(device);
+        }
+        out
+    }
+
+    /// Another installation took the place of this device and has nothing yet. What waited
+    /// for the device still goes to it, and what it showed and is not settled is sent again,
+    /// without an alert, once it connects. The applications of the old installation are not
+    /// there any more: what it forwarded takes no reply, as after [`Self::forget_device`].
+    pub fn replace_device(&mut self, device: &DeviceId, now: Timestamp) -> Vec<Outgoing> {
+        self.latest_now = now;
+        self.connected.remove(device);
+        let mut out = Vec::new();
+        self.lose_sources_of(device, &mut out);
+        if let Some(queue) = self.queues.get_mut(device) {
+            queue.retain(|queued| !matches!(queued, Queued::SourceAction(_)));
+        }
+        let shown: Vec<NotificationId> = self
+            .notifications
+            .iter()
+            .filter(|(_, stored)| {
+                stored.delivered_to.contains(device)
+                    && stored.notification.section != Section::Settled
+            })
+            .map(|(id, _)| id.clone())
+            .collect();
+        for id in shown {
+            self.emit_changed(&id, device, None, &mut out);
+        }
+        out
+    }
+
+    /// Nothing can be asked of the applications on this device any more. It confirms
+    /// nothing: a reply it did not confirm counts as one that still waits for it, and is
+    /// not delivered. Those requests are left in its queue, for the caller to drop.
+    fn lose_sources_of(&mut self, device: &DeviceId, out: &mut Vec<Outgoing>) {
         let unanswered = self
             .source_requests
             .extract_if(.., |request| &request.device == device)
@@ -671,16 +711,8 @@ impl NotificationHub {
             .or_default()
             .extend(unanswered);
         for id in self.forwarded_by(device, |_| true) {
-            self.source_is_lost(&id, &mut out);
+            self.source_is_lost(&id, out);
         }
-        self.queues.remove(device);
-        self.held.retain(|delivery| &delivery.device != device);
-        self.unconfirmed
-            .retain(|unconfirmed| &unconfirmed.sent.device != device);
-        for stored in self.notifications.values_mut() {
-            stored.delivered_to.remove(device);
-        }
-        out
     }
 
     /// Delete a notification whatever its section, and tell the devices it
@@ -2593,6 +2625,40 @@ mod tests {
                 end_minute: 7 * 60,
             }],
         }
+    }
+
+    #[test]
+    fn an_installation_that_takes_a_devices_place_gets_what_the_old_one_showed() {
+        let mut hub = hub();
+        let monday = at(Weekday::Monday, 12);
+        let phone = device("ian-phone");
+        hub.device_connected(&phone, Timestamp(1), monday);
+        let (id, out) = hub.post(new_notification(ian(), "email"), Timestamp(2), monday);
+        let delivery = out.iter().find_map(|sent| match &sent.message {
+            OutgoingMessage::Delivered(delivered) => Some(delivered.delivery_id.clone()),
+            _ => None,
+        });
+        hub.confirm(&phone, &[delivery.unwrap()], Timestamp(3), monday);
+
+        assert!(hub.replace_device(&phone, Timestamp(4)).is_empty());
+        let shows_it = |out: &[Outgoing]| {
+            out.iter().any(|sent| {
+                matches!(&sent.message, OutgoingMessage::Changed(changed)
+                    if changed.notification.notification_id == id && sent.device == phone)
+            })
+        };
+        assert!(shows_it(&hub.device_connected(
+            &phone,
+            Timestamp(5),
+            monday
+        )));
+
+        // A device that is removed gets nothing any more.
+        hub.forget_device(&phone, Timestamp(6));
+        assert!(
+            hub.device_connected(&phone, Timestamp(7), monday)
+                .is_empty()
+        );
     }
 
     #[test]

@@ -1,0 +1,420 @@
+//! A device that is set up again takes its old place, a browser stays the same admin panel,
+//! a sign-out keeps the device, and what is open without a sign-in, over the `/connection`
+//! WebSocket.
+
+mod common;
+
+use common::client::{TestClient, asks_to_join, household_device};
+use common::{SmtpSink, start_server};
+use heem_core::settings::SettingOwner;
+use heem_protocol::admin::{DevicesListed, ListDevices};
+use heem_protocol::devices::{
+    DeviceDone, ListNotSignedIn, ListWaitingDevices, NotSignedIn, RevokeDevice,
+};
+use heem_protocol::ids::DeviceId;
+use heem_protocol::people::Role;
+use heem_protocol::permission::PermissionDenied;
+use heem_protocol::session::{Capabilities, Hello, PROTOCOL_VERSION, Welcome};
+use heem_protocol::signin::{
+    AskToJoin, DeviceForm, DeviceKind, ExistingDevices, Granted, JoinApproved,
+    ListExistingDevices, Refused, RefusedReason, Register, WaitingForApproval, Withdraw,
+    Withdrawn,
+};
+use heem_server::RunningServer;
+use serde_json::json;
+
+const ADMIN: &str = "admin@example.org";
+const MEMBER: &str = "member@example.org";
+
+/// The first admin of a new server, on a desktop.
+async fn first_admin(server: &RunningServer, sink: &SmtpSink) -> (TestClient, Granted) {
+    let mut admin = new_client(server).await;
+    admin.set_mail_account(sink).await;
+    let granted = admin.sign_in_personal(sink, ADMIN).await;
+    (admin, granted)
+}
+
+/// Connected and not signed in.
+async fn new_client(server: &RunningServer) -> TestClient {
+    let mut client = TestClient::connect(server).await;
+    client.hello(None).await;
+    client
+}
+
+fn personal_device(form: DeviceForm, name: &str) -> Register {
+    Register {
+        kind: DeviceKind::Personal,
+        ..household_device(form, name)
+    }
+}
+
+/// Registering in the place of a device.
+fn in_place_of(device: &DeviceId, register: Register) -> Register {
+    Register {
+        existing_device: Some(device.clone()),
+        ..register
+    }
+}
+
+/// The device that a credential signs in now.
+async fn device_of(server: &RunningServer, granted: &Granted) -> Option<DeviceId> {
+    let mut client = TestClient::connect(server).await;
+    client.hello(Some(&granted.credential)).await.device
+}
+
+async fn expect_not_available(client: &mut TestClient, register: &Register) {
+    let refused: Refused = client.ask(register).await;
+    assert_eq!(refused.reason, RefusedReason::DeviceNotAvailable);
+}
+
+#[tokio::test]
+async fn a_personal_device_that_is_set_up_again_is_the_same_device() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let (mut admin, _) = first_admin(&server, &sink).await;
+    admin.invite_person(MEMBER, Role::Member).await;
+
+    let mut old = new_client(&server).await;
+    old.confirm_email(&sink, MEMBER).await;
+    let phone = Register {
+        room: Some("Study".to_string()),
+        ..personal_device(DeviceForm::Phone, "Phone")
+    };
+    let first: Granted = old.ask(&phone).await;
+    // What is stored for the device.
+    server
+        .state
+        .settings
+        .values()
+        .set_value(
+            &SettingOwner::Device(first.device.clone()),
+            "quiet_hours",
+            &json!({ "windows": [] }),
+        )
+        .unwrap();
+
+    // Nothing is listed before the sign-in, and then only their own devices.
+    let mut new = new_client(&server).await;
+    let _: PermissionDenied = new.ask(&ListExistingDevices {}).await;
+    new.confirm_email(&sink, MEMBER).await;
+    let existing: ExistingDevices = new.ask(&ListExistingDevices {}).await;
+    assert_eq!(existing.devices.len(), 1, "{existing:?}");
+    let listed = &existing.devices[0];
+    assert_eq!(listed.device, first.device);
+    assert_eq!(listed.device_name, "Phone");
+    assert_eq!(listed.room_name.as_deref(), Some("Study"));
+    assert_eq!(listed.form, Some(DeviceForm::Phone));
+    assert!(listed.connected);
+
+    let again = in_place_of(
+        &first.device,
+        personal_device(DeviceForm::Tablet, "Tablet now"),
+    );
+    let second: Granted = new.ask(&again).await;
+    assert_eq!(second.device, first.device);
+    assert_eq!(second.person, first.person);
+    // The old installation is signed out, and the new one goes on.
+    old.expect_closed().await;
+    assert_eq!(device_of(&server, &first).await, None);
+    assert_eq!(device_of(&server, &second).await, Some(first.device.clone()));
+    let _: DevicesListed = new.ask(&ListDevices {}).await;
+
+    let identity = &server.state.identity;
+    let record = identity.device_record(&first.device).unwrap().unwrap();
+    assert_eq!(record.name, "Tablet now");
+    assert_eq!(record.room_name, None);
+    assert_eq!(
+        identity.device_form(&first.device).unwrap(),
+        Some(DeviceForm::Tablet)
+    );
+    let kept = server
+        .state
+        .settings
+        .values()
+        .value(
+            &SettingOwner::Device(first.device.clone()),
+            "quiet_hours",
+        )
+        .unwrap();
+    assert!(kept.is_some());
+
+    server.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_place_that_cannot_be_taken_is_refused_and_the_person_chooses_again() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let (mut admin, of_admin) = first_admin(&server, &sink).await;
+    admin.invite_person(MEMBER, Role::Member).await;
+    let mut tablet = new_client(&server).await;
+    let of_household = tablet
+        .join_household(&mut admin, household_device(DeviceForm::Tablet, "Tablet"))
+        .await;
+    let mut panel = new_client(&server).await;
+    let of_panel = panel
+        .sign_in_personal_as(
+            &sink,
+            MEMBER,
+            DeviceForm::AdminPanel,
+            Capabilities::default(),
+        )
+        .await;
+
+    let mut phone = new_client(&server).await;
+    phone.confirm_email(&sink, MEMBER).await;
+    let existing: ExistingDevices = phone.ask(&ListExistingDevices {}).await;
+    assert!(existing.devices.is_empty(), "{existing:?}");
+    let register = personal_device(DeviceForm::Phone, "Phone");
+    for other in [&of_admin, &of_household, &of_panel] {
+        let in_place = in_place_of(&other.device, register.clone());
+        expect_not_available(&mut phone, &in_place).await;
+        assert_eq!(device_of(&server, other).await, Some(other.device.clone()));
+    }
+    // The sign-in still counts.
+    let _: Granted = phone.ask(&register).await;
+
+    // Nor does a household device take a person's.
+    let mut hall = new_client(&server).await;
+    let register = household_device(DeviceForm::Tablet, "Hall");
+    let token = hall.ask_and_get_approved(&mut admin, &register).await;
+    let register = Register {
+        waiting_token: Some(token),
+        ..register
+    };
+    expect_not_available(&mut hall, &in_place_of(&of_admin.device, register.clone())).await;
+    let _: Granted = hall.ask(&register).await;
+
+    server.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_household_device_takes_a_place_again_until_its_hello_and_gives_it_back() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let (mut admin, _) = first_admin(&server, &sink).await;
+    let kitchen = household_device(DeviceForm::Tablet, "Kitchen");
+    let mut old = new_client(&server).await;
+    let first = old.join_household(&mut admin, kitchen.clone()).await;
+    let mut hall = new_client(&server).await;
+    let of_hall = hall
+        .join_household(&mut admin, household_device(DeviceForm::Tablet, "Hall"))
+        .await;
+
+    // Nothing is listed while it waits.
+    let mut new = new_client(&server).await;
+    let waiting: WaitingForApproval = new.ask(&asks_to_join(&kitchen)).await;
+    let _: PermissionDenied = new.ask(&ListExistingDevices {}).await;
+    admin.approve(waiting.match_number).await;
+    new.expect::<JoinApproved>().await;
+    let existing: ExistingDevices = new.ask(&ListExistingDevices {}).await;
+    let names: Vec<&str> = existing
+        .devices
+        .iter()
+        .map(|device| device.device_name.as_str())
+        .collect();
+    assert_eq!(names, ["Hall", "Kitchen"]);
+
+    let register = Register {
+        waiting_token: Some(waiting.waiting_token.clone()),
+        ..in_place_of(&first.device, kitchen)
+    };
+    let second: Granted = new.ask(&register).await;
+    assert_eq!(second.device, first.device);
+    old.expect_closed().await;
+    drop(new);
+
+    // The answer was lost: with its token it is the same device again, and no other.
+    let mut back = new_client(&server).await;
+    let _: JoinApproved = back.ask(&asks_to_join(&register)).await;
+    let existing: ExistingDevices = back.ask(&ListExistingDevices {}).await;
+    assert_eq!(existing.devices.len(), 1);
+    expect_not_available(&mut back, &in_place_of(&of_hall.device, register.clone())).await;
+    let third: Granted = back.ask(&register).await;
+    assert_eq!(third.device, first.device);
+    assert_eq!(server.state.identity.list_devices().unwrap().len(), 3);
+
+    // Started over: the device stays, without a sign-in.
+    let mut again = new_client(&server).await;
+    let _: Withdrawn = again
+        .ask(&Withdraw {
+            waiting_token: waiting.waiting_token,
+        })
+        .await;
+    back.expect_closed().await;
+    assert_eq!(device_of(&server, &third).await, None);
+    let record = server.state.identity.device_record(&first.device);
+    assert!(!record.unwrap().unwrap().revoked);
+
+    server.shutdown().await;
+}
+
+/// The admin panel that a person gets with this key, on a connection that stays open.
+async fn admin_panel(
+    server: &RunningServer,
+    sink: &SmtpSink,
+    email: &str,
+    browser_key: &str,
+) -> (TestClient, Granted) {
+    let mut panel = new_client(server).await;
+    panel.confirm_email(sink, email).await;
+    let granted: Granted = panel
+        .ask(&Register {
+            browser_key: Some(browser_key.to_string()),
+            ..personal_device(DeviceForm::AdminPanel, "Admin panel")
+        })
+        .await;
+    (panel, granted)
+}
+
+#[tokio::test]
+async fn a_browser_stays_the_same_admin_panel_for_the_same_person() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let (mut admin, _) = first_admin(&server, &sink).await;
+    admin.invite_person(MEMBER, Role::Member).await;
+    let key = "k".repeat(32);
+
+    let (mut tab, first) = admin_panel(&server, &sink, ADMIN, &key).await;
+    let (_newer, second) = admin_panel(&server, &sink, ADMIN, &key).await;
+    assert_eq!(second.device, first.device);
+    assert_ne!(second.credential, first.credential);
+    tab.expect_closed().await;
+    assert_eq!(device_of(&server, &first).await, None);
+
+    // Somebody else in that browser has a device of their own, and a short key is none.
+    let (_, of_member) = admin_panel(&server, &sink, MEMBER, &key).await;
+    assert_ne!(of_member.device, first.device);
+    assert_eq!(device_of(&server, &second).await, Some(first.device.clone()));
+    let (_, short) = admin_panel(&server, &sink, ADMIN, "short").await;
+    let (_, short_again) = admin_panel(&server, &sink, ADMIN, "short").await;
+    assert_ne!(short.device, short_again.device);
+
+    // The key alone signs nobody in.
+    let mut thief = new_client(&server).await;
+    let refused: Refused = thief
+        .ask(&Register {
+            browser_key: Some(key.clone()),
+            ..personal_device(DeviceForm::AdminPanel, "Admin panel")
+        })
+        .await;
+    assert_eq!(refused.reason, RefusedReason::Wrong);
+
+    // A removed panel does not come back.
+    let _: DeviceDone = admin
+        .ask(&RevokeDevice {
+            device: first.device.clone(),
+            keeps_device: false,
+        })
+        .await;
+    let (_, fresh) = admin_panel(&server, &sink, ADMIN, &key).await;
+    assert_ne!(fresh.device, first.device);
+
+    server.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_sign_out_keeps_a_personal_device_in_the_list() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let (mut admin, _) = first_admin(&server, &sink).await;
+    admin.invite_person(MEMBER, Role::Member).await;
+    let mut phone = new_client(&server).await;
+    let granted = phone
+        .sign_in_personal_as(&sink, MEMBER, DeviceForm::Phone, Capabilities::default())
+        .await;
+    let mut tablet = new_client(&server).await;
+    let of_household = tablet
+        .join_household(&mut admin, household_device(DeviceForm::Tablet, "Tablet"))
+        .await;
+
+    let sign_out = |device: &DeviceId| RevokeDevice {
+        device: device.clone(),
+        keeps_device: true,
+    };
+    let _: PermissionDenied = admin.ask(&sign_out(&of_household.device)).await;
+    let _: PermissionDenied = phone.ask(&sign_out(&of_household.device)).await;
+    let _: DeviceDone = phone.ask(&sign_out(&granted.device)).await;
+    phone.expect_closed().await;
+    assert_eq!(device_of(&server, &granted).await, None);
+
+    let mut laptop = new_client(&server).await;
+    laptop.sign_in_personal(&sink, MEMBER).await;
+    let listed: DevicesListed = laptop.ask(&ListDevices {}).await;
+    let kept = listed
+        .devices
+        .iter()
+        .find(|device| device.device == granted.device);
+    assert!(kept.is_some_and(|device| !device.revoked && !device.connected));
+
+    // It can be chosen again.
+    let mut again = new_client(&server).await;
+    again.confirm_email(&sink, MEMBER).await;
+    let register = in_place_of(&granted.device, personal_device(DeviceForm::Phone, "Phone"));
+    let back: Granted = again.ask(&register).await;
+    assert_eq!(back.device, granted.device);
+
+    // And its person can still remove it once it is signed out.
+    let _: DeviceDone = again.ask(&sign_out(&back.device)).await;
+    let _: DeviceDone = laptop
+        .ask(&RevokeDevice {
+            device: back.device.clone(),
+            keeps_device: false,
+        })
+        .await;
+    let listed: DevicesListed = laptop.ask(&ListDevices {}).await;
+    assert_eq!(listed.devices.len(), 1);
+
+    server.shutdown().await;
+}
+
+#[tokio::test]
+async fn an_admin_sees_what_is_open_without_a_sign_in() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let (mut admin, _) = first_admin(&server, &sink).await;
+    admin.invite_person(MEMBER, Role::Member).await;
+
+    let hello = |capabilities: Capabilities| Hello {
+        version: PROTOCOL_VERSION,
+        app_version: "test".to_string(),
+        credential: None,
+        capabilities,
+        time_zone: None,
+    };
+    let mut panel = TestClient::connect(&server).await;
+    let _: Welcome = panel
+        .ask(&hello(Capabilities {
+            admin_panel: true,
+            ..Capabilities::default()
+        }))
+        .await;
+    let mut app = new_client(&server).await;
+    let mut tablet = new_client(&server).await;
+    let asks: AskToJoin = asks_to_join(&household_device(DeviceForm::Tablet, "Tablet"));
+    let _: WaitingForApproval = tablet.ask(&asks).await;
+
+    let open: NotSignedIn = admin.ask(&ListNotSignedIn {}).await;
+    let forms: Vec<Option<DeviceForm>> = open
+        .open_without_sign_in
+        .iter()
+        .map(|open| open.form)
+        .collect();
+    assert_eq!(forms, [Some(DeviceForm::AdminPanel), None]);
+
+    // One that signs in goes, and a member sees none of it.
+    app.sign_in_personal(&sink, MEMBER).await;
+    let open: NotSignedIn = admin.ask(&ListNotSignedIn {}).await;
+    assert_eq!(open.open_without_sign_in.len(), 1);
+    let _: PermissionDenied = app.ask(&ListNotSignedIn {}).await;
+    let _: PermissionDenied = panel.ask(&ListNotSignedIn {}).await;
+    let _: PermissionDenied = app.ask(&ListWaitingDevices {}).await;
+
+    server.shutdown().await;
+}

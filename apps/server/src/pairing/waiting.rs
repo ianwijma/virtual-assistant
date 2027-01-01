@@ -1,4 +1,5 @@
-//! Household devices that wait for an admin's approval.
+//! Household devices that ask to join: they wait for an admin's approval, and register with
+//! their name and their room after it.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -10,13 +11,16 @@ use heem_protocol::devices::WaitingDevice;
 use heem_protocol::ids::{Credential, DeviceId, Timestamp};
 use heem_protocol::session::Capabilities;
 use heem_protocol::signin::DeviceForm;
-use rusqlite::{OptionalExtension, Row, params};
+use rusqlite::{Connection, OptionalExtension, Row, params};
 use tokio::sync::mpsc::UnboundedSender;
 
 use crate::connection::Command;
 use crate::db::Database;
-use crate::identity::secrets::{hash_credential, new_credential};
+use crate::identity::secrets::{hash_credential, new_credential, random_below};
 use crate::identity::{form_from_text, form_text};
+
+/// The numbers of two digits that tell requests apart.
+const MATCH_NUMBERS: std::ops::RangeInclusive<u8> = 10..=99;
 
 /// The connection a waiting device is on now. It cannot be stored, so it is
 /// kept in memory and is gone after a restart.
@@ -24,32 +28,48 @@ use crate::identity::{form_from_text, form_text};
 pub struct LiveConnection {
     /// The way to send to the device's connection.
     pub connection: UnboundedSender<Command>,
-    /// The id of the device's `signin.register`, which the grant answers.
-    pub register_message: MessageId,
+    /// The id of the device's `signin.ask_to_join`, which a refusal answers.
+    pub ask_message: MessageId,
 }
 
-/// A request to join, as it is stored.
+/// A new request to join.
 #[derive(Clone)]
-pub struct WaitingRequest {
-    /// The id the device gets when it is approved.
+pub struct NewRequest {
+    /// The id of the request, which a new device gets as its own.
     pub device: DeviceId,
-    /// The name of the device.
-    pub name: String,
-    /// The room the device is in.
-    pub room: Option<String>,
     /// What the device can do.
     pub capabilities: Capabilities,
     /// What the device is.
     pub form: DeviceForm,
     /// The invite code the device used, if any.
     pub invite: Option<String>,
+}
+
+/// A request to join, as it is stored.
+#[derive(Clone)]
+pub struct WaitingRequest {
+    /// The id of the request, which a new device gets as its own.
+    pub device: DeviceId,
+    /// What the device can do.
+    pub capabilities: Capabilities,
+    /// What the device is.
+    pub form: DeviceForm,
+    /// The invite code the device used, if any.
+    pub invite: Option<String>,
+    /// The number of two digits that the device and the admin panel show.
+    pub match_number: u8,
+    /// When the device first asked.
+    pub requested_at: Timestamp,
     /// Whether an admin approved it. It stays until the device says hello with its
-    /// credential, also when the device was connected.
+    /// credential.
     pub approved: bool,
     /// Whether an admin rejected it. It stays until its device announces itself with
     /// the token, or for 90 days: also when a connected device was told, as the server
     /// cannot know that the answer arrived.
     pub rejected: bool,
+    /// The device it became, once it registered. Another id than [`Self::device`] when it
+    /// took the place of that device.
+    pub registered_device: Option<DeviceId>,
 }
 
 impl WaitingRequest {
@@ -57,38 +77,92 @@ impl WaitingRequest {
     pub fn is_waiting(&self) -> bool {
         !self.approved && !self.rejected
     }
+
+    /// The device a connection with this request is or waits to be.
+    pub fn becomes(&self) -> &DeviceId {
+        self.registered_device.as_ref().unwrap_or(&self.device)
+    }
+
+    /// Whether it took the place of a device that was there already.
+    pub fn took_a_place(&self) -> bool {
+        self.becomes() != &self.device
+    }
 }
 
-const COLUMNS: &str = "device_id, device_name, room, capabilities_json, invite_code, approved_at, \
-     device_form, rejected_at";
+/// What came of approving a request.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Approval {
+    /// It is approved, and its invite counted.
+    Done,
+    /// No request waits under this id.
+    NotWaiting,
+    /// Its invite was withdrawn, ran out or is used up. Nothing changed.
+    InviteEnded,
+}
+
+const COLUMNS: &str = "device_id, capabilities_json, device_form, invite_code, match_number, \
+     requested_at, approved_at, rejected_at, registered_device_id";
 
 fn read_request(row: &Row<'_>) -> rusqlite::Result<WaitingRequest> {
-    let capabilities_json: String = row.get(3)?;
+    let capabilities_json: String = row.get(1)?;
     let capabilities = serde_json::from_str(&capabilities_json).map_err(|error| {
-        rusqlite::Error::FromSqlConversionFailure(3, rusqlite::types::Type::Text, Box::new(error))
+        rusqlite::Error::FromSqlConversionFailure(1, rusqlite::types::Type::Text, Box::new(error))
     })?;
-    let text: String = row.get(6)?;
+    let text: String = row.get(2)?;
     let form = form_from_text(&text).ok_or_else(|| {
         rusqlite::Error::FromSqlConversionFailure(
-            6,
+            2,
             rusqlite::types::Type::Text,
             format!("unknown device form: {text}").into(),
         )
     })?;
     Ok(WaitingRequest {
-        form,
         device: DeviceId(row.get(0)?),
-        name: row.get(1)?,
-        room: row.get(2)?,
         capabilities,
-        invite: row.get(4)?,
-        approved: row.get::<_, Option<i64>>(5)?.is_some(),
+        form,
+        invite: row.get(3)?,
+        // Only one that was rejected before there were numbers has none, and nothing
+        // shows it.
+        match_number: row.get::<_, Option<u8>>(4)?.unwrap_or_default(),
+        requested_at: Timestamp(row.get(5)?),
+        approved: row.get::<_, Option<i64>>(6)?.is_some(),
         rejected: row.get::<_, Option<i64>>(7)?.is_some(),
+        registered_device: row.get::<_, Option<String>>(8)?.map(DeviceId),
     })
 }
 
-/// The requests that wait for approval, kept in the database. Only the live
-/// connections are in memory.
+/// A random number that no request that waits or still has to register has. Any one when
+/// all are taken.
+fn free_match_number(c: &Connection) -> rusqlite::Result<u8> {
+    let mut statement = c.prepare(
+        "SELECT match_number FROM waiting_devices
+         WHERE rejected_at IS NULL AND registered_device_id IS NULL",
+    )?;
+    let taken = statement
+        .query_map([], |row| row.get::<_, Option<u8>>(0))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let mut free: Vec<u8> = MATCH_NUMBERS
+        .filter(|number| !taken.contains(&Some(*number)))
+        .collect();
+    if free.is_empty() {
+        free = MATCH_NUMBERS.collect();
+    }
+    Ok(free[random_below(free.len())])
+}
+
+/// Give an invite its use back.
+pub(crate) fn return_invite_use(c: &Connection, invite: Option<&str>) -> rusqlite::Result<()> {
+    if let Some(code) = invite {
+        c.execute(
+            "UPDATE device_invites SET devices_added = devices_added - 1
+             WHERE invite_code = ?1 AND devices_added > 0",
+            [code],
+        )?;
+    }
+    Ok(())
+}
+
+/// The requests to join, kept in the database. Only the live connections are in memory.
 pub struct WaitingDevices {
     db: Database,
     clock: Arc<dyn Clock>,
@@ -110,33 +184,40 @@ impl WaitingDevices {
     }
 
     /// Store a new request and link its connection. Gives the secret waiting
-    /// token, which is not kept.
-    pub fn add(&self, request: &WaitingRequest, live: LiveConnection) -> Result<String, PortError> {
+    /// token, which is not kept, and the number that tells the request apart.
+    pub fn add(
+        &self,
+        request: &NewRequest,
+        live: LiveConnection,
+    ) -> Result<(String, u8), PortError> {
         let capabilities = serde_json::to_string(&request.capabilities)
             .map_err(|error| PortError::other(format!("capabilities: {error}")))?;
         let token = new_credential().0;
         let hash = hash_credential(&Credential(token.clone()));
         let now = self.clock.now().0;
-        self.db.with(|c| {
-            c.execute(
+        let match_number = self.db.with(|c| {
+            let tx = c.transaction()?;
+            let match_number = free_match_number(&tx)?;
+            tx.execute(
                 "INSERT INTO waiting_devices
-                     (device_id, device_name, room, capabilities_json, invite_code,
-                      waiting_token_hash, requested_at, device_form)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                     (device_id, capabilities_json, invite_code, waiting_token_hash,
+                      requested_at, device_form, match_number)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
                 params![
                     request.device.0,
-                    request.name,
-                    request.room,
                     capabilities,
                     request.invite,
                     hash,
                     now,
-                    form_text(request.form)
+                    form_text(request.form),
+                    match_number
                 ],
-            )
+            )?;
+            tx.commit()?;
+            Ok(match_number)
         })?;
         self.link(&request.device, live);
-        Ok(token)
+        Ok((token, match_number))
     }
 
     /// Take over the request that belongs to a waiting token. The token stays
@@ -154,26 +235,37 @@ impl WaitingDevices {
     /// A copy of the request that belongs to a waiting token, without taking it over.
     pub fn request_of_token(&self, token: &str) -> Result<Option<WaitingRequest>, PortError> {
         let hash = hash_credential(&Credential(token.to_string()));
+        self.find("waiting_token_hash", &hash)
+    }
+
+    /// A copy of a request, when it is stored.
+    pub fn get(&self, device: &DeviceId) -> Result<Option<WaitingRequest>, PortError> {
+        self.find("device_id", &device.0)
+    }
+
+    fn find(&self, column: &str, value: &str) -> Result<Option<WaitingRequest>, PortError> {
         self.db.with(|c| {
             c.query_row(
-                &format!("SELECT {COLUMNS} FROM waiting_devices WHERE waiting_token_hash = ?1"),
-                [&hash],
+                &format!("SELECT {COLUMNS} FROM waiting_devices WHERE {column} = ?1"),
+                [value],
                 read_request,
             )
             .optional()
         })
     }
 
-    /// A copy of a request, when it is stored.
-    pub fn get(&self, device: &DeviceId) -> Result<Option<WaitingRequest>, PortError> {
-        self.db.with(|c| {
-            c.query_row(
-                &format!("SELECT {COLUMNS} FROM waiting_devices WHERE device_id = ?1"),
-                [&device.0],
-                read_request,
-            )
-            .optional()
-        })
+    /// Whether a request that became this device is still kept: the device has not said
+    /// hello with its credential.
+    pub fn is_kept_for_device(&self, device: &DeviceId) -> Result<bool, PortError> {
+        Ok(self.find("registered_device_id", &device.0)?.is_some())
+    }
+
+    /// The request that became this device has done its work, or its device is removed.
+    pub fn remove_of_device(&self, device: &DeviceId) -> Result<(), PortError> {
+        if let Some(request) = self.find("registered_device_id", &device.0)? {
+            self.remove(&request.device)?;
+        }
+        Ok(())
     }
 
     /// The connection the device is on now, when it is connected.
@@ -193,31 +285,77 @@ impl WaitingDevices {
         }
     }
 
-    /// Mark a request as approved. `false` when none waits for this device.
-    pub fn mark_approved(&self, device: &DeviceId) -> Result<bool, PortError> {
+    /// Approve a request. In one transaction its invite is checked again (not withdrawn,
+    /// not expired, uses left) and counted, and the request marked.
+    pub fn approve(&self, device: &DeviceId) -> Result<Approval, PortError> {
         let now = self.clock.now().0;
-        self.db
-            .with(|c| {
-                c.execute(
-                    "UPDATE waiting_devices SET approved_at = ?2
+        self.db.with(|c| {
+            let tx = c.transaction()?;
+            let invite: Option<Option<String>> = tx
+                .query_row(
+                    "SELECT invite_code FROM waiting_devices
                      WHERE device_id = ?1 AND approved_at IS NULL AND rejected_at IS NULL",
-                    params![device.0, now],
+                    [&device.0],
+                    |row| row.get(0),
                 )
-            })
-            .map(|changed| changed > 0)
+                .optional()?;
+            let Some(invite) = invite else {
+                return Ok(Approval::NotWaiting);
+            };
+            if let Some(code) = invite {
+                let counted = tx.execute(
+                    "UPDATE device_invites SET devices_added = devices_added + 1
+                     WHERE invite_code = ?1 AND withdrawn_at IS NULL
+                       AND (valid_until IS NULL OR valid_until >= ?2)
+                       AND (max_devices IS NULL OR devices_added < max_devices)",
+                    params![code, now],
+                )?;
+                if counted == 0 {
+                    return Ok(Approval::InviteEnded);
+                }
+            }
+            tx.execute(
+                "UPDATE waiting_devices SET approved_at = ?2 WHERE device_id = ?1",
+                params![device.0, now],
+            )?;
+            tx.commit()?;
+            Ok(Approval::Done)
+        })
     }
 
     /// Mark a request as rejected and drop its live link. The request stays, for a
-    /// device that did not hear it. `false` when none waits for this device.
+    /// device that did not hear it. One that another admin just approved and that did not
+    /// register yet is rejected too, and its invite gets its use back. `false` when there
+    /// is no such request.
     pub fn reject(&self, device: &DeviceId) -> Result<bool, PortError> {
         let now = self.clock.now().0;
         let rejected = self.db.with(|c| {
-            c.execute(
-                "UPDATE waiting_devices SET rejected_at = ?2
-                 WHERE device_id = ?1 AND approved_at IS NULL AND rejected_at IS NULL",
+            let tx = c.transaction()?;
+            let request = tx
+                .query_row(
+                    &format!(
+                        "SELECT {COLUMNS} FROM waiting_devices
+                         WHERE device_id = ?1 AND rejected_at IS NULL
+                           AND registered_device_id IS NULL"
+                    ),
+                    [&device.0],
+                    read_request,
+                )
+                .optional()?;
+            let Some(request) = request else {
+                return Ok(false);
+            };
+            if request.approved {
+                return_invite_use(&tx, request.invite.as_deref())?;
+            }
+            tx.execute(
+                "UPDATE waiting_devices SET rejected_at = ?2, approved_at = NULL
+                 WHERE device_id = ?1",
                 params![device.0, now],
-            )
-        })? > 0;
+            )?;
+            tx.commit()?;
+            Ok(true)
+        })?;
         if rejected {
             self.live.lock().unwrap().remove(device);
         }
@@ -241,42 +379,35 @@ impl WaitingDevices {
     }
 
     /// Take a request out, with its live link, when it is stored.
-    pub fn remove(&self, device: &DeviceId) -> Result<Option<WaitingRequest>, PortError> {
-        let request = self.db.with(|c| {
-            let request = c
-                .query_row(
-                    &format!("SELECT {COLUMNS} FROM waiting_devices WHERE device_id = ?1"),
-                    [&device.0],
-                    read_request,
-                )
-                .optional()?;
+    pub fn remove(&self, device: &DeviceId) -> Result<(), PortError> {
+        self.db.with(|c| {
             c.execute(
                 "DELETE FROM waiting_devices WHERE device_id = ?1",
                 [&device.0],
-            )?;
-            Ok(request)
+            )
         })?;
         self.live.lock().unwrap().remove(device);
-        Ok(request)
+        Ok(())
     }
 
-    /// The devices that wait for a decision, as the list message shows them.
-    /// An approved or rejected request is not in it.
+    /// The devices that wait for a decision, as the list message shows them, the first
+    /// that asked first. An approved or rejected request is not in it.
     pub fn list(&self) -> Result<Vec<WaitingDevice>, PortError> {
         self.db.with(|c| {
             let mut statement = c.prepare(&format!(
                 "SELECT {COLUMNS} FROM waiting_devices
-                 WHERE approved_at IS NULL AND rejected_at IS NULL ORDER BY device_id"
+                 WHERE approved_at IS NULL AND rejected_at IS NULL
+                 ORDER BY requested_at, rowid"
             ))?;
             let requests = statement.query_map([], read_request)?;
             requests
                 .map(|request| {
                     request.map(|request| WaitingDevice {
                         device: request.device,
-                        name: request.name,
-                        room: request.room,
                         capabilities: request.capabilities,
                         form: request.form,
+                        match_number: request.match_number,
+                        requested_at: request.requested_at,
                     })
                 })
                 .collect()
@@ -286,6 +417,8 @@ impl WaitingDevices {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use heem_core::fakes::FakeClock;
     use tokio::sync::mpsc::unbounded_channel;
 
@@ -299,20 +432,16 @@ mod tests {
         let (connection, _receiver) = unbounded_channel();
         LiveConnection {
             connection,
-            register_message: MessageId(1),
+            ask_message: MessageId(1),
         }
     }
 
-    fn request() -> WaitingRequest {
-        WaitingRequest {
-            device: DeviceId("kitchen-tablet".to_string()),
-            name: "Kitchen tablet".to_string(),
-            room: Some("Kitchen".to_string()),
+    fn request(device: &str) -> NewRequest {
+        NewRequest {
+            device: DeviceId(device.to_string()),
             capabilities: Capabilities::default(),
             form: DeviceForm::WebApp,
             invite: None,
-            approved: false,
-            rejected: false,
         }
     }
 
@@ -322,7 +451,7 @@ mod tests {
         let path = directory.path().join("heem.db");
         let db = Database::open(&path).unwrap();
         let waiting = store(&db);
-        let token = waiting.add(&request(), live()).unwrap();
+        let (token, match_number) = waiting.add(&request("tablet"), live()).unwrap();
         drop(waiting);
         drop(db);
 
@@ -330,10 +459,12 @@ mod tests {
         let waiting = store(&db);
         let listed = waiting.list().unwrap();
         assert_eq!(listed.len(), 1);
-        assert_eq!(listed[0].device, DeviceId("kitchen-tablet".to_string()));
+        assert_eq!(listed[0].device, DeviceId("tablet".to_string()));
         assert_eq!(listed[0].form, DeviceForm::WebApp);
+        assert_eq!(listed[0].match_number, match_number);
+        assert_eq!(listed[0].requested_at, Timestamp(1_000));
         let taken = waiting.take_over(&token, live()).unwrap().unwrap();
-        assert_eq!(taken.device, DeviceId("kitchen-tablet".to_string()));
+        assert_eq!(taken.device, DeviceId("tablet".to_string()));
         assert!(!taken.approved);
     }
 
@@ -342,11 +473,12 @@ mod tests {
         let db = Database::open_in_memory().unwrap();
         let waiting = store(&db);
         let first = live();
-        let token = waiting.add(&request(), first.clone()).unwrap();
-        let device = request().device;
+        let (token, _) = waiting.add(&request("tablet"), first.clone()).unwrap();
+        let device = request("tablet").device;
         waiting.disconnect(&device, &first.connection);
         assert!(waiting.live_connection(&device).is_none());
-        assert!(waiting.mark_approved(&device).unwrap());
+        assert_eq!(waiting.approve(&device).unwrap(), Approval::Done);
+        assert_eq!(waiting.approve(&device).unwrap(), Approval::NotWaiting);
         assert!(waiting.list().unwrap().is_empty());
 
         assert!(waiting.take_over("wrong", live()).unwrap().is_none());
@@ -354,5 +486,25 @@ mod tests {
         assert!(taken.approved);
         // The token stays the same, so a lost reply strands nothing.
         assert!(waiting.take_over(&token, live()).unwrap().is_some());
+    }
+
+    #[test]
+    fn requests_have_numbers_of_their_own_until_all_are_taken() {
+        let db = Database::open_in_memory().unwrap();
+        let waiting = store(&db);
+        let numbers: BTreeSet<u8> = (0..90)
+            .map(|index| {
+                let request = request(&format!("tablet-{index}"));
+                let (_, match_number) = waiting.add(&request, live()).unwrap();
+                // An approved one that did not register yet keeps its number.
+                if index % 2 == 0 {
+                    waiting.approve(&request.device).unwrap();
+                }
+                match_number
+            })
+            .collect();
+        assert_eq!(numbers, MATCH_NUMBERS.collect());
+        let (_, again) = waiting.add(&request("one-more"), live()).unwrap();
+        assert!(numbers.contains(&again));
     }
 }

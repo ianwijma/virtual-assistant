@@ -559,6 +559,12 @@ impl NotificationService {
         self.take_in(|hub, now| Some(hub.forget_device(device, now)));
     }
 
+    /// Another installation took the place of a device: it gets what waited for the device
+    /// and what the old one showed. Call it before the new one connects.
+    pub fn device_replaced(&self, device: &DeviceId) {
+        self.take_in(|hub, now| Some(hub.replace_device(device, now)));
+    }
+
     /// The person of these devices was removed: what still waited to be done on their
     /// sources is dropped, with the words of the replies.
     pub fn person_removed(&self, devices: &[DeviceId]) {
