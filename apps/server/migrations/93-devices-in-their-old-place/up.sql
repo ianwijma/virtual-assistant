@@ -6,20 +6,19 @@
 -- set up again, it is null again.
 ALTER TABLE devices ADD COLUMN signed_out_at INTEGER;
 
--- Which device a browser is in the admin panel, one row per browser and person, so that it
--- stays the same device after a new sign-in. It signs nobody in.
-CREATE TABLE admin_panel_browsers (
+-- Which browser a device is, so that it stays the same device after a new sign-in. One row
+-- per device that is in a browser, of any form: the admin panel, the web app and any later
+-- one. Its form and its person are with the device, so one browser can be several devices.
+-- It signs nobody in.
+CREATE TABLE browser_devices (
+    device_id TEXT PRIMARY KEY REFERENCES devices (device_id),
     -- The SHA-256 of the random key the browser keeps, as lowercase hex. The key itself is
     -- not kept.
     browser_key_hash TEXT NOT NULL,
-    -- The person who signed in there.
-    person_id TEXT NOT NULL REFERENCES people (person_id),
-    -- The admin panel they got.
-    device_id TEXT NOT NULL UNIQUE REFERENCES devices (device_id),
     -- When the browser became that device, in milliseconds since 1970.
-    created_at INTEGER NOT NULL,
-    PRIMARY KEY (browser_key_hash, person_id)
+    created_at INTEGER NOT NULL
 );
+CREATE INDEX browser_devices_by_browser_key ON browser_devices (browser_key_hash);
 
 -- Every sign-in to the admin panel made a device of its own until now. They go once, and
 -- each browser makes one that stays at its next sign-in.

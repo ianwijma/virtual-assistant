@@ -168,6 +168,28 @@ client.
   sign-in, so that it can be chosen later (decision 2859). It goes when
   somebody removes it. A household device that is reset is removed.
 
+### A browser is known again
+
+- **Every page that signs in from a browser sends the key of that browser**
+  (decision 2866): the admin panel, the web app and any later one. The browser
+  makes one random key for the home and keeps it in its lasting storage, also
+  after a sign-out and a reset. The server keeps only its hash, in the table
+  `browser_devices`, with the device.
+- **The key is no sign-in.** It counts only after a sign-in of the same person,
+  or for an approved request of a household device. Another person in that
+  browser does not see whose device it was.
+- **One browser is one device per kind of page and per person.** Its admin
+  panel and its web app are two devices.
+- **The web app fills in the device it was** in the name field, with its room, as
+  the chosen one. The person taps Continue, or chooses another line. Nothing
+  is filled in over what somebody typed. When that device is online, the
+  question comes at Continue.
+- **The admin panel has no name step,** so it is the same device by itself. See
+  [signing in and out](../clients/web-admin.md#signing-in-and-out).
+- **A browser that is set up as another device is that one from then on.** A
+  browser that cleared its storage is not known, and its device is found by
+  its name.
+
 ## What is not signed in
 
 - **A device is saved only once it is signed in and set up** (decision 2826).
@@ -383,15 +405,16 @@ Signing in a device uses these messages, in the envelope of
   The server answers `signin.waiting` with the waiting token and the
   `match_number`, or `signin.approved` once an admin has approved it.
 - A device whose code was accepted, or that was approved, asks
-  `signin.devices_list`. The server answers `signin.devices` with the devices
-  it may take the place of, each with its key, name, room, form, when it was
-  registered and whether it is connected. Before that the answer is
-  `permission.denied`.
+  `signin.devices_list`, a browser with its `browser_key`. The server answers
+  `signin.devices` with the devices it may take the place of, each with its
+  key, name, room, form, when it was registered and whether it is connected.
+  `is_this_browser` marks those that the browser was. Before that the answer
+  is `permission.denied`.
 - It then sends `signin.register` with the kind of device, its name, its
   room and its capabilities. `existing_device` names the device whose place it
   takes, and `confirms_online_device` says that the person agreed to take it
-  while it is online. A household device also sends its waiting token. An admin panel
-  sends its `browser_key`. The app also says its form there: phone,
+  while it is online. A household device also sends its waiting token. A page in
+  a browser sends its `browser_key`. The app also says its form there: phone,
   tablet or desktop. The web app says that it is the web app, whatever it
   runs on, so it is never taken for a person's phone: by its form or by its
   capability `web_app`, and either way it is kept as the web app. The admin panel says

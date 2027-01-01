@@ -13,7 +13,10 @@ import type {
 import type { AppPlatform } from "../platform/platform";
 import { SetupProblem } from "./ownServer";
 
-type RegisteringDevice = Pick<AppPlatform, "capabilities" | "registrationForm">;
+type RegisteringDevice = Pick<
+  AppPlatform,
+  "capabilities" | "registrationForm" | "browserKey"
+>;
 
 /** Ask the server to mail a code. Resolves when it says the code was sent. */
 export async function requestCode(bridge: Bridge, email: string) {
@@ -162,6 +165,7 @@ async function registrationOf(
   device: RegisteringDevice,
   entry: Registration,
 ): Promise<Register> {
+  const browser_key = device.browserKey?.();
   return {
     kind: entry.kind,
     form: device.registrationForm(),
@@ -170,6 +174,7 @@ async function registrationOf(
     ...(entry.waitingToken ? { waiting_token: entry.waitingToken } : {}),
     ...(entry.existingDevice ? { existing_device: entry.existingDevice } : {}),
     ...(entry.confirmsOnlineDevice ? { confirms_online_device: true } : {}),
+    ...(browser_key ? { browser_key } : {}),
     capabilities: await capabilitiesAs(entry.kind, device),
   };
 }

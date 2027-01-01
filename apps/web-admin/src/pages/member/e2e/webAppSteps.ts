@@ -63,11 +63,15 @@ export async function confirmAction(
   await webApp.getByRole("button", { name: action }).click();
 }
 
-/** From the start of the set-up, as the admin's own device. */
+/**
+ * From the start of the set-up, as the admin's own device: a new one, or with
+ * `isKnown` the one that this browser was, which is filled in.
+ */
 export async function setUpAsPersonal(
   webApp: Page,
   server: TestServer,
   deviceName: string,
+  { isKnown = false } = {},
 ) {
   await webApp.getByRole("button", { name: "Get started" }).click();
   await expect(
@@ -81,7 +85,10 @@ export async function setUpAsPersonal(
   await webApp.getByRole("textbox", { name: "Code" }).focus();
   await webApp.keyboard.type(await server.mail.codeTo(ADMIN, before));
   await next(webApp);
-  await nameDevice(webApp, deviceName);
+  if (isKnown) {
+    await expect(webApp.getByLabel("Device name")).toHaveValue(deviceName);
+    await next(webApp);
+  } else await nameDevice(webApp, deviceName);
   // The last step: home has no voice of the admin.
   await expect(webApp.getByText(/^Teach .* your voice$/)).toBeVisible();
   await webApp.getByText("Not now", { exact: true }).click();

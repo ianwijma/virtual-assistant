@@ -128,9 +128,9 @@ async fn a_personal_device_that_is_set_up_again_is_the_same_device() {
 
     // Nothing is listed before the sign-in, and then only their own devices.
     let mut new = new_client(&server).await;
-    let _: PermissionDenied = new.ask(&ListExistingDevices {}).await;
+    let _: PermissionDenied = new.ask(&ListExistingDevices::default()).await;
     new.confirm_email(&sink, MEMBER).await;
-    let existing: ExistingDevices = new.ask(&ListExistingDevices {}).await;
+    let existing: ExistingDevices = new.ask(&ListExistingDevices::default()).await;
     assert_eq!(existing.devices.len(), 1, "{existing:?}");
     let listed = &existing.devices[0];
     assert_eq!(listed.device, first.device);
@@ -223,7 +223,7 @@ async fn an_old_credential_changes_nothing_of_the_device_once_it_is_replaced() {
         capabilities: Capabilities::default(),
     };
     let identity = &server.state.identity;
-    let taken = identity.take_device_place(&new, DeviceForm::Desktop, false);
+    let taken = identity.take_device_place(&new, DeviceForm::Desktop, None, false);
     assert!(taken.unwrap().is_ok());
     drop(held);
 
@@ -274,7 +274,7 @@ async fn a_place_that_cannot_be_taken_is_refused_and_the_person_chooses_again() 
         .await;
     let mut phone = new_client(&server).await;
     phone.confirm_email(&sink, MEMBER).await;
-    let existing: ExistingDevices = phone.ask(&ListExistingDevices {}).await;
+    let existing: ExistingDevices = phone.ask(&ListExistingDevices::default()).await;
     assert!(existing.devices.is_empty(), "{existing:?}");
     let register = personal_device(DeviceForm::Phone, "Phone");
     for other in [&of_admin, &of_household] {
@@ -316,10 +316,10 @@ async fn a_household_device_takes_a_place_again_until_its_hello_and_gives_it_bac
     // Nothing is listed while it waits.
     let mut new = new_client(&server).await;
     let waiting: WaitingForApproval = new.ask(&asks_to_join(&kitchen)).await;
-    let _: PermissionDenied = new.ask(&ListExistingDevices {}).await;
+    let _: PermissionDenied = new.ask(&ListExistingDevices::default()).await;
     admin.approve(waiting.match_number).await;
     new.expect::<JoinApproved>().await;
-    let existing: ExistingDevices = new.ask(&ListExistingDevices {}).await;
+    let existing: ExistingDevices = new.ask(&ListExistingDevices::default()).await;
     let names: Vec<&str> = existing
         .devices
         .iter()
@@ -343,7 +343,7 @@ async fn a_household_device_takes_a_place_again_until_its_hello_and_gives_it_bac
     // The answer was lost: with its token it is the same device again, and no other.
     let mut back = new_client(&server).await;
     let _: JoinApproved = back.ask(&asks_to_join(&register)).await;
-    let existing: ExistingDevices = back.ask(&ListExistingDevices {}).await;
+    let existing: ExistingDevices = back.ask(&ListExistingDevices::default()).await;
     assert_eq!(existing.devices.len(), 1);
     expect_not_available(&mut back, &in_place_of(&of_hall.device, register.clone())).await;
     let third: Granted = back.ask(&register).await;
@@ -433,6 +433,95 @@ async fn a_browser_stays_the_same_admin_panel_for_the_same_person() {
     server.shutdown().await;
 }
 
+/// The devices that are marked as the browser with this key.
+async fn of_this_browser(client: &mut TestClient, browser_key: &str) -> Vec<DeviceId> {
+    let list = ListExistingDevices {
+        browser_key: Some(browser_key.to_string()),
+    };
+    let existing: ExistingDevices = client.ask(&list).await;
+    existing
+        .devices
+        .into_iter()
+        .filter(|device| device.is_this_browser)
+        .map(|device| device.device)
+        .collect()
+}
+
+#[tokio::test]
+async fn a_web_app_finds_the_device_that_its_browser_was_and_the_person_chooses() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let (mut admin, _) = first_admin(&server, &sink).await;
+    server
+        .state
+        .assistants
+        .create(NewAssistant::default_household(
+            "Jeff",
+            "scripted",
+            "test-model",
+        ))
+        .unwrap();
+    admin.invite_person(MEMBER, Role::Member).await;
+    let key = "k".repeat(32);
+    let in_browser = |register: Register| Register {
+        browser_key: Some(key.clone()),
+        ..register
+    };
+    let web_app = in_browser(personal_device(DeviceForm::WebApp, "iPad"));
+
+    let mut tab = new_client(&server).await;
+    tab.confirm_email(&sink, MEMBER).await;
+    assert!(of_this_browser(&mut tab, &key).await.is_empty());
+    let first: Granted = tab.ask(&web_app).await;
+    // The admin panel in the same browser is a device of its own.
+    let (_panel, panel) = admin_panel(&server, &sink, MEMBER, &key).await;
+    assert_ne!(panel.device, first.device);
+
+    let mut again = new_client(&server).await;
+    again.confirm_email(&sink, MEMBER).await;
+    let found = of_this_browser(&mut again, &key).await;
+    assert_eq!(found.len(), 2, "{found:?}");
+    assert!(found.contains(&first.device) && found.contains(&panel.device));
+    assert!(
+        of_this_browser(&mut again, &"o".repeat(32))
+            .await
+            .is_empty()
+    );
+    assert!(of_this_browser(&mut again, "short").await.is_empty());
+    let back: Granted = again
+        .ask(&confirmed(in_place_of(&first.device, web_app.clone())))
+        .await;
+    assert_eq!(back.device, first.device);
+
+    // "Create new device" makes one, and the browser is that one from then on.
+    let mut other = new_client(&server).await;
+    other.confirm_email(&sink, MEMBER).await;
+    let second: Granted = other.ask(&web_app).await;
+    assert_ne!(second.device, first.device);
+    let mut last = new_client(&server).await;
+    last.confirm_email(&sink, MEMBER).await;
+    let found = of_this_browser(&mut last, &key).await;
+    assert!(found.contains(&second.device) && !found.contains(&first.device));
+
+    // The same browser as a household device: it sees no device of a person.
+    let hall = in_browser(household_device(DeviceForm::WebApp, "Hall"));
+    let mut page = new_client(&server).await;
+    let token = page.ask_and_get_approved(&mut admin, &hall).await;
+    assert!(of_this_browser(&mut page, &key).await.is_empty());
+    let of_hall: Granted = page
+        .ask(&Register {
+            waiting_token: Some(token),
+            ..hall.clone()
+        })
+        .await;
+    let mut page = new_client(&server).await;
+    page.ask_and_get_approved(&mut admin, &hall).await;
+    assert_eq!(of_this_browser(&mut page, &key).await, [of_hall.device]);
+
+    server.shutdown().await;
+}
+
 #[tokio::test]
 async fn an_admin_panel_becomes_the_new_device_and_its_browser_gets_another() {
     let folder = tempfile::tempdir().unwrap();
@@ -449,7 +538,7 @@ async fn an_admin_panel_becomes_the_new_device_and_its_browser_gets_another() {
     let _: PermissionDenied = hall.ask(&as_panel).await;
     let register = household_device(DeviceForm::Tablet, "Hall");
     let token = hall.ask_and_get_approved(&mut admin, &register).await;
-    let existing: ExistingDevices = hall.ask(&ListExistingDevices {}).await;
+    let existing: ExistingDevices = hall.ask(&ListExistingDevices::default()).await;
     assert!(existing.devices.is_empty(), "{existing:?}");
     let register = Register {
         waiting_token: Some(token),
@@ -459,7 +548,7 @@ async fn an_admin_panel_becomes_the_new_device_and_its_browser_gets_another() {
 
     let mut phone = new_client(&server).await;
     phone.confirm_email(&sink, MEMBER).await;
-    let existing: ExistingDevices = phone.ask(&ListExistingDevices {}).await;
+    let existing: ExistingDevices = phone.ask(&ListExistingDevices::default()).await;
     assert_eq!(existing.devices.len(), 1, "{existing:?}");
     assert_eq!(existing.devices[0].device, panel.device);
     assert_eq!(existing.devices[0].form, Some(DeviceForm::AdminPanel));

@@ -335,7 +335,11 @@ export type JoinApproved = {
  */
 waiting_token: string, };
 
-export type ListExistingDevices = Record<string, never>;
+export type ListExistingDevices = { 
+/**
+ * The key of the browser it is in, as in `signin.register`. Only a browser sends it.
+ */
+browser_key?: string, };
 
 export type ExistingDevice = { 
 /**
@@ -361,7 +365,12 @@ registered_at: Timestamp,
 /**
  * Whether it is connected now.
  */
-connected: boolean, };
+connected: boolean, 
+/**
+ * Whether it was registered in the browser whose key was sent. One browser can be
+ * several, each of another form. Absent means false.
+ */
+is_this_browser?: boolean, };
 
 export type ExistingDevices = { 
 /**
@@ -405,9 +414,10 @@ existing_device?: DeviceId,
  */
 confirms_online_device?: boolean, 
 /**
- * The random key a browser keeps for the admin panel, of at least 32 characters, so
- * that it stays the same device. It is no sign-in. Ignored for any other form, and
- * when it is shorter.
+ * The random key a browser keeps, of at least 32 characters, so that it stays the same
+ * device. Every page that signs in from a browser sends it. It is no sign-in. An admin
+ * panel gets its device back by it; any other form finds it with
+ * `signin.devices_list`. Ignored when it is shorter.
  */
 browser_key?: string, };
 

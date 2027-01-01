@@ -1,9 +1,10 @@
-import type {
-  Bridge,
-  MailSecurity,
-  Role,
-  SetupNeeded,
-  SetupRefusedReason,
+import {
+  type Bridge,
+  browserKey,
+  type MailSecurity,
+  type Role,
+  type SetupNeeded,
+  type SetupRefusedReason,
 } from "@heem/bridge";
 import { askWithLimit } from "@heem/screens/waits";
 import type { Place } from "../address";
@@ -108,28 +109,6 @@ export function browserName(userAgent: string): string {
   if (/Chrome\/|Chromium\//.test(userAgent)) return "Chrome";
   if (/Safari\//.test(userAgent)) return "Safari";
   return "Browser";
-}
-
-/** Where the browser keeps its key. A sign-out leaves it. */
-const BROWSER_KEY = "heem-admin-browser-key";
-
-/**
- * The random key that keeps this browser the same device, made once. It is no
- * sign-in, and is never logged. None without lasting storage.
- */
-function browserKey(): string | undefined {
-  try {
-    const kept = localStorage.getItem(BROWSER_KEY);
-    if (kept && kept.length >= 32) return kept;
-    const made = Array.from(
-      crypto.getRandomValues(new Uint8Array(32)),
-      (byte) => byte.toString(16).padStart(2, "0"),
-    ).join("");
-    localStorage.setItem(BROWSER_KEY, made);
-    return made;
-  } catch {
-    return undefined;
-  }
 }
 
 /**

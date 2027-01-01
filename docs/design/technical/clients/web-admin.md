@@ -130,7 +130,9 @@ costs what was typed.
   newest tab stays signed in. The key is no sign-in: it counts only after a
   code, a link or Google was accepted for the same person, so who steals it
   gets nothing with it. Another person in the same browser gets a device of
-  their own. A browser that cleared its storage is a new device.
+  their own. A browser that cleared its storage is a new device. The web app
+  uses the same key. See
+  [a browser is known again](../server/pairing.md#a-browser-is-known-again).
 - **The admin panels from before this are removed once,** at the update, as no
   browser can be matched to them (decision 2862). Everyone signs in to the
   panel once more.

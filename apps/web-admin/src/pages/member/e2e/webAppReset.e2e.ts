@@ -63,6 +63,15 @@ test("a personal browser is signed out, and reset without home", async ({
       await expect(heading(webApp, "Hello")).toBeVisible();
     });
 
+    await test.step("signed in again as the same device", async () => {
+      await setUpAsPersonal(webApp, server, "Laptop", { isKnown: true });
+      await expect
+        .poll(() => devicesNamed(panel, "Laptop"))
+        .toMatchObject([{ connected: true }]);
+      await confirm(webApp, "Sign out", "Sign out");
+      await expect(heading(webApp, "Hello")).toBeVisible();
+    });
+
     await test.step("reset while the server is stopped", async () => {
       await setUpAsPersonal(webApp, server, "Old laptop");
       await webApp.reload();

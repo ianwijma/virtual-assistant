@@ -9,6 +9,7 @@ use heem_protocol::session::Capabilities;
 use heem_protocol::signin::{DeviceForm, DeviceKind, ExistingDevice, RefusedReason};
 use rusqlite::{OptionalExtension, Row, params};
 
+use super::browser_devices::keep_browser;
 use super::secrets::{hash_browser_key, hash_credential, new_credential};
 use super::{Identity, form_from_text};
 use crate::db::devices::{DeviceAccess, Devices};
@@ -82,7 +83,10 @@ fn end_links_of(c: &rusqlite::Connection, device: &DeviceId) -> rusqlite::Result
 
 /// Another installation becomes this device: forget what the earlier one made, and how far
 /// it had stored the logs and the shared histories. The next one has nothing yet.
-fn forget_installation(c: &rusqlite::Connection, device: &DeviceId) -> rusqlite::Result<()> {
+pub(super) fn forget_installation(
+    c: &rusqlite::Connection,
+    device: &DeviceId,
+) -> rusqlite::Result<()> {
     end_links_of(c, device)?;
     c.execute("DELETE FROM positions WHERE device = ?1", [&device.0])?;
     c.execute(
@@ -94,14 +98,16 @@ fn forget_installation(c: &rusqlite::Connection, device: &DeviceId) -> rusqlite:
 
 /// Let what is being set up take the place of the device `new.id`: that device keeps its id
 /// and everything that is stored for it, and gets this name, room, form, capabilities and
-/// credential. An admin panel becomes what is being set up, and its browser gets another
-/// device at its next sign-in. Refused when it is not there, is removed or is of another
-/// kind or person, when an admin panel is being set up, and then when
-/// `is_online_unconfirmed`. In a transaction, which is committed only when it is not refused.
+/// credential. It is the browser with `browser_key` from then on, and the browser it was
+/// before gets another device. An admin panel becomes what is being set up. Refused when it
+/// is not there, is removed or is of another kind or person, when an admin panel is being
+/// set up, and then when `is_online_unconfirmed`. In a transaction, which is committed only
+/// when it is not refused.
 fn take_place(
     c: &rusqlite::Connection,
     new: &NewDevice,
     form: DeviceForm,
+    browser_key: Option<&str>,
     is_online_unconfirmed: bool,
     credential: &Credential,
     now: i64,
@@ -128,14 +134,25 @@ fn take_place(
     if is_online_unconfirmed {
         return Ok(Err(RefusedReason::DeviceIsOnline));
     }
-    c.execute(
-        "DELETE FROM admin_panel_browsers WHERE device_id = ?1",
-        [&new.id.0],
-    )?;
     super::rooms::put_device_in_room(c, &new.id.0, room_to_store(new.room.as_deref()), now)?;
     super::device_forms::put_device_form(c, &new.id, form, now)?;
+    keep_browser(c, &new.id, browser_key, now)?;
     forget_installation(c, &new.id)?;
     Ok(Ok(()))
+}
+
+/// Sign a device in again with this credential: the earlier one stops working, and all else
+/// stays as it is.
+pub(super) fn sign_in_again(
+    c: &rusqlite::Connection,
+    device: &DeviceId,
+    credential: &Credential,
+) -> rusqlite::Result<()> {
+    c.execute(
+        "UPDATE devices SET credential_hash = ?2, signed_out_at = NULL WHERE device_id = ?1",
+        params![device.0, hash_credential(credential)],
+    )?;
+    Ok(())
 }
 
 /// Cancel a device's credential for good. Whether it was not revoked yet. In a transaction,
@@ -164,7 +181,7 @@ fn capabilities_text(capabilities: &Capabilities) -> rusqlite::Result<String> {
         .map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))
 }
 
-fn insert_device(
+pub(super) fn insert_device(
     c: &rusqlite::Connection,
     device: &NewDevice,
     credential: &Credential,
@@ -270,18 +287,27 @@ impl Identity {
     /// Let what is being set up take the place of the device `new.id`, in one transaction,
     /// with a fresh credential: the old one stops working. Refused, and nothing changed,
     /// when that device cannot be taken, or when it is online and nobody confirmed that it
-    /// may be taken then (`is_online_unconfirmed`).
+    /// may be taken then (`is_online_unconfirmed`). `browser_key` is of the browser it is in.
     pub fn take_device_place(
         &self,
         new: &NewDevice,
         form: DeviceForm,
+        browser_key: Option<&str>,
         is_online_unconfirmed: bool,
     ) -> Result<Result<Credential, RefusedReason>, PortError> {
         let credential = new_credential();
         let now = self.clock.now().0;
         self.db.with(|c| {
             let tx = c.transaction()?;
-            let taken = take_place(&tx, new, form, is_online_unconfirmed, &credential, now)?;
+            let taken = take_place(
+                &tx,
+                new,
+                form,
+                browser_key,
+                is_online_unconfirmed,
+                &credential,
+                now,
+            )?;
             if let Err(reason) = taken {
                 return Ok(Err(reason));
             }
@@ -301,6 +327,7 @@ impl Identity {
         request: &WaitingRequest,
         mut new: NewDevice,
         existing: Option<DeviceId>,
+        browser_key: Option<&str>,
         is_online_unconfirmed: bool,
     ) -> Result<Result<(DeviceId, Credential), RefusedReason>, PortError> {
         if let (Some(became), Some(existing)) = (&request.registered_device, &existing)
@@ -316,7 +343,8 @@ impl Identity {
             let tx = c.transaction()?;
             if let Some(place) = place {
                 new.id = place;
-                let taken = take_place(&tx, &new, request.form, must_ask, &credential, now)?;
+                let form = request.form;
+                let taken = take_place(&tx, &new, form, browser_key, must_ask, &credential, now)?;
                 if let Err(reason) = taken {
                     return Ok(Err(reason));
                 }
@@ -330,6 +358,7 @@ impl Identity {
                 new.id = request.device.clone();
                 insert_device(&tx, &new, &credential, now)?;
                 super::device_forms::put_device_form(&tx, &new.id, request.form, now)?;
+                keep_browser(&tx, &new.id, browser_key, now)?;
             }
             tx.execute(
                 "UPDATE waiting_devices SET registered_device_id = ?2 WHERE device_id = ?1",
@@ -363,66 +392,15 @@ impl Identity {
         })
     }
 
-    /// Sign a person in to the admin panel of a browser, which the key it keeps tells
-    /// apart. The same person in the same browser gets the same device, with a fresh
-    /// credential and the name and the room it has; the earlier credential stops working.
-    /// Anybody else, and a browser whose device was removed or became another device, gets a
-    /// new one. Call it only once the sign-in of that person was accepted: the key proves nothing.
-    pub fn register_admin_panel(
-        &self,
-        new: NewDevice,
-        person: &PersonId,
-        browser_key: &str,
-    ) -> Result<(DeviceId, Credential), PortError> {
-        let credential = new_credential();
-        let key_hash = hash_browser_key(browser_key);
-        let now = self.clock.now().0;
-        self.db.with(|c| {
-            let tx = c.transaction()?;
-            let known: Option<String> = tx
-                .query_row(
-                    "SELECT b.device_id FROM admin_panel_browsers b
-                     JOIN devices d ON d.device_id = b.device_id
-                     WHERE b.browser_key_hash = ?1 AND b.person_id = ?2
-                       AND d.revoked_at IS NULL",
-                    params![key_hash, person.0],
-                    |row| row.get(0),
-                )
-                .optional()?;
-            let device = if let Some(known) = known {
-                let device = DeviceId(known);
-                tx.execute(
-                    "UPDATE devices SET credential_hash = ?2, signed_out_at = NULL
-                     WHERE device_id = ?1",
-                    params![device.0, hash_credential(&credential)],
-                )?;
-                forget_installation(&tx, &device)?;
-                device
-            } else {
-                insert_device(&tx, &new, &credential, now)?;
-                tx.execute(
-                    "INSERT INTO admin_panel_browsers
-                         (browser_key_hash, person_id, device_id, created_at)
-                     VALUES (?1, ?2, ?3, ?4)
-                     ON CONFLICT (browser_key_hash, person_id) DO UPDATE
-                     SET device_id = excluded.device_id, created_at = excluded.created_at",
-                    params![key_hash, person.0, new.id.0, now],
-                )?;
-                new.id
-            };
-            super::device_forms::put_device_form(&tx, &device, DeviceForm::AdminPanel, now)?;
-            tx.commit()?;
-            Ok((device, credential))
-        })
-    }
-
     /// The devices that a device being set up may take the place of, by name: the personal
     /// devices of `person`, with their admin panels, or the household devices without one.
-    /// No removed device. `connected` says which of them are online.
+    /// No removed device. `connected` says which of them are online, and `browser_key` which
+    /// of them are in the browser that asks.
     pub fn existing_devices(
         &self,
         person: Option<&PersonId>,
         connected: &BTreeSet<DeviceId>,
+        browser_key: Option<&str>,
     ) -> Result<Vec<ExistingDevice>, PortError> {
         let kind = match person {
             Some(_) => DeviceKind::Personal,
@@ -430,8 +408,11 @@ impl Identity {
         };
         self.db.with(|c| {
             let mut statement = c.prepare(
-                "SELECT d.device_id, d.device_name, r.room_name, f.device_form, d.registered_at
+                "SELECT d.device_id, d.device_name, r.room_name, f.device_form, d.registered_at,
+                        b.device_id IS NOT NULL
                  FROM devices d
+                 LEFT JOIN browser_devices b ON b.device_id = d.device_id
+                     AND b.browser_key_hash = ?3
                  LEFT JOIN device_forms f ON f.device_id = d.device_id
                  LEFT JOIN device_rooms dr ON dr.device_id = d.device_id
                  LEFT JOIN rooms r ON r.room_id = dr.room_id
@@ -440,7 +421,11 @@ impl Identity {
             )?;
             statement
                 .query_map(
-                    params![kind_text(kind), person.map(|person| &person.0)],
+                    params![
+                        kind_text(kind),
+                        person.map(|person| &person.0),
+                        browser_key.map(hash_browser_key)
+                    ],
                     |row| {
                         let device = DeviceId(row.get(0)?);
                         let form: Option<String> = row.get(3)?;
@@ -451,6 +436,7 @@ impl Identity {
                             room_name: row.get(2)?,
                             form: form.as_deref().and_then(form_from_text),
                             registered_at: Timestamp(row.get(4)?),
+                            is_this_browser: row.get(5)?,
                         })
                     },
                 )?
@@ -669,7 +655,8 @@ mod tests {
         })
         .unwrap();
 
-        let take = |new: NewDevice, form| identity.take_device_place(&new, form, false).unwrap();
+        let take =
+            |new: NewDevice, form| identity.take_device_place(&new, form, None, false).unwrap();
         let web_app = DeviceForm::WebApp;
         let not_available = Err(RefusedReason::DeviceNotAvailable);
         for other in [
@@ -686,7 +673,7 @@ mod tests {
         assert!(identity.sign_out_device(&phone).unwrap());
         assert_eq!(identity.device_by_id(&phone).unwrap(), None);
         let existing = identity
-            .existing_devices(Some(&ann), &BTreeSet::new())
+            .existing_devices(Some(&ann), &BTreeSet::new(), None)
             .unwrap();
         let listed: Vec<&str> = existing.iter().map(|one| one.device.0.as_str()).collect();
         assert_eq!(listed, ["panel", "phone"]);

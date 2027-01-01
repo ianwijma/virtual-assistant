@@ -20,8 +20,9 @@ type OnlineQuestion = {
 
 /**
  * The last pane: the device's name and its room. The name field searches the
- * existing devices, whose place this one can take. Continue registers the
- * device. An admin approved a household device before this.
+ * existing devices, whose place this one can take. A browser that was one of
+ * them before has it chosen already. Continue registers the device. An admin
+ * approved a household device before this.
  */
 export function DevicePane(props: {
   bridge: Bridge;
@@ -63,10 +64,22 @@ export function DevicePane(props: {
   const [rooms, setRooms] = useState<string[]>([]);
   const pendingRooms = useRef<Promise<string[] | null>>(Promise.resolve(null));
   const isShown = useRef(true);
+  // The person typed or chose something, so nothing is filled in for them.
+  const isTouched = useRef(walk);
   const readDevices = useCallback(async () => {
-    const found = await findExistingDevices(bridge);
-    if (found && isShown.current) setDevices(found);
-  }, [bridge]);
+    const found = await findExistingDevices(bridge, platform.browserKey?.());
+    if (!found || !isShown.current) return;
+    setDevices(found);
+    // The admin panel of this browser is another device than its web app.
+    const form = platform.registrationForm();
+    const same = found.find((one) => one.is_this_browser && one.form === form);
+    if (!same || isTouched.current) return;
+    isTouched.current = true;
+    setDeviceName(same.device_name);
+    setRoom(same.room_name ?? "");
+    // When it is online, home says so at Continue, and it is asked about then.
+    setChoice({ kind: "existing", device: same });
+  }, [bridge, platform]);
   const readRooms = useCallback(() => {
     const pending = findRooms(bridge);
     pendingRooms.current = pending;
@@ -91,7 +104,12 @@ export function DevicePane(props: {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
 
+  const typeRoom = (name: string) => {
+    isTouched.current = true;
+    setRoom(name);
+  };
   const typeName = (name: string) => {
+    isTouched.current = true;
     // The room that came with the device goes with it, unless it was changed.
     if (choice?.kind === "existing" && room === (choice.device.room_name ?? ""))
       setRoom("");
@@ -102,6 +120,7 @@ export function DevicePane(props: {
   // What the fields held before an existing device was chosen.
   const before = useRef({ name: "", room: "" });
   const choose = (chosen: DeviceChoice) => {
+    isTouched.current = true;
     setProblem("");
     if (chosen.kind === "new") {
       setChoice(chosen);
@@ -214,7 +233,7 @@ export function DevicePane(props: {
         <RoomField
           rooms={rooms}
           value={room}
-          onValueChange={setRoom}
+          onValueChange={typeRoom}
           openAtStart={roomsWalk}
           readOnly={busy}
         />

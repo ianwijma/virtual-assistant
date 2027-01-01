@@ -1,5 +1,6 @@
 //! Who is who: people, their roles, their devices, and what each may do.
 
+mod browser_devices;
 mod clock;
 mod device_forms;
 mod devices;

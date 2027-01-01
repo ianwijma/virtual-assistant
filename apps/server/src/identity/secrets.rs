@@ -34,7 +34,7 @@ pub fn random_below(limit: usize) -> usize {
     u32::from_le_bytes(random_bytes::<4>()) as usize % limit
 }
 
-/// The SHA-256 of the key a browser keeps for the admin panel, as lowercase hex.
+/// The SHA-256 of the key that a browser keeps to stay the same device, as lowercase hex.
 pub fn hash_browser_key(browser_key: &str) -> String {
     hex(&Sha256::digest(browser_key.as_bytes()))
 }

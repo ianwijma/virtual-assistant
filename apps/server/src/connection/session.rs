@@ -1133,7 +1133,11 @@ impl Session {
                 }
             }
             ListRooms::TYPE => self.on_list_rooms(re).await?,
-            ListExistingDevices::TYPE => self.on_list_existing_devices(re).await?,
+            ListExistingDevices::TYPE => {
+                if let Some(Ok(list)) = envelope.decode::<ListExistingDevices>() {
+                    self.on_list_existing_devices(re, list).await?;
+                }
+            }
             AskToJoin::TYPE => {
                 if let Some(Ok(ask)) = envelope.decode::<AskToJoin>() {
                     self.on_ask_to_join(re, ask).await?;
@@ -3243,8 +3247,13 @@ impl Session {
     }
 
     /// The devices that the device being set up may take the place of.
-    async fn on_list_existing_devices(&mut self, re: MessageId) -> Result<(), PortError> {
+    async fn on_list_existing_devices(
+        &mut self,
+        re: MessageId,
+        list: ListExistingDevices,
+    ) -> Result<(), PortError> {
         let set_up_for = self.set_up_for().await?;
+        let browser_key = usable_browser_key(list.browser_key.as_deref());
         let identity = &self.state.identity;
         let connected = self.state.connections.connected_devices();
         let devices = match set_up_for {
@@ -3253,10 +3262,10 @@ impl Session {
                 return Ok(());
             }
             Some(SetUpFor::Person(person)) => {
-                identity.existing_devices(Some(&person), &connected)?
+                identity.existing_devices(Some(&person), &connected, browser_key)?
             }
             Some(SetUpFor::Household(request)) => {
-                let mut devices = identity.existing_devices(None, &connected)?;
+                let mut devices = identity.existing_devices(None, &connected, browser_key)?;
                 // It registered already and lost the answer: it stays what it became then.
                 if let Some(became) = &request.registered_device {
                     devices.retain(|one| request.took_a_place() && &one.device == became);
@@ -3523,6 +3532,7 @@ impl Session {
                 &request,
                 new,
                 register.existing_device,
+                usable_browser_key(register.browser_key.as_deref()),
                 is_online_unconfirmed,
             )
         });
@@ -3607,20 +3617,18 @@ impl Session {
             room: register.room,
             capabilities: register.capabilities.clone(),
         };
-        let browser_key = register.browser_key.filter(|key| {
-            register.form == DeviceForm::AdminPanel && key.chars().count() >= SHORTEST_BROWSER_KEY
-        });
+        let form = register.form;
+        let browser_key = usable_browser_key(register.browser_key.as_deref());
         let identity = &self.state.identity;
         let write = || {
             if let Some(existing) = register.existing_device {
                 new.id = existing;
                 let taken =
-                    identity.take_device_place(&new, register.form, is_online_unconfirmed)?;
+                    identity.take_device_place(&new, form, browser_key, is_online_unconfirmed)?;
                 return Ok(taken.map(|credential| (new.id, credential)));
             }
             if let Some(browser_key) = browser_key {
-                let registered = identity.register_admin_panel(new, &person.id, &browser_key)?;
-                return Ok(Ok(registered));
+                return Ok(Ok(identity.register_in_browser(new, form, browser_key)?));
             }
             let device = new.id.clone();
             Ok(Ok((device, identity.register_device(new)?)))
@@ -4290,6 +4298,11 @@ fn household_token(register: &Register) -> Option<&String> {
         DeviceKind::Household => register.waiting_token.as_ref(),
         DeviceKind::Personal => None,
     }
+}
+
+/// The key of a browser when it is long enough to be used.
+fn usable_browser_key(browser_key: Option<&str>) -> Option<&str> {
+    browser_key.filter(|key| key.chars().count() >= SHORTEST_BROWSER_KEY)
 }
 
 /// The reason given to a connection that is not a registered device.

@@ -121,9 +121,13 @@ impl Message for JoinApproved {
 
 /// Device to server: which devices it may take the place of. Only after an accepted
 /// personal sign-in or for an approved request to join; `permission.denied` before that.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
-#[ts(type = "Record<string, never>")]
-pub struct ListExistingDevices {}
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, TS)]
+pub struct ListExistingDevices {
+    /// The key of the browser it is in, as in `signin.register`. Only a browser sends it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub browser_key: Option<String>,
+}
 
 impl Message for ListExistingDevices {
     const TYPE: &'static str = "signin.devices_list";
@@ -148,6 +152,11 @@ pub struct ExistingDevice {
     pub registered_at: Timestamp,
     /// Whether it is connected now.
     pub connected: bool,
+    /// Whether it was registered in the browser whose key was sent. One browser can be
+    /// several, each of another form. Absent means false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub is_this_browser: bool,
 }
 
 /// Server to device: the devices it may take the place of, by name.
@@ -190,9 +199,10 @@ pub struct Register {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(as = "Option<bool>", optional)]
     pub confirms_online_device: bool,
-    /// The random key a browser keeps for the admin panel, of at least 32 characters, so
-    /// that it stays the same device. It is no sign-in. Ignored for any other form, and
-    /// when it is shorter.
+    /// The random key a browser keeps, of at least 32 characters, so that it stays the same
+    /// device. Every page that signs in from a browser sends it. It is no sign-in. An admin
+    /// panel gets its device back by it; any other form finds it with
+    /// `signin.devices_list`. Ignored when it is shorter.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub browser_key: Option<String>,

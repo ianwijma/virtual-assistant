@@ -250,7 +250,7 @@ mod tests {
             |identity, phone| assert!(identity.sign_out_device(&phone.id).unwrap()),
             |identity, phone| assert!(identity.revoke_device(&phone.id).unwrap()),
             |identity, phone| {
-                let taken = identity.take_device_place(&phone, DeviceForm::Phone, false);
+                let taken = identity.take_device_place(&phone, DeviceForm::Phone, None, false);
                 assert!(taken.unwrap().is_ok());
             },
         ];

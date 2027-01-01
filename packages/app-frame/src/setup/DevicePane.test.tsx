@@ -51,8 +51,11 @@ const listed = [
 
 type Answer = [type: string, body: object];
 
-/** The pane on a home with these answers, which can change. */
-async function openPane(changed: Record<string, Answer> = {}) {
+/** The pane on a home with these answers, which can change, on this device. */
+async function openPane(
+  changed: Record<string, Answer> = {},
+  parts?: Parameters<typeof onDevice>[0],
+) {
   const answers: Record<string, Answer> = {
     "signin.devices_list": ["signin.devices", { devices: listed }],
     "rooms.list": [
@@ -77,7 +80,7 @@ async function openPane(changed: Record<string, Answer> = {}) {
         kind="personal"
         onGranted={onGranted}
       />,
-      { wrapper: onDevice() },
+      { wrapper: onDevice(parts) },
     );
   });
   return {
@@ -245,6 +248,88 @@ test("a device that is gone by now is chosen again, from a new list", async () =
   expect(canContinue()).toBe(false);
   fireEvent.click(nameField());
   expect(lines()).toHaveLength(1);
+});
+
+const inBrowser = {
+  registrationForm: () => "web_app" as const,
+  browserKey: () => "key-of-this-browser",
+};
+/** What this browser was: its admin panel, and its web app. */
+const ofThisBrowser = (connected: boolean): Record<string, Answer> => ({
+  "signin.devices_list": [
+    "signin.devices",
+    {
+      devices: [
+        { ...device("p", "Chrome", undefined), form: "admin_panel" },
+        { ...device("w", "iPad", "Kitchen", connected), form: "web_app" },
+        ...listed,
+      ].map((one) => ({
+        ...one,
+        is_this_browser: one.device === "p" || one.device === "w",
+      })),
+    },
+  ],
+});
+
+test("a browser that was a device before has it chosen already", async () => {
+  const { bodiesOf } = await openPane(ofThisBrowser(false), inBrowser);
+  expect(nameField().value).toBe("iPad");
+  expect(roomField().value).toBe("Kitchen");
+  await press("Continue");
+  const browser_key = "key-of-this-browser";
+  expect(bodiesOf("signin.devices_list")).toEqual([{ browser_key }]);
+  expect(bodiesOf("signin.register")).toMatchObject([
+    { name: "iPad", room: "Kitchen", existing_device: "w", browser_key },
+  ]);
+});
+
+test("the device that was filled in can be changed, and is asked about when it is online", async () => {
+  const { bodiesOf } = await openPane(
+    {
+      ...ofThisBrowser(true),
+      "signin.register": ["signin.refused", { reason: "device_is_online" }],
+    },
+    inBrowser,
+  );
+  expect(screen.queryByText("Use iPad here?")).toBeNull();
+  await press("Continue");
+  expect(screen.getByText("Use iPad here?")).toBeTruthy();
+  await press("Cancel");
+  // It is not filled in a second time.
+  expect(nameField().value).toBe("");
+  expect(roomField().value).toBe("");
+  type("Desk");
+  choose(/Create new device/);
+  await press("Continue");
+  expect(bodiesOf("signin.register")[1]).not.toHaveProperty("existing_device");
+});
+
+test("nothing is filled in over what was typed before the list came", async () => {
+  let arrive = () => {};
+  const late = new Promise<void>((resolve) => {
+    arrive = resolve;
+  });
+  const [answered, body] = ofThisBrowser(false)["signin.devices_list"] ?? [];
+  const request = async (asked: string) => {
+    if (asked !== "signin.devices_list") return { type: "error", body: {} };
+    await late;
+    return { type: answered, body };
+  };
+  render(
+    <DevicePane
+      bridge={{ request, on: () => () => {} } as unknown as Bridge}
+      step={3}
+      steps={4}
+      walk={false}
+      kind="personal"
+      onGranted={() => {}}
+    />,
+    { wrapper: onDevice(inBrowser) },
+  );
+  type("De");
+  await act(async () => arrive());
+  expect(nameField().value).toBe("De");
+  expect(canContinue()).toBe(false);
 });
 
 test("without a list a new device can still be made", async () => {

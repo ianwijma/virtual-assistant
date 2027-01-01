@@ -12,15 +12,19 @@ export type DeviceChoice =
 
 /**
  * The devices whose place this one may take, asked from the server. A person's
- * own device gets their admin panels too, a household device none. Any other
- * answer or a failed request gives no list (`null`): a new device can still be
- * made.
+ * own device gets their admin panels too, a household device none. With the key
+ * of a browser the devices that it was are marked. Any other answer or a failed
+ * request gives no list (`null`): a new device can still be made.
  */
 export async function findExistingDevices(
   bridge: Bridge,
+  browser_key?: string,
 ): Promise<ExistingDevice[] | null> {
   try {
-    const answer = await bridge.request("signin.devices_list", {});
+    const answer = await bridge.request(
+      "signin.devices_list",
+      browser_key ? { browser_key } : {},
+    );
     if (answer.type !== "signin.devices") return null;
     return (answer.body as { devices: ExistingDevice[] }).devices;
   } catch {
