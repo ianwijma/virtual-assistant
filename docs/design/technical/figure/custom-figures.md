@@ -2,14 +2,14 @@
 
 How a household adds a figure of its own, where it is kept and who can use
 it. Part of [the figure framework](README.md). What is in the file is in
-[the figure file format](figure-format.md).
+[the figure file format](figure-format.md), and how the pages look is in
+[the admin panel](../../visual/admin-panel.md#figures-and-voices).
 
-Status: a proposal, written for the owner to review. The owner decided on 2
-January 2027 that custom figures come, that they are shared with the
-household by default, and that they get a page of their own in the admin
-panel. The rest is proposed.
+Status: agreed by the owner on 2 January 2027. Nothing here is built yet.
+The names of the tables and the messages are reviewed in the pull request
+that builds them.
 
-## Proposal: how a figure is added
+## How a figure is added
 
 ```text
  admin's browser                    server                        devices
@@ -22,13 +22,15 @@ panel. The rest is proposed.
                       ── picture ▶  keep it                       by its hash
 ```
 
-1. **The admin chooses a file** on the page "Figures": `.vfigure` or `.vrm`,
-   at most 50 MB.
+1. **The admin chooses a `.vfigure` file** on the page "Figures", at most
+   50 MB.
 2. **The server checks it** with the same `figure-check` that the makers of
    figures use. Nothing is kept yet: the file waits in a folder for an hour
    at most.
-3. **The admin sees the figure move,** drawn by the figure view of every
-   client, with its name, author, licence, looks and tags.
+3. **The admin reviews it:** the figure moves, drawn by the figure view of
+   every client. The page shows its name, author, licence, looks, and every
+   tag with the text the AI model gets. Each tag can be played, and switched
+   off.
 4. **On Add the server keeps it.** It packs the figure again in its own
    form: an id of its own, only the files the manifest names, stored without
    compression. So a device needs no change, and a file that came in is
@@ -36,35 +38,35 @@ panel. The rest is proposed.
 5. **The browser makes the still pictures** that are missing, with the same
    figure view, and sends them along.
 
-**A newer version** is added on the page of the figure with "Replace". The
-assistants keep it, and the devices fetch the new one by its hash. A look
-that no longer exists falls back to the first.
+**A newer version** is added on the page of the figure with "Replace", with
+the same review. The assistants keep it, and the devices fetch the new one
+by its hash. A look that no longer exists falls back to the first. A tag
+that was switched off stays off.
 
-## Proposal: who can use it
+## Who can use it
 
 - **Every figure is for the whole household.** Each assistant can have it,
   also a member's own.
 - **Only an admin adds, replaces and removes a figure.** A member chooses
-  one for their own assistant, as now.
-- **A figure never leaves the household.** This stays as it is in
-  [character control](../voice/character-control.md#importing-a-figure).
-- **The earlier text changes:** a figure is no longer kept with the
-  assistant it belongs to.
+  one for their own assistant.
+- **A figure never leaves the household,** and the project never publishes
+  it.
 
 **Removing one** names the assistants that use it and asks first. Those
-assistants then show the sound wave, as an assistant without a figure does.
+assistants then show the sound wave, until somebody chooses another figure.
 The three figures that come with Heem cannot be removed.
 
-## Proposal: the checks
+## The checks
 
 An error refuses the file and says what to do. A warning is shown, and the
-admin decides.
+admin decides. These are added to what
+[the check tool](figure-data.md#the-check-tool) checks for every figure.
 
 | Area | Error | Warning |
 |---|---|---|
-| File | Over 50 MB; over 200 MB unpacked; over 500 files; a path that leaves the folder; the same name twice | |
+| File | Not a `.vfigure` file; over 50 MB; over 200 MB unpacked; over 500 files; a path that leaves the folder; the same name twice | |
 | Manifest | A required field is missing; a newer `format`; a file it names is not there | A file that nothing names. It is left out |
-| Model | Not VRM 1.0; a required bone is missing; compressed in a way we cannot read (Draco, meshopt, KTX2) | No `blink`, no `aa` for the mouth; over the budget of 10,000 triangles; a texture over 2,048 pixels |
+| Model | Not VRM 1.0; a required bone is missing; no `aa` for the mouth, or no `blink`; compressed in a way we cannot read (Draco, meshopt, KTX2) | Over the budget of 10,000 triangles; a texture over 2,048 pixels |
 | Tags | Over 20; a text is missing or too long; a system name; something it plays is not there | |
 | Licence | | The terms do not allow this use, or the file and the model disagree. The admin confirms, and that is kept |
 
@@ -78,18 +80,14 @@ admin decides.
   comes in. The number of nodes in a model is capped, since reading one
   today takes time that grows with its square.
 
-## Proposal: VRM 0.x
+**A model of the older kind, VRM 0.x, is refused at first.** The page says
+"This is a VRM 0.x model. Export it as VRM 1.0 and try again." VRoid Studio
+writes both. Later such a model is drawn as it is, without converting:
+three-vrm already reads it, and our side then has to find its bones and turn
+its clips around. No library was found that converts one outside Unity and
+Blender.
 
-Many older models are VRM 0.x. An earlier decision converts them when they
-are added. The research found no library that does this outside Unity and
-Blender, and writing one means redoing axes, springs and materials.
-
-- **First: VRM 1.0 only.** A 0.x file gets the message "This is a VRM 0.x
-  model. Export it as VRM 1.0 and try again." VRoid Studio writes both.
-- **Later: a 0.x model is drawn as it is.** three-vrm already reads it. Our
-  side then has to find its bones and turn its clips around.
-
-## Proposal: how it is kept
+## How it is kept
 
 Like the pictures of a [wallpaper gallery](../server/wallpapers.md): the
 bytes in a file of the data folder, a row in a table.
@@ -107,6 +105,10 @@ bytes in a file of the data folder, a row in a table.
 | `added_by_person_id`, `added_at` | Who, and when |
 | `terms_confirmed_by_person_id` | Who confirmed the terms. Empty when nothing had to be confirmed |
 
+**`household_figure_hidden_tags`:** one row for each tag an admin switched
+off: `figure_id`, `tag_name`. The AI model is not told such a tag. It can be
+switched on again on the page of the figure.
+
 - **The tags and looks are not copied into tables.** They are read from the
   package when the server starts and when one is added, and kept in memory.
 - **The catalog of figures** holds the three that come with Heem and the
@@ -119,8 +121,8 @@ bytes in a file of the data folder, a row in a table.
 | Message | What it does |
 |---|---|
 | `admin.list_figures` | Every figure: id, name, hash, looks with their labels, tags, author, licence, the assistants that use it |
-| `admin.add_figure` | Keeps a checked upload |
-| `admin.rename_figure`, `admin.remove_figure` | As they say |
+| `admin.add_figure` | Keeps a checked upload, with the tags that are switched off |
+| `admin.change_figure`, `admin.remove_figure` | Another name or other tags switched off; removing |
 
 | Address | What it does |
 |---|---|
@@ -151,16 +153,11 @@ Assumed:
 
 ## Later
 
-- A switch for each tag, and a page to change its texts.
+- A page to change the texts of a tag.
 - VRM 0.x models.
 - Walking, and a reaction to events such as a notification.
 - Compressed textures and models.
 
 ## Open questions
 
-They are in [the open questions](../../../open-questions.md#your-own-assistant-figures-and-voices),
-with suggested answers:
-
-- Agree to the proposal for adding and keeping figures.
-- Is VRM 0.x refused at first, and later drawn as it is?
-- What happens to an assistant whose figure is removed?
+None at the moment.

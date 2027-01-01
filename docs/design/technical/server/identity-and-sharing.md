@@ -325,8 +325,8 @@ The first rules of the permission check:
   The household's assistants are the exception to the reading: a member
   does not see them, only their own (see the admin panel,
   [web admin](../clients/web-admin.md#signing-in-and-out)). The server
-  also refuses a member the People list, the AI providers, Speech and AI
-  command-line tool pages, Feedback and all logs. A member sees the
+  also refuses a member the People list, the AI providers, Talking,
+  Listening and AI command-line tool pages, Feedback and all logs. A member sees the
   galleries read-only, may add pictures to a wallpaper gallery for which
   an admin allows it, and may remove a picture they added themselves. A
   member changes no gallery

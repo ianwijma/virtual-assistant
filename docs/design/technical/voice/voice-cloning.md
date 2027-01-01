@@ -2,14 +2,14 @@
 
 How a household makes a voice from recordings, at ElevenLabs or Cartesia,
 and gives it to an assistant. Part of [the voice design](README.md). How a
-cloud voice speaks is in [text to speech](text-to-speech.md#cloud-voices).
+cloud voice speaks is in [text to speech](text-to-speech.md#cloud-voices),
+and how the pages look is in
+[the admin panel](../../visual/admin-panel.md#figures-and-voices).
 
-Status: a proposal, written for the owner to review. The owner decided on 2
-January 2027 that voices can be cloned in the admin panel at both companies,
-and that a cloned voice is shared with the household by default. The rest is
-proposed.
+Status: agreed by the owner on 2 January 2027. Nothing here is built yet.
+The names of the tables are reviewed in the pull request that builds them.
 
-## Proposal: how a voice is made
+## How a voice is made
 
 ```text
  admin's browser                 server                       company
@@ -37,7 +37,7 @@ Nothing changes in how an assistant speaks. A cloned voice is a cloud voice
 with an id such as `elevenlabs:abc`, with the same fallback, the same line
 about where the text goes, and the same settings.
 
-## Proposal: the two companies
+## The two companies
 
 Both offer a voice from a short recording ("instant"), with one request.
 
@@ -62,7 +62,7 @@ at least 30 minutes of sound, hours of waiting and a dearer plan.
 ElevenLabs also has the person read lines aloud as proof. This is not
 built now.
 
-## Proposal: the recordings
+## The recordings
 
 - **60 to 90 seconds in all is the goal, 10 is the least.** That is about
   twelve sentences.
@@ -82,14 +82,15 @@ built now.
   so that Heem knows them is never used to make a voice, and is never sent
   to a company.
 
-## Proposal: who can use it
+## Who can use it
 
 - **A cloned voice is for the whole household,** and shows in the voice list
   of every assistant, in a group "Cloned voices" above the company's own.
 - **Only an admin makes or removes one.** It uses the household's key.
-- **A member can choose a cloned voice for their own assistant.** Today only
-  an admin chooses a cloud voice, as it spends the household's key (decision
-  2215). That stays so for every other cloud voice.
+- **A member can choose a cloned voice for their own assistant.** Every other
+  cloud voice is only an admin's to choose, as it spends the household's
+  key. A member's page so gets the voice selector, with the cloned voices
+  and the household's voice in it. The server refuses any other.
 
 **Removing a voice** deletes it at the company, then the recordings and the
 row. The page names the assistants that use it and asks first. They go back
@@ -97,7 +98,7 @@ to the household's voice. When the household's voice itself is removed, the
 server's own voice takes its place. When the company cannot be reached, the
 voice stays in the list as "Removing" and the server tries again.
 
-## Proposal: listing the voices
+## Listing the voices
 
 The list asks each company for the household's own voices first, in a request
 of its own, and then for the rest. Without that a cloned voice at Cartesia
@@ -110,9 +111,10 @@ five hundred.
 | Cartesia | `GET /voices?is_owner=true` |
 
 A voice that was made on the company's own website shows there too, without
-recordings and without the name of a person.
+recordings and without the name of a person. It counts as one of the
+company's voices, so only an admin chooses it.
 
-## Proposal: when it fails
+## When it fails
 
 | What the company says | What the page says |
 |---|---|
@@ -126,7 +128,7 @@ recordings and without the name of a person.
 ElevenLabs asks for proof when the recording sounds like a protected voice,
 such as that of a known person.
 
-## Proposal: how it is kept
+## How it is kept
 
 Three tables, since one voice can be at two companies and has several
 recordings:
@@ -165,10 +167,10 @@ recordings:
 company is one file behind it, so another company, or a model at home, can
 be added later. The keys stay in the vault under the names they have.
 
-## Proposal: Speech becomes Listening and Talking
+## The pages Talking and Listening
 
-The page "Speech" is split in two. No setting changes its name or its
-place in the database.
+They take the place of the page "Speech". No setting changes its name or
+its place in the database.
 
 | Page | What it holds |
 |---|---|
@@ -225,9 +227,5 @@ real recording and the owner's ear.
 
 ## Open questions
 
-They are in [the open questions](../../../open-questions.md#your-own-assistant-figures-and-voices),
-with suggested answers:
-
-- Agree to the proposal for cloning voices.
-- May a member choose a cloned voice for their own assistant?
-- Do the recordings stay on the home server?
+None at the moment. A reading is under "To confirm" in
+[the open questions](../../../open-questions.md#your-own-assistant-figures-and-voices).

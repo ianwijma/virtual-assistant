@@ -285,8 +285,8 @@ already. It is kept by the hash of that file, as in
   over it, and the server does not serve one over it.
 - **The three figures that ship with the project are built into the
   server program,** and the server keeps their catalog in memory, made
-  again at each start. Imported figures come later, with a table of
-  their own.
+  again at each start. The figures a household added stand beside them in
+  the catalog. See [custom figures](custom-figures.md).
 - **The client app ships no figures.** It fetches each figure once from
   the server, by its hash, and keeps it. The core keeps a path for
   shipped figures, and the app passes none (decision 1413). The

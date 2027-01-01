@@ -228,7 +228,7 @@ means more false stops by a television. The numbers:
   change. When it is the words of the answer itself, from the
   loudspeaker, the answer goes on at once.
 - The numbers are settings of the household, in an advanced, folded part
-  of the Speech page, and of one device, whose values win. A change
+  of the Listening page, and of one device, whose values win. A change
   counts within a minute, once the device is idle.
 - They count only while the assistant speaks. The silence that ends a
   person's turn is a setting apart, see

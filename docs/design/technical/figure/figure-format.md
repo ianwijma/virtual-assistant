@@ -5,12 +5,12 @@ one without knowing our code. Part of [the figure framework](README.md).
 How a figure is added to a household is in
 [custom figures](custom-figures.md).
 
-Status: a proposal, written for the owner to review. The package and the
-manifest it builds on are agreed and in use for the three figures that
-come with Heem. See [figure data](figure-data.md) and
+Status: agreed by the owner on 2 January 2027. The package and the manifest
+it builds on are in use for the three figures that come with Heem; what is
+new is not built yet. See [figure data](figure-data.md) and
 [character control](../voice/character-control.md).
 
-## Proposal: one file, more than a model
+## One file, more than a model
 
 **A figure file says what the figure looks like and what it can do.** It is
 an ordinary zip file with the ending `.vfigure`:
@@ -43,7 +43,7 @@ the AI model writes       figure.toml says               the device plays
 So a tag with a new name needs no change in our code. This works today for
 the three figures that come with Heem.
 
-## Proposal: `figure.toml`
+## `figure.toml`
 
 ### What the figure is
 
@@ -142,32 +142,27 @@ It stays as it is in [figure data](figure-data.md#options-applied-at-load).
 The `label` of an option and of each choice is read from now on, so that the
 admin panel needs no list of its own.
 
-## Proposal: two ways to add a figure
+## Only figure files
 
-| | A `.vfigure` file | A plain `.vrm` model |
-|---|---|---|
-| Who | Somebody who makes a figure for Heem, by hand or with an AI agent | Somebody with a character from VRoid Studio or another place |
-| What it can do | What its author listed | A standard list: smile, laugh, sad, surprised, wink, eye-roll, nod, shake, think and wave, each as far as the model has the face for it |
-| Animations | Its own | The standard set that comes with Heem |
+**A `.vfigure` file is the one way to add a figure.** A plain `.vrm` model is
+refused, and the page says how to make a figure file of it with the kit. So
+every figure can do something.
 
-- **The standard set is the clips of our own figures** for the bones of a
-  person: idle, listening, thinking, standing, asleep and a wave. A clip
-  turns bones by their VRM names, so it plays on any VRM model. On a body
-  unlike a chibi's a hand may miss the chin.
-- **A `.vfigure` file may leave clips out too.** A state or a common tag
-  without a clip of its own gets the one of the standard set. The smallest
-  figure file is a model and the required fields.
+**The smallest figure file** is a model, one animation for `idle`, and the
+required fields. A character from VRoid Studio becomes a figure by adding
+those, with animations copied from the kit.
 
-## Proposal: a kit to make figures with
+## A kit to make figures with
 
 The kit is a folder that works without our repository. It is offered as a
-download on the Figures page of the admin panel.
+download on the Figures page of the admin panel. Heem itself does not make
+figures: a person does, or an AI agent of theirs such as Claude Code.
 
 | In the kit | For | Now |
 |---|---|---|
 | The format, as one document with every field and the common mistakes | People and AI agents | Spread over design files |
 | A small figure that passes every check, to start from | People and AI agents | Missing |
-| The standard animations, to copy | People and AI agents | Inside our three figures |
+| Animations to copy: idle, listening, thinking, standing, asleep and a wave. They turn the bones of a person by their VRM names, so they play on any VRM model. On a body unlike a chibi's a hand may miss the chin | People and AI agents | Inside our three figures |
 | `figure-check`: reads a figure file and says what is wrong, in words or as JSON | The maker, the agent, and the server at every upload | Designed, not built |
 | `figure-sheet`: one picture of every tag, state and look | An agent, which must see its own work | Partly: our own scripts make sheets of poses and faces |
 | Instructions for an agent that builds a figure in Blender | AI agents | Our three figures were made this way, with `figures/common` |
@@ -223,10 +218,5 @@ Assumed:
 
 ## Open questions
 
-They are in [the open questions](../../../open-questions.md#your-own-assistant-figures-and-voices),
-with suggested answers:
-
-- Agree to the proposal for the file format.
-- Which ending does the file get?
-- Does a plain `.vrm` work too, with a standard list of tags?
-- Is the kit offered on the Figures page?
+None at the moment. A reading is under "To confirm" in
+[the open questions](../../../open-questions.md#your-own-assistant-figures-and-voices).

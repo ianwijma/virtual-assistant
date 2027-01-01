@@ -120,8 +120,10 @@ later. The figures can be improved later.
   that it can choose well which tag to use, where and when. How this
   works is in
   [character control](../technical/voice/character-control.md).
-- **A person can import a character into the system,** such as a model
-  made elsewhere. This may come after the first release. The project
+- **A household can add characters of its own,** made with an AI agent or
+  by hand, as one file with the model, its animations and the list of what
+  it can do. See
+  [custom figures](../technical/figure/custom-figures.md). The project
   itself cannot ship characters that belong to others.
 - **The character is a system of its own.** It is animated and what it
   does follows from what is happening, not from a fixed list of states:
@@ -158,14 +160,11 @@ later. The figures can be improved later.
   adjusts it. No artist is asked for before the first release. The figures
   can be improved later, by an artist or not.
 - **A person gives their own assistant a look by choosing a figure and
-  setting its options:** one of the three figures, with its colours or
-  its pattern. Importing a model comes after the first release.
-- **Importing a character comes after the first release.**
-- **VRM 1.0 and VRM 0.x files can be imported.** A VRM 0.x file is
-  converted to 1.0 on import; many existing models are in that older
-  version. Plain glTF and other formats are not imported: without VRM's
-  bone names and expressions a figure cannot walk or take the common
-  tags.
+  setting its options:** one of the three figures or one the household
+  added, with its colours or its pattern.
+- **The model of an added character is VRM 1.0.** The older VRM 0.x comes
+  later. Plain glTF and other formats are not taken: without VRM's bone
+  names and expressions a figure cannot walk or take the common tags.
 - **The figure is a VRM 1.0 model, made in Blender, and drawn with
   three.js and `@pixiv/three-vrm`** on a canvas in the shared web UI, on
   every client. It is exported from Blender with the VRM Add-on for
@@ -260,8 +259,6 @@ Assumed:
 - three.js and three-vrm draw a figure within the budget in the web view
   of each client. See
   [the desktop client](../technical/clients/desktop.md#verified-and-assumed).
-- A VRM 0.x file can be converted to 1.0 by the server on import, without
-  Blender. No converter in Rust was checked.
 - An agent can build a simple chibi figure through Blender's Python
   interface, with the bones and shape keys VRM needs.
 
