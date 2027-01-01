@@ -169,10 +169,14 @@ such as that of a known person.
     among the own voices of the company every minute, and at its start.
     When it is there, that is the voice. After 10 minutes the copy is
     `failed`, and can be tried again.
-  - When two voices have the same key, the server keeps the one it knows and
+  - So a second request can go out while the first still comes through. The
+    company offers no way to rule that out, and waiting for ever would block
+    the voice. Therefore the server looks for doubles every time it lists
+    the own voices: of two with the same key it keeps the one it knows and
     deletes the other at the company.
   - A copy that is removed while it is not known whether it was made stays
-    `removing` for a day, so that a late one is deleted too.
+    `removing` until the company, asked a day later or more, has no voice
+    with its key. While the company cannot be reached, the row stays.
   - The server never touches a voice whose key it does not know: another
     Heem may use the same account.
 

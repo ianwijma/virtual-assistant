@@ -63,7 +63,7 @@ setting of the old page can be found and saved.
 - The list asks for own voices first. A member gets a list of the cloned
   voices only.
 - A member may store a cloned voice that is ready for their own assistant,
-  and no other cloud voice.
+  and no other cloud voice. They can play it with a fixed sentence.
 
 Owns: `crates/voice/src/cloud`, `apps/server/src/voice`, the voice part of
 `apps/server/src/admin/speech.rs` and `apps/server/src/admin/assistants.rs`,
@@ -74,8 +74,8 @@ speaks a sentence with word times, and is removed again. Once, with a
 made-up voice, as in
 [the test](design/technical/voice/voice-cloning.md#verified-and-assumed).
 With fakes: one company refuses and the other does not, an answer that comes
-late makes no second voice, and a voice that is being removed can be chosen
-nowhere, by an undo neither.
+late leaves one voice and no double at the company, and a voice that is
+being removed can be chosen nowhere, by an undo neither.
 
 ### 3. Figure file
 
@@ -125,8 +125,9 @@ assistant plays its own tag in an answer.
 Owns: `apps/web-admin/src/pages/talking`, the checkbox in `packages/ui`.
 
 Done when: an admin records themselves in the browser, makes the voice at
-both companies, and an assistant answers with it. The owner judges how much
-it sounds like the person.
+both companies, and an assistant answers with it. A member plays that voice
+and chooses it for their own assistant. The owner judges how much it sounds
+like the person.
 
 ### 6. Figures in the panel
 
@@ -165,6 +166,7 @@ files. Each pair runs one after the other, in either order.
 | This plan | The third feedback | The same files |
 |---|---|---|
 | 1. Pages | 6. Who speaks, and the speech model | `apps/web-admin/src/pages/speech` |
+| 1. Pages, 6. Figures in the panel | 3. Names and guests | `apps/web-admin/src/pages/assistants` |
 | 1. Pages, 6. Figures in the panel | 4. Reports without friction | `apps/web-admin/src/frame` |
 | 2. Cloning on the server | 1. Goodbye and corrections | `crates/voice/src/cloud` |
 | 4. Figures on the server | 1. Goodbye and corrections, 6. Who speaks | `apps/server/src/bootstrap/voice_session.rs` |
