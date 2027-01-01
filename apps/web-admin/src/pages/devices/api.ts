@@ -9,6 +9,8 @@ import type {
   ListedDevice,
   ListedInvite,
   ListedRoom,
+  NotSignedIn,
+  OpenWithoutSignIn,
   PersonFound,
   RoomsListed,
   SettingsValues,
@@ -31,6 +33,8 @@ export type DeviceRecord = {
 export type DevicesApi = {
   listDevices(): Promise<ListedDevice[]>;
   listWaiting(): Promise<WaitingDevice[]>;
+  /** The pages and apps that are open without a sign-in. Admins only. */
+  listNotSignedIn(): Promise<OpenWithoutSignIn[]>;
   getDevice(device: string): Promise<DeviceRecord>;
   rename(device: string, name: string): Promise<void>;
   /** An empty room name takes the device out of its room. */
@@ -89,6 +93,11 @@ export function createDevicesApi(bridge: Bridge): DevicesApi {
       const answer = await bridge.request("devices.list_waiting", {});
       if (answer.type !== "devices.waiting_list") throw refusal(answer);
       return (answer.body as WaitingDevices).devices;
+    },
+    async listNotSignedIn() {
+      const answer = await bridge.request("devices.list_not_signed_in", {});
+      if (answer.type !== "devices.not_signed_in") throw refusal(answer);
+      return (answer.body as NotSignedIn).open_without_sign_in;
     },
     async getDevice(device) {
       const answer = await bridge.request("devices.get", { device });

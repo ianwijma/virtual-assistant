@@ -110,6 +110,28 @@ export function browserName(userAgent: string): string {
   return "Browser";
 }
 
+/** Where the browser keeps its key. A sign-out leaves it. */
+const BROWSER_KEY = "heem-admin-browser-key";
+
+/**
+ * The random key that keeps this browser the same device, made once. It is no
+ * sign-in, and is never logged. None without lasting storage.
+ */
+function browserKey(): string | undefined {
+  try {
+    const kept = localStorage.getItem(BROWSER_KEY);
+    if (kept && kept.length >= 32) return kept;
+    const made = Array.from(
+      crypto.getRandomValues(new Uint8Array(32)),
+      (byte) => byte.toString(16).padStart(2, "0"),
+    ).join("");
+    localStorage.setItem(BROWSER_KEY, made);
+    return made;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Registers this browser as the admin's personal device, after the code was
  * accepted. Gives the id of the device. Rejects when it is not granted.
@@ -123,6 +145,7 @@ export async function registerBrowser(
     form: "admin_panel",
     name: browserName(userAgent),
     capabilities: { screen: true, text_input: true, admin_panel: true },
+    browser_key: browserKey(),
   });
   if (answer.type !== "signin.granted") {
     throw new Error("This browser could not be signed in.");
@@ -171,15 +194,17 @@ export const SIGN_OUT_FAILED = "Sign-out did not work. Try again.";
 const SIGN_OUT_WAIT_MS = 10_000;
 
 /**
- * Signs this browser out: the server removes the device (`devices.done`), then
- * the core forgets the sign-in and says so. Rejects with one line when the
+ * Signs this browser out: the server ends its sign-in (`devices.done`), then
+ * the core forgets it and says so. A person's device stays in the list; the
+ * server allows that for no other, so a household sign-in passes
+ * `keepsDevice: false` and is removed. Rejects with one line when the
  * connection is lost or nothing answers in time; nothing is cleared then. The
  * caller reloads the page afterwards.
  */
 export async function signOut(
   bridge: Bridge,
   device: string,
-  waitMs = SIGN_OUT_WAIT_MS,
+  { waitMs = SIGN_OUT_WAIT_MS, keepsDevice = true } = {},
 ): Promise<void> {
   const failure = new Error(SIGN_OUT_FAILED);
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -195,7 +220,7 @@ export async function signOut(
   });
   lost.catch(() => {});
   const revoke = askWithLimit(() =>
-    bridge.request("devices.revoke", { device }),
+    bridge.request("devices.revoke", { device, keeps_device: keepsDevice }),
   );
   try {
     const answer = await Promise.race([revoke.answer, lost]);

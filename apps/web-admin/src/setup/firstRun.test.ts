@@ -1,19 +1,61 @@
 import { createBridge, type Envelope } from "@heem/bridge";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { createFakeAssistantInterface } from "./assistants";
 import { createFakeServerTransport } from "./fakeServer";
 import {
   confirmCode,
   peopleOf,
   redeemAdminLink,
+  registerBrowser,
   requestCode,
   saveAiProvider,
   saveAiProviderOnServer,
   saveHousehold,
   saveMailAccount,
   saveSpeech,
+  signOut,
   waitForSetupNeeded,
 } from "./firstRun";
+
+test("a browser makes its key once and sends the same one again", async () => {
+  const stored = new Map<string, string>();
+  vi.stubGlobal("localStorage", {
+    getItem: (name: string) => stored.get(name) ?? null,
+    setItem: (name: string, value: string) => stored.set(name, value),
+  });
+  const request = vi.fn(async (_type: string, _body: unknown) => ({
+    type: "signin.granted",
+    body: { device: "d1" },
+  }));
+  const bridge = { request } as unknown as Parameters<
+    typeof registerBrowser
+  >[0];
+  await registerBrowser(bridge, "Firefox/1");
+  await registerBrowser(bridge, "Firefox/1");
+  vi.unstubAllGlobals();
+
+  const [first, second] = request.mock.calls.map(
+    (call) => (call[1] as { browser_key?: string }).browser_key,
+  );
+  expect(first).toMatch(/^[0-9a-f]{64}$/);
+  expect(second).toBe(first);
+});
+
+test("signing out keeps the device in the list", async () => {
+  const request = vi.fn(async (_type: string, _body: unknown) => ({
+    type: "devices.done",
+    body: {},
+  }));
+  const bridge = { request, on: () => () => {} } as unknown as Parameters<
+    typeof signOut
+  >[0];
+  await signOut(bridge, "d1");
+
+  expect(request).toHaveBeenCalledWith("devices.revoke", {
+    device: "d1",
+    keeps_device: true,
+  });
+});
 
 test("the admin link token is redeemed", async () => {
   const answering = (type: string) =>

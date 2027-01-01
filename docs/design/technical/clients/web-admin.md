@@ -227,8 +227,8 @@ costs what was typed.
   1095).
 - **Each signed-in browser is a personal device** in the devices list,
   named after the browser, so it can be removed.
-- **A sign-out in the panel** clears the stored sign-in and removes that
-  browser's device. Its place is a plain "Sign out" button with an icon
+- **A sign-out in the panel** clears the stored sign-in and keeps that
+  browser's device in the list, signed out. Its place is a plain "Sign out" button with an icon
   at the foot of the side bar, bottom left (decision 1089). Above it is
   "Report a bug or idea" (decision 2475). Only the list of destinations
   scrolls, so both stay in sight.
