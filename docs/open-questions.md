@@ -864,6 +864,68 @@ These belong to [the plan for the third feedback](feedback-plan.md).
      say so, and then no line goes along.
      (from decision 2814) [feedback]
 
+### Your own assistant: figures and voices
+
+251. Is the file of a figure as proposed: a zip with the 3D model, the
+     animations, the looks, and a list of tags that says what each one does,
+     when the AI model uses it and what it plays?
+     Suggested answer: yes. It is the package our three figures already use,
+     with the author, a description and a picture added.
+     (from 2. Next) [figure format]
+252. Which ending does the file of a figure get?
+     Suggested answer: `.vfigure`. `.vaf` is already in use by other
+     programs.
+     (from 2. Next) [figure format]
+253. Can a plain `.vrm` model be added too, without a list of tags?
+     Suggested answer: yes. It gets the standard tags and animations, such as
+     smile, nod and wave.
+     (from 2. Next) [figure format]
+254. Is a kit offered on the Figures page, with the format, an example, the
+     check and instructions for an AI agent?
+     Suggested answer: yes, as a download, so that it works without our
+     repository.
+     (from 2. Next) [figure format]
+255. Who adds figures, and what happens when one is added?
+     Suggested answer: only an admin. The server checks the file, the admin
+     sees the figure move and reads its tags, and Add keeps it for the whole
+     household. Everyone can choose it for their own assistant.
+     (from 2. Next) [custom figures]
+256. Decision: a VRM 0.x model is converted when it is added. No library was
+     found that does it. What happens with one?
+     Suggested answer: it is refused at first, with the advice to export it as
+     VRM 1.0. Later it is drawn as it is, without converting.
+     (from 2. Next) [custom figures], [assistant visuals]
+257. What happens to an assistant whose figure is removed?
+     Suggested answer: the page names the assistants and asks first. They then
+     show the sound wave until another figure is chosen.
+     (from 2. Next) [custom figures]
+258. Is a voice cloned as proposed: an admin records or uploads 60 to 90
+     seconds, ticks that they have permission, and chooses ElevenLabs,
+     Cartesia or both?
+     Suggested answer: yes, with the quick kind of both companies. The
+     professional kind comes later.
+     (from 2. Next) [voice cloning]
+259. May a member choose a cloned voice for their own assistant? Only an
+     admin chooses a cloud voice today, as it uses the household's key.
+     Suggested answer: yes, for cloned voices, as they are shared with the
+     household. Every other cloud voice stays the admin's choice.
+     (from 2. Next) [voice cloning], [text to speech]
+260. Do the recordings of a cloned voice stay on the home server?
+     Suggested answer: yes, so that the voice can be made again at the other
+     company. They go when the voice is removed, or earlier when an admin
+     deletes them.
+     (from 2. Next) [voice cloning]
+261. "For me personally, I would create the figures using LLMs." Where does
+     that happen?
+     Reading: outside Heem, by an agent such as Claude Code with Blender, with
+     the kit. Heem itself does not make figures.
+     (from the start of this thread) [figure format]
+262. "Both contain their own kind of provider settings." ElevenLabs talks and
+     listens with one key. Where is it given?
+     Reading: on either page. It is the same key, and both pages show it as set
+     up.
+     (from the start of this thread) [voice cloning]
+
 ## 1. Now
 
 ### Feedback reports
@@ -1136,9 +1198,23 @@ detail.
 
 ### The clients
 
+Each is asked with a picture.
+
+263. How is the assistant page split, now that "Identity" becomes several
+     sections? [visual admin panel]
+264. Where do cloned voices live in the admin panel? [visual admin panel],
+     [voice cloning]
+265. How does a person clone a voice: in steps, or on one page?
+     [visual admin panel], [voice cloning]
+266. How does the Figures page look? [visual admin panel], [custom figures]
+267. What does an admin see before a figure is added? [visual admin panel],
+     [custom figures]
 
 ### The mockups
 
+[figure format]: design/technical/figure/figure-format.md
+[custom figures]: design/technical/figure/custom-figures.md
+[voice cloning]: design/technical/voice/voice-cloning.md
 [identity]: design/technical/server/identity-and-sharing.md
 [assistants]: design/technical/voice/assistants.md
 [summoning]: design/technical/voice/summoning.md

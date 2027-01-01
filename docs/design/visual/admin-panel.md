@@ -450,6 +450,14 @@ Status: agreed.
 
 ## Open questions
 
+- How is the assistant page split, now that "Identity" becomes several
+  sections?
+- Where do cloned voices live? See
+  [voice cloning](../technical/voice/voice-cloning.md).
+- How does a person clone a voice: in steps, or on one page?
+- How does the Figures page look? See
+  [custom figures](../technical/figure/custom-figures.md).
+- What does an admin see before a figure is added?
 - How does an admin get from an open mailbox back to the page with the
   household's choices, on a wide screen?
   Reading: by pressing "Email" in the side bar again.

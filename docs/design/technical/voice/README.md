@@ -29,6 +29,7 @@ Steps 1 to 3 are [summoning](summoning.md).
 | [speaker-identification.md](speaker-identification.md) | Working out who is speaking |
 | [speech-to-text.md](speech-to-text.md) | Turning speech into words |
 | [text-to-speech.md](text-to-speech.md) | Speaking an answer |
+| [voice-cloning.md](voice-cloning.md) | A proposal: making a voice from recordings at ElevenLabs or Cartesia, and the split of the Speech page into Listening and Talking |
 | [reply-tags.md](reply-tags.md) | Metadata in a reply: character expressions, and staying awake for an answer |
 | [character-control.md](character-control.md) | How the character is controlled: by the AI model, the voice and the system |
 
