@@ -850,10 +850,6 @@ All of these are in [the digest email](design/technical/server/digest-email.md).
 
 These belong to [the plan for the third feedback](feedback-plan.md).
 
-216. "Can we disable zooming in the web apps": all of it?
-     Reading: only the zoom that comes by itself when a field is touched.
-     Zooming with two fingers stays, for people who need it.
-     (from feedback 71) [web app] [admin panel]
 217. Which emails are "new or recent"?
      Reading: those of the past 24 hours, read or not.
      (from feedback 76) [email]

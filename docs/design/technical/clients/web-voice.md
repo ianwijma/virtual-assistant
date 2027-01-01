@@ -421,11 +421,6 @@ in [the research](../../../reference/ios.md#the-web-app-on-an-iphone).
   showed its bars on every page but the first. An address outside the scope,
   such as the admin panel, is expected to get them. The manifest is still to
   be tried on an iPhone.
-- **A touch on a field does not zoom in on the page.** iOS does that for text
-  under 16 pixels. The page tells iOS that its largest scale is 1, which
-  keeps the size of the text as designed. Zooming with two fingers in Safari
-  is expected to go on working. Other browsers are not told, since it would
-  stop that there. It is still to be tried on an iPhone.
 - **Talking takes one touch after opening it.** iOS asks for the microphone
   again at each start (reported). A widget is not possible for a web app.
 - **An iPad in a room is a household web app.** Guided Access, which a person
@@ -435,6 +430,11 @@ in [the research](../../../reference/ios.md#the-web-app-on-an-iphone).
 
 - **It is a web page in TypeScript,** drawn with the same component library
   and the same shared screens as the app. See [the clients](README.md).
+- **The page never zooms** (decision 2825): not with two fingers, not with a
+  double tap, and not by itself when a field is touched, which iOS does for
+  text under 16 pixels. It fits itself to the width of the screen instead.
+  The size of the text stays as designed. The zoom of a desktop browser, by
+  its menu or keys, is not touched. Safari is still to be tried on an iPhone.
 - **It runs the same Rust core as the admin panel,** compiled for the
   browser, with a store that lasts. See
   [the Rust core in a browser](../../../reference/core-in-the-browser.md).
@@ -501,9 +501,6 @@ Assumed, needing a build to confirm:
 
 ## Open questions
 
-- "Can we disable zooming in the web apps": all of it? (from feedback 71)
-  Reading: only the zoom that comes by itself when a field is touched.
-  Zooming with two fingers stays, for people who need it.
 - Home stays on the older version. How does a browser with the newer page work
   with it again?
   Reading: a personal one is reset, and then loads the older page from home. For
