@@ -49,6 +49,13 @@ const ACTIVATION_TOKEN_ARGUMENT: &str = "--activation-token=";
 /// The event the pages hear when the keys or their registration change.
 const STATUS_EVENT: &str = "heem-command-keys:status";
 
+/// How many times taking the launcher key again is tried after an application was
+/// full screen, and the wait between two tries.
+#[cfg(target_os = "linux")]
+const TAKE_BACK_ATTEMPTS: u32 = 5;
+#[cfg(target_os = "linux")]
+const TAKE_BACK_DELAY: std::time::Duration = std::time::Duration::from_secs(1);
+
 /// A command that can have a global key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -263,7 +270,16 @@ fn make_way(app: &AppHandle, full_screen: bool) {
         // No release comes any more when it is down.
         released(app, KeyCommand::OpenLauncher);
     } else if launcher.registration == KeyRegistration::Registered && !keys.grabs.holds(&shortcut) {
-        take_with_plugin(app, &[(KeyCommand::OpenLauncher, key)]);
+        // Another program may hold the key for a moment, such as a game that closes.
+        for attempt in 1..=TAKE_BACK_ATTEMPTS {
+            take_with_plugin(app, &[(KeyCommand::OpenLauncher, key.clone())]);
+            if keys.grabs.holds(&shortcut) {
+                break;
+            }
+            if attempt < TAKE_BACK_ATTEMPTS {
+                std::thread::sleep(TAKE_BACK_DELAY);
+            }
+        }
     }
 }
 

@@ -115,8 +115,9 @@ impl WindowReader {
 
     /// The monitors, or the whole screen where the X server does not tell them.
     fn monitors(&self) -> Result<Vec<ScreenArea>, X11Error> {
-        let told = self.connection.randr_get_monitors(self.root, true)?.reply();
-        let monitors: Vec<ScreenArea> = told
+        let asked = self.connection.randr_get_monitors(self.root, true).ok();
+        let monitors: Vec<ScreenArea> = asked
+            .and_then(|request| request.reply().ok())
             .map(|reply| reply.monitors)
             .unwrap_or_default()
             .iter()
@@ -178,9 +179,15 @@ impl WindowReader {
     /// Tell `on_change` each time an application becomes full screen or stops
     /// being it. Returns only when the connection is lost.
     fn follow(&self, on_change: &mut impl FnMut(bool)) -> Result<Infallible, X11Error> {
-        self.listen(self.root, EventMask::PROPERTY_CHANGE)?;
-        self.connection
-            .randr_select_input(self.root, NotifyMask::SCREEN_CHANGE)?;
+        // The structure of the root changes with the monitors.
+        self.listen(
+            self.root,
+            EventMask::PROPERTY_CHANGE | EventMask::STRUCTURE_NOTIFY,
+        )?;
+        // An X server without RandR has one monitor, the whole screen.
+        let _ = self
+            .connection
+            .randr_select_input(self.root, NotifyMask::SCREEN_CHANGE);
         let mut followed = None;
         let mut was_full_screen = false;
         loop {
