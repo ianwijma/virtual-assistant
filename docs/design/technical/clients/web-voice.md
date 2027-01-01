@@ -109,10 +109,12 @@ joins as a household device does and waits for an admin's approval, also
 after it was closed in between. See [pairing](../server/pairing.md).
 
 - **A household page asks how to join** (decision 2660): "Ask an admin", or
-  "I have an invite code", which asks for the six digits. Both go on with
-  the name and the room, and then wait for an admin. It asks for no email
-  address. Who asks an admin gets no suggestions for the room, since the
-  household's rooms are not told to a stranger.
+  "I have an invite code", which asks for the six digits. Both then wait for
+  an admin, and go on with the name and the room once approved (decision
+  2829). It asks for no email address.
+- **A page that is set up again can take its old place,** for example after it
+  was deleted from the Home Screen. See
+  [choosing an existing device](../server/pairing.md#choosing-an-existing-device).
 - **The page remembers how it was set up,** in that browser. Reset and Sign
   out follow the rules of the phone, or of the household tablet. See
   [settings](../server/settings.md#reset).

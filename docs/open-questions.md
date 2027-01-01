@@ -864,6 +864,31 @@ These belong to [the plan for the third feedback](feedback-plan.md).
      say so, and then no line goes along.
      (from decision 2814) [feedback]
 
+### Setting up a device again
+
+224. What is in the folded list of what is not signed in, and is it saved?
+     Reading: the pages and apps that are open now without a sign-in. It is
+     not saved: one goes when it is closed or signs in. Only an admin sees
+     the list.
+     (from decision 2826) [pairing]
+225. How does a browser stay the same device in the admin panel, safely?
+     Reading: it keeps a secret key of its own, which is no sign-in. The key
+     counts only together with a sign-in of the same person. Another person
+     in that browser gets a device of their own.
+     (from decision 2833) [admin panel]
+226. What happens to the admin panels that are in the list now?
+     Reading: they are removed once, at the update, since no browser can be
+     matched to them. Everyone signs in to the admin panel once more.
+     (from decision 2833) [admin panel]
+227. Does the name field offer admin panels too?
+     Reading: no. A browser finds its own admin panel by its key.
+     (from decision 2828) [pairing]
+228. A person signs a device out, or resets it. Can it be chosen later?
+     Reading: yes, a personal device stays in the list, signed out, until
+     somebody removes it. A household device that is reset is removed, as
+     before.
+     (from decisions 2827 and 2833) [pairing]
+
 ## 1. Now
 
 ### Feedback reports
