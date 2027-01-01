@@ -291,6 +291,14 @@ are a plain list under the search field.
   visible.** A phone's address bar, its own bar at the bottom and the
   on-screen keyboard do not cover it. Each column scrolls inside itself, so
   a long list or page never makes the panel taller.
+- **On the Home Screen of an iPhone or iPad it opens without the bars of the
+  browser,** on every page. Its web app manifest asks for it, as that of the
+  [web app](web-voice.md#iphone-and-ipad) does, and it is an app of its own
+  beside it, "Heem admin". This is still to be tried on an iPhone. The try
+  includes "Open web app": `/app/` lies within the panel's scope, so iOS may
+  open it inside the panel, with a set-up of its own there.
+- **The page never zooms,** as in the
+  [web app](web-voice.md#how-it-is-built) (decision 2825).
 - **It shows the accent of the person signed in,** and the household's
   before anyone is signed in. It uses the compact density.
 - **Choosing an accent shows a preview.** The household's accent is
@@ -726,9 +734,6 @@ Browsers need HTTPS. See [networking](../server/networking.md).
 
 ## Open questions
 
-- "Can we disable zooming in the web apps": all of it? (from feedback 71)
-  Reading: only the zoom that comes by itself when a field is touched.
-  Zooming with two fingers stays, for people who need it. (To confirm.)
 - Which pages get a count in the menu, besides Feedback? (from feedback 91)
 - "Somewhere in the menu panel. Doesn't need to be first in the list":
   where in the menu is "Open web app"?

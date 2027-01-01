@@ -430,6 +430,14 @@ in [the research](../../../reference/ios.md#the-web-app-on-an-iphone).
 
 - **It is a web page in TypeScript,** drawn with the same component library
   and the same shared screens as the app. See [the clients](README.md).
+- **The page never zooms** (decision 2825): not with two fingers, not with a
+  double tap, and not by itself when a field is touched, which iOS does for
+  text under 16 pixels. It fits itself to the width of the screen instead.
+  The size of the text stays as designed. The installed app shares the styles
+  that stop two fingers. Safari on a Mac does not zoom with two fingers on
+  the trackpad either. The zoom of a desktop browser by its menu or keys is
+  not touched, and a person may still force zooming in the settings of their
+  browser. Safari is still to be tried on an iPhone.
 - **It runs the same Rust core as the admin panel,** compiled for the
   browser, with a store that lasts. See
   [the Rust core in a browser](../../../reference/core-in-the-browser.md).
@@ -496,9 +504,6 @@ Assumed, needing a build to confirm:
 
 ## Open questions
 
-- "Can we disable zooming in the web apps": all of it? (from feedback 71)
-  Reading: only the zoom that comes by itself when a field is touched.
-  Zooming with two fingers stays, for people who need it.
 - Home stays on the older version. How does a browser with the newer page work
   with it again?
   Reading: a personal one is reset, and then loads the older page from home. For

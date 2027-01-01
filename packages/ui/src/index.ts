@@ -9,3 +9,4 @@ export * from "./composed/frames";
 export * from "./composed/tools";
 export * from "./core";
 export { ReducedMotionProvider, useMotionTokens } from "./motion";
+export { stopPinchZoom } from "./zoom";
