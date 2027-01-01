@@ -60,6 +60,14 @@ fn in_place_of(device: &DeviceId, register: Register) -> Register {
     }
 }
 
+/// The same, once the person said that it may be done while that device is online.
+fn confirmed(register: Register) -> Register {
+    Register {
+        confirms_online_device: true,
+        ..register
+    }
+}
+
 /// The device that a credential signs in now.
 async fn device_of(server: &RunningServer, granted: &Granted) -> Option<DeviceId> {
     let mut client = TestClient::connect(server).await;
@@ -135,7 +143,14 @@ async fn a_personal_device_that_is_set_up_again_is_the_same_device() {
         &first.device,
         personal_device(DeviceForm::Tablet, "Tablet now"),
     );
-    let second: Granted = new.ask(&again).await;
+    // It is online: the person is asked first, and until then nothing changes.
+    let refused: Refused = new.ask(&again).await;
+    assert_eq!(refused.reason, RefusedReason::DeviceIsOnline);
+    let _: DevicesListed = old.ask(&ListDevices {}).await;
+    let untouched = server.state.identity.device_record(&first.device);
+    assert_eq!(untouched.unwrap().unwrap().name, "Phone");
+
+    let second: Granted = new.ask(&confirmed(again)).await;
     assert_eq!(second.device, first.device);
     assert_eq!(second.person, first.person);
     // The old installation is signed out, and the new one goes on.
@@ -208,8 +223,8 @@ async fn an_old_credential_changes_nothing_of_the_device_once_it_is_replaced() {
         capabilities: Capabilities::default(),
     };
     let identity = &server.state.identity;
-    let taken = identity.take_device_place(&new, DeviceForm::Desktop);
-    assert!(taken.unwrap().is_some());
+    let taken = identity.take_device_place(&new, DeviceForm::Desktop, false);
+    assert!(taken.unwrap().is_ok());
     drop(held);
 
     let (welcome, _) = reconnect.expect::<Welcome>().await;
@@ -257,22 +272,12 @@ async fn a_place_that_cannot_be_taken_is_refused_and_the_person_chooses_again() 
     let of_household = tablet
         .join_household(&mut admin, household_device(DeviceForm::Tablet, "Tablet"))
         .await;
-    let mut panel = new_client(&server).await;
-    let of_panel = panel
-        .sign_in_personal_as(
-            &sink,
-            MEMBER,
-            DeviceForm::AdminPanel,
-            Capabilities::default(),
-        )
-        .await;
-
     let mut phone = new_client(&server).await;
     phone.confirm_email(&sink, MEMBER).await;
     let existing: ExistingDevices = phone.ask(&ListExistingDevices {}).await;
     assert!(existing.devices.is_empty(), "{existing:?}");
     let register = personal_device(DeviceForm::Phone, "Phone");
-    for other in [&of_admin, &of_household, &of_panel] {
+    for other in [&of_admin, &of_household] {
         let in_place = in_place_of(&other.device, register.clone());
         expect_not_available(&mut phone, &in_place).await;
         assert_eq!(device_of(&server, other).await, Some(other.device.clone()));
@@ -326,6 +331,10 @@ async fn a_household_device_takes_a_place_again_until_its_hello_and_gives_it_bac
         waiting_token: Some(waiting.waiting_token.clone()),
         ..in_place_of(&first.device, kitchen)
     };
+    // The approval still counts after the refusal.
+    let refused: Refused = new.ask(&register).await;
+    assert_eq!(refused.reason, RefusedReason::DeviceIsOnline);
+    let register = confirmed(register);
     let second: Granted = new.ask(&register).await;
     assert_eq!(second.device, first.device);
     old.expect_closed().await;
@@ -420,6 +429,60 @@ async fn a_browser_stays_the_same_admin_panel_for_the_same_person() {
         .await;
     let (_, fresh) = admin_panel(&server, &sink, ADMIN, &key).await;
     assert_ne!(fresh.device, first.device);
+
+    server.shutdown().await;
+}
+
+#[tokio::test]
+async fn an_admin_panel_becomes_the_new_device_and_its_browser_gets_another() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let (mut admin, _) = first_admin(&server, &sink).await;
+    admin.invite_person(MEMBER, Role::Member).await;
+    let key = "k".repeat(32);
+    let (mut tab, panel) = admin_panel(&server, &sink, MEMBER, &key).await;
+
+    // No household device takes it, nor sees it.
+    let mut hall = new_client(&server).await;
+    let register = household_device(DeviceForm::Tablet, "Hall");
+    let token = hall.ask_and_get_approved(&mut admin, &register).await;
+    let existing: ExistingDevices = hall.ask(&ListExistingDevices {}).await;
+    assert!(existing.devices.is_empty(), "{existing:?}");
+    let register = Register {
+        waiting_token: Some(token),
+        ..register
+    };
+    expect_not_available(&mut hall, &in_place_of(&panel.device, register)).await;
+
+    let mut phone = new_client(&server).await;
+    phone.confirm_email(&sink, MEMBER).await;
+    let existing: ExistingDevices = phone.ask(&ListExistingDevices {}).await;
+    assert_eq!(existing.devices.len(), 1, "{existing:?}");
+    assert_eq!(existing.devices[0].device, panel.device);
+    assert_eq!(existing.devices[0].form, Some(DeviceForm::AdminPanel));
+    let with_screen = Register {
+        capabilities: Capabilities {
+            screen: true,
+            ..Capabilities::default()
+        },
+        ..personal_device(DeviceForm::Phone, "Phone")
+    };
+    let register = confirmed(in_place_of(&panel.device, with_screen));
+    let became: Granted = phone.ask(&register).await;
+    assert_eq!(became.device, panel.device);
+    tab.expect_closed().await;
+    assert_eq!(device_of(&server, &panel).await, None);
+    let identity = &server.state.identity;
+    let form = identity.device_form(&panel.device).unwrap();
+    assert_eq!(form, Some(DeviceForm::Phone));
+    let record = identity.device_record(&panel.device).unwrap().unwrap();
+    assert!(record.capabilities.screen);
+
+    // The browser cannot take it back.
+    let (_, next) = admin_panel(&server, &sink, MEMBER, &key).await;
+    assert_ne!(next.device, panel.device);
+    assert_eq!(device_of(&server, &became).await, Some(panel.device));
 
     server.shutdown().await;
 }

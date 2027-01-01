@@ -122,7 +122,7 @@ costs what was typed.
   the server. It ends at sign-out or when the device is removed. In the
   browser it lives in the tab's temporary storage, so closing the tab also
   loses it.
-- **A browser stays the same device** (decision 2833). It makes a random key
+- **A browser stays the same device** (decisions 2833 and 2861). It makes a random key
   once and keeps it in its lasting storage. It sends the key when it signs in,
   and the server keeps only the hash, with the person and the device. The
   next sign-in of that person in that browser gets the same device, with a
@@ -131,6 +131,9 @@ costs what was typed.
   code, a link or Google was accepted for the same person, so who steals it
   gets nothing with it. Another person in the same browser gets a device of
   their own. A browser that cleared its storage is a new device.
+- **The admin panels from before this are removed once,** at the update, as no
+  browser can be matched to them (decision 2862). Everyone signs in to the
+  panel once more.
 - **Signing out keeps the device** in the list, without a sign-in. Removing it
   in the list takes it away.
 - **Below the devices is the folded list "Not signed in"** with what is open
@@ -749,12 +752,6 @@ Browsers need HTTPS. See [networking](../server/networking.md).
 ## Open questions
 
 - Which pages get a count in the menu, besides Feedback? (from feedback 91)
-- How does a browser stay the same device in the admin panel, safely?
-  Reading: by a secret key that counts only together with a sign-in of the
-  same person. (To confirm.)
-- What happens to the admin panels that are in the list of devices now?
-  Reading: they are removed once, at the update, since no browser can be
-  matched to them. Everyone signs in to the panel once more. (To confirm.)
 - "Somewhere in the menu panel. Doesn't need to be first in the list":
   where in the menu is "Open web app"?
   Reading: a button at the foot of the menu, above "Report a bug or idea".

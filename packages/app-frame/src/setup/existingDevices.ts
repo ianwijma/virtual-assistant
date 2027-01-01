@@ -3,10 +3,16 @@ import type { Bridge, ExistingDevice } from "@heem/bridge";
 /** What the person chose in the list under the name field. */
 export type DeviceChoice =
   | { kind: "new" }
-  | { kind: "existing"; device: ExistingDevice };
+  | {
+      kind: "existing";
+      device: ExistingDevice;
+      /** The person said that it may be taken also while it is online. */
+      isOnlineConfirmed?: boolean;
+    };
 
 /**
- * The devices whose place this one may take, asked from the server. Any other
+ * The devices whose place this one may take, asked from the server. A person's
+ * own device gets their admin panels too, a household device none. Any other
  * answer or a failed request gives no list (`null`): a new device can still be
  * made.
  */

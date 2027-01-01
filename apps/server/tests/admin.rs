@@ -623,6 +623,7 @@ fn register() -> Register {
         capabilities: Capabilities::default(),
         waiting_token: None,
         existing_device: None,
+        confirms_online_device: false,
         browser_key: None,
     }
 }

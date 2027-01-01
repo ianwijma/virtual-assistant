@@ -27,6 +27,9 @@ const FORM_ICONS: Record<DeviceForm, typeof Desktop> = {
   admin_panel: SlidersHorizontal,
 };
 
+/** The key of the line "Create new device". The others have their device's id. */
+const NEW_DEVICE = "create-new-device";
+
 /** The list is at most this tall, and never lower than about three lines. */
 const MOST_HEIGHT = 320;
 const LEAST_HEIGHT = 176;
@@ -82,19 +85,29 @@ export function DeviceNameField(props: {
   onValueChange: (name: string) => void;
   choice: DeviceChoice | undefined;
   onChoose: (choice: DeviceChoice) => void;
+  /** It can be read, not changed: the device is being registered. */
+  readOnly?: boolean;
 }) {
   const { devices, value, onValueChange, choice, onChoose } = props;
+  const { readOnly = false } = props;
   const listId = useId();
-  const [open, setOpen] = useState(false);
-  const [lit, setLit] = useState(-1);
+  const [isOpened, setOpen] = useState(false);
+  const open = isOpened && !readOnly;
+  // By its key, not its place: a list that arrives late moves the lines.
+  const [lit, setLit] = useState<string>();
   const list = useRef<HTMLDivElement>(null);
   const { field, height } = useListHeight(open);
   const found = matchDevices(devices, value);
   const canCreate = value.trim() !== "";
-  const lastPlace = canCreate ? found.length : found.length - 1;
-  const idOf = (place: number) => `${listId}-${place}`;
-  // The list can become shorter while a line is lit.
-  const litNow = open && lit <= lastPlace ? lit : -1;
+  // The lines that can be taken, in order.
+  const keys = [
+    ...found.map(({ device }) => device),
+    ...(canCreate ? [NEW_DEVICE] : []),
+  ];
+  const idOf = (key: string) => `${listId}-${key}`;
+  // The lit line can leave the list: then none is lit.
+  const litPlace = open && lit !== undefined ? keys.indexOf(lit) : -1;
+  const litKey = keys[litPlace];
 
   // The devices fade out at the bottom while there are more below.
   const scroller = useRef<HTMLDivElement>(null);
@@ -111,20 +124,20 @@ export function DeviceNameField(props: {
   // The arrow keys keep the lit line in view.
   const isByKey = useRef(false);
   useEffect(() => {
-    if (!isByKey.current || litNow < 0) return;
+    if (!isByKey.current || litPlace < 0) return;
     isByKey.current = false;
     list.current
       ?.querySelectorAll('[role="option"]')
-      [litNow]?.scrollIntoView?.({ block: "nearest" });
-  }, [litNow]);
+      [litPlace]?.scrollIntoView?.({ block: "nearest" });
+  }, [litPlace]);
 
   const close = () => {
     setOpen(false);
-    setLit(-1);
+    setLit(undefined);
   };
-  const take = (place: number) => {
-    const device = found[place];
-    if (!device && !canCreate) return;
+  const take = (key: string) => {
+    if (!keys.includes(key)) return;
+    const device = found.find((one) => one.device === key);
     close();
     onChoose(device ? { kind: "existing", device } : { kind: "new" });
   };
@@ -132,6 +145,7 @@ export function DeviceNameField(props: {
   const onKeyDown = (
     event: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>,
   ) => {
+    if (readOnly) return;
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
       if (!open) {
@@ -139,18 +153,18 @@ export function DeviceNameField(props: {
         return;
       }
       isByKey.current = true;
-      setLit(
+      const place =
         event.key === "ArrowDown"
-          ? Math.min(litNow + 1, lastPlace)
-          : Math.max(litNow - 1, Math.min(0, lastPlace)),
-      );
+          ? Math.min(litPlace + 1, keys.length - 1)
+          : Math.max(litPlace - 1, 0);
+      setLit(keys[place]);
     } else if (
       event.key === "Enter" &&
       !event.nativeEvent.isComposing &&
-      litNow >= 0
+      litKey !== undefined
     ) {
       event.preventDefault();
-      take(litNow);
+      take(litKey);
     } else if (event.key === "Escape" && open) {
       event.preventDefault();
       event.stopPropagation();
@@ -158,11 +172,11 @@ export function DeviceNameField(props: {
     }
   };
 
-  const line = (place: number) => ({
-    id: idOf(place),
-    isLit: place === litNow,
-    onLight: () => setLit(place),
-    onTake: () => take(place),
+  const line = (key: string) => ({
+    id: idOf(key),
+    isLit: key === litKey,
+    onLight: () => setLit(key),
+    onTake: () => take(key),
   });
 
   return (
@@ -175,18 +189,21 @@ export function DeviceNameField(props: {
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
         aria-autocomplete="list"
-        aria-activedescendant={litNow >= 0 ? idOf(litNow) : undefined}
+        aria-activedescendant={litKey === undefined ? undefined : idOf(litKey)}
+        readOnly={readOnly}
         onValueChange={(name) => {
           onValueChange(name);
           setOpen(true);
-          setLit(-1);
+          setLit(undefined);
         }}
         // Once a line is chosen, only a touch opens the list again: the focus
         // also comes back here from the question about a device that is online.
         onFocus={() => {
-          if (!choice) setOpen(true);
+          if (!choice && !readOnly) setOpen(true);
         }}
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          if (!readOnly) setOpen(true);
+        }}
         onBlur={close}
         onKeyDown={onKeyDown}
       />
@@ -199,7 +216,7 @@ export function DeviceNameField(props: {
           tabIndex={-1}
           // The field keeps the focus, also when the list is scrolled.
           onMouseDown={(event) => event.preventDefault()}
-          onMouseLeave={() => setLit(-1)}
+          onMouseLeave={() => setLit(undefined)}
           style={{ maxHeight: height }}
           className="absolute top-full z-10 mt-1 box-border flex w-full flex-col rounded-md border border-solid border-glass-edge bg-glass-solid p-1 shadow-[var(--shadow-3)]"
         >
@@ -214,10 +231,10 @@ export function DeviceNameField(props: {
                   : ""
               }`}
             >
-              {found.map((device, place) => (
+              {found.map((device) => (
                 <Line
                   key={device.device}
-                  {...line(place)}
+                  {...line(device.device)}
                   icon={FORM_ICONS[device.form ?? "desktop"]}
                   title={device.device_name}
                   second={deviceLine(device)}
@@ -233,7 +250,7 @@ export function DeviceNameField(props: {
           ) : null}
           {/* Outside what scrolls: it is always in view. */}
           <Line
-            {...line(found.length)}
+            {...line(NEW_DEVICE)}
             icon={Plus}
             title="Create new device"
             second={value.trim() || undefined}

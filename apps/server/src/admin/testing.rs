@@ -13,7 +13,7 @@ use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 use super::Admin;
 use crate::access_log::AccessLog;
 use crate::assistants::AssistantStore;
-use crate::connection::{Command, Registry};
+use crate::connection::{Command, ConnectionId, Registry};
 use crate::conversation::AiProviders;
 use crate::db::Database;
 use crate::db::event_log::SqliteEventLog;
@@ -68,6 +68,8 @@ pub struct Harness {
     pub as_member: Actor,
     /// The time the admin handler sees.
     pub clock: Arc<FakeClock>,
+    /// The connection of the connected device.
+    pub connection: ConnectionId,
     replies: Mutex<UnboundedReceiver<Command>>,
     _dir: tempfile::TempDir,
 }
@@ -131,6 +133,7 @@ impl Harness {
             as_admin: actor("ann", Role::Admin),
             as_member: actor("bob", Role::Member),
             clock: fake_clock,
+            connection,
             replies: Mutex::new(replies),
             _dir: dir,
         }
@@ -140,11 +143,6 @@ impl Harness {
     pub async fn send<M: Message>(&self, actor: &Actor, message: M) {
         let envelope = Envelope::new(MessageId(1), &message).unwrap();
         assert!(self.admin.handle(actor, &envelope).await.unwrap());
-    }
-
-    /// The next command sent to the connection, a reply or not. Panics when there is none.
-    pub fn next_command(&self) -> Command {
-        self.replies.lock().unwrap().try_recv().unwrap()
     }
 
     /// The next reply sent to the device. Panics when there is none.

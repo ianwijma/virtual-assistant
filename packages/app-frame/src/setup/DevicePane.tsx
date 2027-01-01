@@ -11,11 +11,11 @@ import { RoomField } from "./RoomField";
 import { findRooms, roomForRegistering } from "./rooms";
 import { useWalk, walkVariant } from "./useWalk";
 
-/** A chosen device that is online, and what the fields held before it. */
+/** A chosen device that is online. */
 type OnlineQuestion = {
   device: ExistingDevice;
-  nameBefore: string;
-  roomBefore: string;
+  /** Home said so at Continue: a yes registers at once. */
+  isAtContinue: boolean;
 };
 
 /**
@@ -99,6 +99,8 @@ export function DevicePane(props: {
     setChoice(undefined);
     setProblem("");
   };
+  // What the fields held before an existing device was chosen.
+  const before = useRef({ name: "", room: "" });
   const choose = (chosen: DeviceChoice) => {
     setProblem("");
     if (chosen.kind === "new") {
@@ -106,26 +108,35 @@ export function DevicePane(props: {
       return;
     }
     const { device } = chosen;
+    before.current = { name: deviceName, room };
     setDeviceName(device.device_name);
     setRoom(device.room_name ?? "");
     if (device.connected) {
       setChoice(undefined);
-      setQuestion({ device, nameBefore: deviceName, roomBefore: room });
+      setQuestion({ device, isAtContinue: false });
     } else setChoice(chosen);
   };
   const answer = (isYes: boolean) => {
     if (!question) return;
+    const { device, isAtContinue } = question;
     setQuestion(undefined);
     if (isYes) {
-      setChoice({ kind: "existing", device: question.device });
+      const confirmed: DeviceChoice = {
+        kind: "existing",
+        device,
+        isOnlineConfirmed: true,
+      };
+      setChoice(confirmed);
+      if (isAtContinue) void registerAs(confirmed);
       return;
     }
-    setDeviceName(question.nameBefore);
-    setRoom(question.roomBefore);
+    setDeviceName(before.current.name);
+    // A room that was changed since stays.
+    if (room === (device.room_name ?? "")) setRoom(before.current.room);
   };
 
-  const finish = async () => {
-    if (!choice) return;
+  const registerAs = async (chosen: DeviceChoice) => {
+    const existing = chosen.kind === "existing" ? chosen : undefined;
     setBusy(true);
     setProblem("");
     try {
@@ -139,11 +150,17 @@ export function DevicePane(props: {
         deviceName: deviceName.trim(),
         room: matched || undefined,
         waitingToken: props.waitingToken,
-        existingDevice:
-          choice.kind === "existing" ? choice.device.device : undefined,
+        existingDevice: existing?.device.device,
+        confirmsOnlineDevice: existing?.isOnlineConfirmed,
       });
       if (registered.state === "granted") props.onGranted(registered.granted);
-      else if (registered.state === "device_not_available") {
+      else if (registered.state === "device_is_online" && existing) {
+        // It came online after the list was read.
+        setChoice(undefined);
+        setQuestion({ device: existing.device, isAtContinue: true });
+        setBusy(false);
+        await readDevices();
+      } else if (registered.state === "device_not_available") {
         setChoice(undefined);
         setProblem("That device is no longer available. Choose again.");
         setBusy(false);
@@ -154,6 +171,9 @@ export function DevicePane(props: {
       setProblem(String(error));
       setBusy(false);
     }
+  };
+  const finish = () => {
+    if (choice) void registerAs(choice);
   };
 
   useWalk(walk, roomsWalk ? null : "device", finish);
@@ -188,12 +208,15 @@ export function DevicePane(props: {
           onValueChange={typeName}
           choice={choice}
           onChoose={choose}
+          // What was sent is what shows.
+          readOnly={busy}
         />
         <RoomField
           rooms={rooms}
           value={room}
           onValueChange={setRoom}
           openAtStart={roomsWalk}
+          readOnly={busy}
         />
         {props.launcherKeys ? (
           <p className="m-[0] flex flex-wrap items-center justify-center gap-2 rounded-md bg-accent/15 px-pad py-3 type-body text-text">

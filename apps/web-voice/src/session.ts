@@ -1,5 +1,6 @@
 import {
   announcementOf,
+  isAboutChosenDevice,
   rejectsDevice,
   voiceStepDoneLocation,
   voiceStepLocation,
@@ -335,8 +336,8 @@ export function followSignIn(
   };
 
   const onRefused = (reason: RefusedReason) => {
-    // The pane with the name has the person choose again.
-    if (reason === "device_not_available") return;
+    // The pane with the name has the person choose again, or confirm.
+    if (isAboutChosenDevice(reason)) return;
     if (reason === "setup_not_finished") show({ at: "finish_set_up" });
     // Any other refusal is told by the pane that asked.
     if (!waiting || reason === "setup_not_finished") return;

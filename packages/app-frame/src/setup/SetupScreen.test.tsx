@@ -49,21 +49,36 @@ beforeAll(() => {
 
 type Listener = (body: unknown, envelope: { re?: string }) => void;
 
-/** Start the set-up on such a device, up to the typed address. */
-function onServerPane(form: "desktop" | "tablet" | "phone", typed: string) {
+/**
+ * Start the set-up on such a device, up to the typed address. With
+ * `isLostOnceAsked` home goes away right after it answered who asks to join.
+ */
+function onServerPane(
+  form: "desktop" | "tablet" | "phone",
+  typed: string,
+  isLostOnceAsked = false,
+) {
   vi.mocked(deviceForm).mockReturnValue(form);
   const listeners = new Map<string, Set<Listener>>();
+  const hear = (type: string, body: unknown) => {
+    for (const listener of [...(listeners.get(type) ?? [])])
+      listener(body, { re: "m1" });
+  };
   const send = vi.fn((_type: string, _body: unknown) => "m1");
   const bridge = {
     send,
     // Home answers only who asks to join.
-    request: async (type: string) =>
-      type === "signin.ask_to_join"
-        ? {
-            type: "signin.waiting",
-            body: { waiting_token: "t1", match_number: 47 },
-          }
-        : { type: "permission.denied", body: {} },
+    request: (type: string) => {
+      if (type !== "signin.ask_to_join")
+        return Promise.resolve({ type: "permission.denied", body: {} });
+      const lose = () => hear("session.connect_failed", { failure: "lost" });
+      // After the answer is taken, and before the page shows it.
+      if (isLostOnceAsked) queueMicrotask(() => queueMicrotask(lose));
+      return Promise.resolve({
+        type: "signin.waiting",
+        body: { waiting_token: "t1", match_number: 47 },
+      });
+    },
     on: (type: string, listener: Listener) => {
       const all = listeners.get(type) ?? new Set();
       listeners.set(type, all.add(listener));
@@ -78,11 +93,7 @@ function onServerPane(form: "desktop" | "tablet" | "phone", typed: string) {
     target: { value: typed },
   });
   fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-  const tell = (type: string, body: unknown) =>
-    act(() => {
-      for (const listener of [...(listeners.get(type) ?? [])])
-        listener(body, { re: "m1" });
-    });
+  const tell = (type: string, body: unknown) => act(() => hear(type, body));
   return { send, tell };
 }
 
@@ -213,6 +224,34 @@ test("an installed household device goes on with its request on a new connection
     tell("session.connect_failed", {});
     expect(screen.getByRole("alert").textContent).toBe(
       "An admin did not approve this device.",
+    );
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("home that goes right after it took the request is tried again", async () => {
+  vi.useFakeTimers();
+  try {
+    const { send, tell } = onServerPane("tablet", "heem.local", true);
+    tell("session.welcome", {});
+    fireEvent.click(screen.getByRole("radio", { name: /Household/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    });
+    expect(screen.getByText("47")).toBeTruthy();
+    expect(screen.getByText(/^Home cannot be reached/)).toBeTruthy();
+    send.mockClear();
+    await act(() => vi.advanceTimersByTimeAsync(TRY_HOME_AGAIN_MS));
+    expect(send).toHaveBeenCalledWith("session.connect", {
+      address: "heem.local",
+    });
+    tell("session.welcome", {});
+    await act(async () => {});
+    expect(send).toHaveBeenCalledWith(
+      "signin.ask_to_join",
+      expect.objectContaining({ waiting_token: "t1" }),
     );
   } finally {
     vi.useRealTimers();

@@ -402,16 +402,17 @@ impl Registry {
     }
 
     /// The sign-in of a device ended: every live connection of it but `except` takes and
-    /// sends nothing more from now on, also nothing that is queued, and ends. Call it under
-    /// the write lock that the sign-in was ended under. A connection becomes a device only
-    /// under that lock, so one that signs in as this device next is left alone.
-    pub fn end_sign_in(&self, device: &DeviceId, except: ConnectionId) {
+    /// sends nothing more from now on, also nothing that is queued, and ends. Call it right
+    /// after the sign-in was ended, before anything that is kept for the device is dropped,
+    /// and under the same write lock. A connection becomes a device only under that lock,
+    /// so one that signs in as this device next is left alone.
+    pub fn end_sign_in(&self, device: &DeviceId, except: Option<ConnectionId>) {
         let ended: Vec<ConnectionId> = self
             .entries
             .lock()
             .unwrap()
             .iter()
-            .filter(|(id, entry)| **id != except && entry.device.as_ref() == Some(device))
+            .filter(|(id, entry)| Some(**id) != except && entry.device.as_ref() == Some(device))
             .map(|(id, _)| *id)
             .collect();
         let claims = self.claims.lock().unwrap();
@@ -423,7 +424,7 @@ impl Registry {
     /// This connection takes the place of a device: [`Self::end_sign_in`] for the others,
     /// which are not that device any more.
     pub fn close_others(&self, device: &DeviceId, except: ConnectionId) {
-        self.end_sign_in(device, except);
+        self.end_sign_in(device, Some(except));
         for (id, entry) in self.entries.lock().unwrap().iter_mut() {
             if *id != except && entry.device.as_ref() == Some(device) {
                 entry.device = None;
@@ -586,7 +587,7 @@ mod tests {
         };
         let (_, old) = connect();
         let (asking, asks) = connect();
-        registry.end_sign_in(&device, asking);
+        registry.end_sign_in(&device, Some(asking));
         // At once, whatever is still queued to it. The one that asked still answers.
         assert!(*old.borrow());
         assert!(!*asks.borrow());

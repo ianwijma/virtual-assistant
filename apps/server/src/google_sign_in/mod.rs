@@ -24,6 +24,7 @@ use heem_protocol::google_sign_in::{
     GoogleAccount, GoogleAccounts, GoogleCode, GoogleRefusedReason,
 };
 use heem_protocol::ids::{Credential, DeviceId, PersonId};
+use heem_protocol::signin::RefusedReason;
 
 use crate::connection::Registry;
 use crate::db::Database;
@@ -238,7 +239,7 @@ impl GoogleSignIn {
 
     /// Whether an accepted sign-in can still register a device: not when it was used or
     /// cancelled, when it took too long, or when an admin changed or turned off Google
-    /// since. Once it has registered one, end it with [`Self::end_sign_in`].
+    /// since. Register it with [`Self::register_with`], which looks again.
     pub async fn sign_in_stands(&self, attempt_token: &str) -> bool {
         let Some((_, attempt)) = self.attempt(attempt_token, None) else {
             return false;
@@ -247,8 +248,31 @@ impl GoogleSignIn {
         progress.account.is_some() && progress.kept_until > self.clock.monotonic_ms()
     }
 
-    /// The attempt signs nobody in any more: it registered its device, or the person went
-    /// back or left.
+    /// Register the device of an accepted sign-in with `register`. Refused as expired when
+    /// the attempt ended meanwhile. None can end while `register` runs: a cancel, or an admin
+    /// who turns Google off, comes before it or after. Only a device that was registered
+    /// uses the attempt up. `register` must not call this service.
+    pub fn register_with<T>(
+        &self,
+        attempt_token: &str,
+        register: impl FnOnce() -> Result<Result<T, RefusedReason>, PortError>,
+    ) -> Result<Result<T, RefusedReason>, PortError> {
+        let hash = hash_credential(&Credential(attempt_token.to_owned()));
+        let mut attempts = self.attempts.lock().unwrap();
+        if attempts
+            .get(&hash)
+            .is_none_or(|attempt| attempt.links_to.is_some())
+        {
+            return Ok(Err(RefusedReason::Expired));
+        }
+        let registered = register()?;
+        if registered.is_ok() {
+            attempts.remove(&hash);
+        }
+        Ok(registered)
+    }
+
+    /// The attempt signs nobody in any more: the person went back or left.
     pub fn end_sign_in(&self, attempt_token: &str) {
         self.end(attempt_token, None);
     }

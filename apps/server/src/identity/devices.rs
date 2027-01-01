@@ -6,7 +6,7 @@ use heem_core::ports::PortError;
 use heem_protocol::ids::{Credential, DeviceId, PersonId, Timestamp};
 use heem_protocol::people::Role;
 use heem_protocol::session::Capabilities;
-use heem_protocol::signin::{DeviceForm, DeviceKind, ExistingDevice};
+use heem_protocol::signin::{DeviceForm, DeviceKind, ExistingDevice, RefusedReason};
 use rusqlite::{OptionalExtension, Row, params};
 
 use super::secrets::{hash_browser_key, hash_credential, new_credential};
@@ -94,24 +94,25 @@ fn forget_installation(c: &rusqlite::Connection, device: &DeviceId) -> rusqlite:
 
 /// Let what is being set up take the place of the device `new.id`: that device keeps its id
 /// and everything that is stored for it, and gets this name, room, form, capabilities and
-/// credential. `false`, and nothing changed, when it is not there, is removed, is of
-/// another kind or person, or when one of the two is an admin panel.
+/// credential. An admin panel becomes what is being set up, and its browser gets another
+/// device at its next sign-in. Refused when it is not there, is removed or is of another
+/// kind or person, when an admin panel is being set up, and then when
+/// `is_online_unconfirmed`. In a transaction, which is committed only when it is not refused.
 fn take_place(
     c: &rusqlite::Connection,
     new: &NewDevice,
     form: DeviceForm,
+    is_online_unconfirmed: bool,
     credential: &Credential,
     now: i64,
-) -> rusqlite::Result<bool> {
+) -> rusqlite::Result<Result<(), RefusedReason>> {
     if form == DeviceForm::AdminPanel {
-        return Ok(false);
+        return Ok(Err(RefusedReason::DeviceNotAvailable));
     }
     let taken = c.execute(
         "UPDATE devices
          SET device_name = ?4, capabilities_json = ?5, credential_hash = ?6, signed_out_at = NULL
-         WHERE device_id = ?1 AND device_kind = ?2 AND person_id IS ?3 AND revoked_at IS NULL
-           AND device_id NOT IN
-               (SELECT device_id FROM device_forms WHERE device_form = 'admin_panel')",
+         WHERE device_id = ?1 AND device_kind = ?2 AND person_id IS ?3 AND revoked_at IS NULL",
         params![
             new.id.0,
             kind_text(new.kind),
@@ -122,12 +123,19 @@ fn take_place(
         ],
     )?;
     if taken == 0 {
-        return Ok(false);
+        return Ok(Err(RefusedReason::DeviceNotAvailable));
     }
+    if is_online_unconfirmed {
+        return Ok(Err(RefusedReason::DeviceIsOnline));
+    }
+    c.execute(
+        "DELETE FROM admin_panel_browsers WHERE device_id = ?1",
+        [&new.id.0],
+    )?;
     super::rooms::put_device_in_room(c, &new.id.0, room_to_store(new.room.as_deref()), now)?;
     super::device_forms::put_device_form(c, &new.id, form, now)?;
     forget_installation(c, &new.id)?;
-    Ok(true)
+    Ok(Ok(()))
 }
 
 /// Cancel a device's credential for good. Whether it was not revoked yet. In a transaction,
@@ -260,41 +268,47 @@ impl Identity {
     }
 
     /// Let what is being set up take the place of the device `new.id`, in one transaction,
-    /// with a fresh credential: the old one stops working. `None`, and nothing changed,
-    /// when that device cannot be taken.
+    /// with a fresh credential: the old one stops working. Refused, and nothing changed,
+    /// when that device cannot be taken, or when it is online and nobody confirmed that it
+    /// may be taken then (`is_online_unconfirmed`).
     pub fn take_device_place(
         &self,
         new: &NewDevice,
         form: DeviceForm,
-    ) -> Result<Option<Credential>, PortError> {
+        is_online_unconfirmed: bool,
+    ) -> Result<Result<Credential, RefusedReason>, PortError> {
         let credential = new_credential();
         let now = self.clock.now().0;
         self.db.with(|c| {
             let tx = c.transaction()?;
-            if !take_place(&tx, new, form, &credential, now)? {
-                return Ok(None);
+            let taken = take_place(&tx, new, form, is_online_unconfirmed, &credential, now)?;
+            if let Err(reason) = taken {
+                return Ok(Err(reason));
             }
             tx.commit()?;
-            Ok(Some(credential))
+            Ok(Ok(credential))
         })
     }
 
     /// Register the household device of an approved request, in one transaction: as a new
     /// device, or in the place of `existing`. The request remembers which device it became.
     /// Registered again, before its first hello, it is the same device with what it says
-    /// now and a fresh credential. `None`, and nothing changed, when `existing` cannot be
-    /// taken, or is another device than the one it became.
+    /// now and a fresh credential. Refused, and nothing changed, when `existing` is another
+    /// device than the one it became, and as in [`Self::take_device_place`]. The device it
+    /// became is its own, so that one may be online.
     pub fn register_approved_device(
         &self,
         request: &WaitingRequest,
         mut new: NewDevice,
         existing: Option<DeviceId>,
-    ) -> Result<Option<(DeviceId, Credential)>, PortError> {
+        is_online_unconfirmed: bool,
+    ) -> Result<Result<(DeviceId, Credential), RefusedReason>, PortError> {
         if let (Some(became), Some(existing)) = (&request.registered_device, &existing)
             && became != existing
         {
-            return Ok(None);
+            return Ok(Err(RefusedReason::DeviceNotAvailable));
         }
+        let must_ask = is_online_unconfirmed && request.registered_device.is_none();
         let place = request.registered_device.clone().or(existing);
         let credential = new_credential();
         let now = self.clock.now().0;
@@ -302,8 +316,9 @@ impl Identity {
             let tx = c.transaction()?;
             if let Some(place) = place {
                 new.id = place;
-                if !take_place(&tx, &new, request.form, &credential, now)? {
-                    return Ok(None);
+                let taken = take_place(&tx, &new, request.form, must_ask, &credential, now)?;
+                if let Err(reason) = taken {
+                    return Ok(Err(reason));
                 }
                 // Another request became that device and lost it just now.
                 tx.execute(
@@ -321,7 +336,7 @@ impl Identity {
                 params![request.device.0, new.id.0],
             )?;
             tx.commit()?;
-            Ok(Some((new.id, credential)))
+            Ok(Ok((new.id, credential)))
         })
     }
 
@@ -351,8 +366,8 @@ impl Identity {
     /// Sign a person in to the admin panel of a browser, which the key it keeps tells
     /// apart. The same person in the same browser gets the same device, with a fresh
     /// credential and the name and the room it has; the earlier credential stops working.
-    /// Anybody else, and a browser whose device was removed, gets a new one. Call it only
-    /// once the sign-in of that person was accepted: the key proves nothing.
+    /// Anybody else, and a browser whose device was removed or became another device, gets a
+    /// new one. Call it only once the sign-in of that person was accepted: the key proves nothing.
     pub fn register_admin_panel(
         &self,
         new: NewDevice,
@@ -402,8 +417,8 @@ impl Identity {
     }
 
     /// The devices that a device being set up may take the place of, by name: the personal
-    /// devices of `person`, or the household devices without one. No removed device and no
-    /// admin panel. `connected` says which of them are online.
+    /// devices of `person`, with their admin panels, or the household devices without one.
+    /// No removed device. `connected` says which of them are online.
     pub fn existing_devices(
         &self,
         person: Option<&PersonId>,
@@ -421,7 +436,6 @@ impl Identity {
                  LEFT JOIN device_rooms dr ON dr.device_id = d.device_id
                  LEFT JOIN rooms r ON r.room_id = dr.room_id
                  WHERE d.device_kind = ?1 AND d.person_id IS ?2 AND d.revoked_at IS NULL
-                   AND f.device_form IS NOT 'admin_panel'
                  ORDER BY d.device_name COLLATE NOCASE, d.registered_at, d.rowid",
             )?;
             statement
@@ -626,7 +640,7 @@ mod tests {
     }
 
     #[test]
-    fn a_place_is_taken_only_by_the_same_kind_and_person_and_never_of_an_admin_panel() {
+    fn a_place_is_taken_only_by_the_same_kind_and_person_and_never_by_an_admin_panel() {
         let db = Database::open_in_memory().unwrap();
         let clock = Arc::new(FakeClock::new(Timestamp(1_000)));
         let identity = Identity::new(db.clone(), clock);
@@ -655,22 +669,27 @@ mod tests {
         })
         .unwrap();
 
-        let take = |new: NewDevice, form| identity.take_device_place(&new, form).unwrap();
+        let take = |new: NewDevice, form| identity.take_device_place(&new, form, false).unwrap();
         let web_app = DeviceForm::WebApp;
-        assert_eq!(take(device("phone", Some(&bob)), web_app), None);
-        assert_eq!(take(device("phone", None), web_app), None);
-        assert_eq!(take(device("panel", Some(&ann)), web_app), None);
-        assert_eq!(take(device("unknown", Some(&ann)), web_app), None);
+        let not_available = Err(RefusedReason::DeviceNotAvailable);
+        for other in [
+            device("phone", Some(&bob)),
+            device("phone", None),
+            device("panel", Some(&bob)),
+            device("unknown", Some(&ann)),
+        ] {
+            assert_eq!(take(other, web_app), not_available);
+        }
         let as_panel = take(device("phone", Some(&ann)), DeviceForm::AdminPanel);
-        assert_eq!(as_panel, None);
+        assert_eq!(as_panel, not_available);
 
         assert!(identity.sign_out_device(&phone).unwrap());
         assert_eq!(identity.device_by_id(&phone).unwrap(), None);
         let existing = identity
             .existing_devices(Some(&ann), &BTreeSet::new())
             .unwrap();
-        assert_eq!(existing.len(), 1);
-        assert_eq!(existing[0].device, phone);
+        let listed: Vec<&str> = existing.iter().map(|one| one.device.0.as_str()).collect();
+        assert_eq!(listed, ["panel", "phone"]);
 
         let credential = take(device("phone", Some(&ann)), web_app).unwrap();
         assert!(identity.credential_works(&phone, &credential).unwrap());
@@ -681,6 +700,6 @@ mod tests {
         assert_eq!(positions, 0);
 
         assert!(identity.revoke_device(&phone).unwrap());
-        assert_eq!(take(device("phone", Some(&ann)), web_app), None);
+        assert_eq!(take(device("phone", Some(&ann)), web_app), not_available);
     }
 }

@@ -365,7 +365,7 @@ connected: boolean, };
 
 export type ExistingDevices = { 
 /**
- * A person's own personal devices, or the household devices.
+ * A person's own personal devices, with their admin panels, or the household devices.
  */
 devices: Array<ExistingDevice>, };
 
@@ -398,6 +398,12 @@ waiting_token?: string,
  * The device whose place this one takes, from `signin.devices`. Absent: a new device.
  */
 existing_device?: DeviceId, 
+/**
+ * The person said that this device takes the place of `existing_device` also while that
+ * one is online, which signs it out there. Absent means false: such a device is then
+ * refused with `device_is_online`.
+ */
+confirms_online_device?: boolean, 
 /**
  * The random key a browser keeps for the admin panel, of at least 32 characters, so
  * that it stays the same device. It is no sign-in. Ignored for any other form, and
@@ -435,7 +441,7 @@ role?: Role, };
 
 export type SignInNotSaved = Record<string, never>;
 
-export type RefusedReason = "wrong" | "expired" | "too_many_tries" | "not_approved" | "setup_not_finished" | "device_not_available";
+export type RefusedReason = "wrong" | "expired" | "too_many_tries" | "not_approved" | "setup_not_finished" | "device_not_available" | "device_is_online";
 
 export type Refused = { 
 /**

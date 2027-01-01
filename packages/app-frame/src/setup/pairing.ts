@@ -5,6 +5,8 @@ import type {
   DeviceId,
   DeviceKind,
   Granted,
+  Refused,
+  RefusedReason,
   Register,
   WaitingForApproval,
 } from "@heem/bridge";
@@ -66,14 +68,30 @@ export async function sendInvite(bridge: Bridge, code: string) {
   throw new SetupProblem(REFUSED_LINES[reason] ?? "That code was refused.");
 }
 
+/** Why the chosen device was not taken over. The person chooses or confirms. */
+type ChoiceRefused = Extract<
+  RefusedReason,
+  "device_not_available" | "device_is_online"
+>;
+
+/**
+ * Whether a refusal is only about the chosen device. The pane with the name
+ * tells it, and the sign-in or the approval still counts.
+ */
+export function isAboutChosenDevice(
+  reason: RefusedReason,
+): reason is ChoiceRefused {
+  return reason === "device_not_available" || reason === "device_is_online";
+}
+
 /**
  * What the server says to a registration: a credential, or that the chosen
- * device cannot be taken over any more. `not_saved`: a credential that the
- * browser did not store.
+ * device cannot be taken over any more, or only once the person confirms it as
+ * it is online. `not_saved`: a credential that the browser did not store.
  */
 export type Registered =
   | { state: "granted"; granted: Granted }
-  | { state: "device_not_available" }
+  | { state: ChoiceRefused }
   | { state: "not_saved" };
 
 type Registration = {
@@ -85,6 +103,8 @@ type Registration = {
   waitingToken?: string;
   /** The device whose place this one takes. */
   existingDevice?: DeviceId;
+  /** The person said that it may be taken also while it is online. */
+  confirmsOnlineDevice?: boolean;
 };
 
 /**
@@ -149,6 +169,7 @@ async function registrationOf(
     ...(entry.room ? { room: entry.room } : {}),
     ...(entry.waitingToken ? { waiting_token: entry.waitingToken } : {}),
     ...(entry.existingDevice ? { existing_device: entry.existingDevice } : {}),
+    ...(entry.confirmsOnlineDevice ? { confirms_online_device: true } : {}),
     capabilities: await capabilitiesAs(entry.kind, device),
   };
 }
@@ -164,8 +185,8 @@ export async function register(
     await registrationOf(device, entry),
   );
   if (answer.type === "signin.refused") {
-    const reason = (answer.body as { reason?: string }).reason ?? "refused";
-    if (reason === "device_not_available") return { state: reason };
+    const { reason } = answer.body as Refused;
+    if (isAboutChosenDevice(reason)) return { state: reason };
     throw new Error(`Pairing was refused: ${reason}`);
   }
   if (answer.type === "signin.not_saved") return { state: "not_saved" };

@@ -1,7 +1,7 @@
 import type { Bridge, WaitingForApproval } from "@heem/bridge";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AppPlatform } from "../platform/platform";
-import { announcementOf } from "./pairing";
+import { announcementOf, isAboutChosenDevice } from "./pairing";
 
 /** How often an installed app tries to reach home again while it waits. */
 export const TRY_HOME_AGAIN_MS = 5000;
@@ -45,6 +45,23 @@ export function useJoinRequest({
   now.current = { request, device, connectAgain, onEnd };
   const isOpen = request !== undefined;
 
+  // Whether the connection on which home said that the device waits is gone.
+  // Followed from before the device asks: it can go before the request is here.
+  const isLost = useRef(false);
+  useEffect(() => {
+    const stops = [
+      bridge.on("signin.waiting", () => {
+        isLost.current = false;
+      }),
+      bridge.on("session.connect_failed", () => {
+        isLost.current = true;
+      }),
+    ];
+    return () => {
+      for (const stop of stops) stop();
+    };
+  }, [bridge]);
+
   useEffect(() => {
     if (!isOpen) return;
     const change = (changed: Partial<Request>) =>
@@ -60,6 +77,12 @@ export function useJoinRequest({
       const announcement = await announcementOf(now.current.device, token);
       if (!isStopped) bridge.send("signin.ask_to_join", announcement);
     };
+    const waitForHome = () => {
+      change({ isAnnounced: false, isAway: true });
+      clearTimeout(next);
+      next = setTimeout(() => now.current.connectAgain(), TRY_HOME_AGAIN_MS);
+    };
+    if (isLost.current) waitForHome();
     const stops = [
       bridge.on("signin.waiting", ({ waiting_token, match_number }) =>
         change({
@@ -76,11 +99,7 @@ export function useJoinRequest({
           isAnnounced: true,
         }),
       ),
-      bridge.on("session.connect_failed", () => {
-        change({ isAnnounced: false, isAway: true });
-        clearTimeout(next);
-        next = setTimeout(() => now.current.connectAgain(), TRY_HOME_AGAIN_MS);
-      }),
+      bridge.on("session.connect_failed", waitForHome),
       bridge.on("session.welcome", () => {
         clearTimeout(next);
         change({ isAway: false });
@@ -88,7 +107,7 @@ export function useJoinRequest({
       }),
       bridge.on("signin.refused", ({ reason }) => {
         // The pane with the name tells that one.
-        if (reason === "device_not_available") return;
+        if (isAboutChosenDevice(reason)) return;
         end(reason === "not_approved" ? "not_approved" : "invite");
       }),
       bridge.on("signin.withdrawn", () => end("withdrawn")),

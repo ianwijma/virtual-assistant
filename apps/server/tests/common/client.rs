@@ -261,6 +261,7 @@ impl TestClient {
             capabilities,
             waiting_token: None,
             existing_device: None,
+            confirms_online_device: false,
             browser_key: None,
         })
         .await
@@ -353,6 +354,7 @@ pub fn household_device(form: DeviceForm, name: &str) -> Register {
         capabilities: Capabilities::default(),
         waiting_token: None,
         existing_device: None,
+        confirms_online_device: false,
         browser_key: None,
     }
 }

@@ -153,7 +153,7 @@ pub struct ExistingDevice {
 /// Server to device: the devices it may take the place of, by name.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 pub struct ExistingDevices {
-    /// A person's own personal devices, or the household devices.
+    /// A person's own personal devices, with their admin panels, or the household devices.
     pub devices: Vec<ExistingDevice>,
 }
 
@@ -184,6 +184,12 @@ pub struct Register {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub existing_device: Option<DeviceId>,
+    /// The person said that this device takes the place of `existing_device` also while that
+    /// one is online, which signs it out there. Absent means false: such a device is then
+    /// refused with `device_is_online`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub confirms_online_device: bool,
     /// The random key a browser keeps for the admin panel, of at least 32 characters, so
     /// that it stays the same device. It is no sign-in. Ignored for any other form, and
     /// when it is shorter.
@@ -283,8 +289,12 @@ pub enum RefusedReason {
     /// The first set-up of the server is not finished, so no web app is signed in.
     SetupNotFinished,
     /// The existing device that was chosen cannot be taken over: it is removed, of another
-    /// kind, of somebody else or an admin panel. The device chooses again.
+    /// kind or of somebody else, or an admin panel registers. The device chooses again.
     DeviceNotAvailable,
+    /// The existing device that was chosen is online, and the person did not say that it may
+    /// be taken over then. Nothing changed: the device asks the person, and may register
+    /// again with `confirms_online_device`.
+    DeviceIsOnline,
 }
 
 /// Server to device: the code or invite was refused.

@@ -10,6 +10,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { onDevice } from "../platform/platform.fake";
+import { DeviceNameField } from "./DeviceNameField";
 import { DevicePane } from "./DevicePane";
 
 afterEach(cleanup);
@@ -161,6 +162,74 @@ test("a device that is online is asked about first", async () => {
   expect(nameField().value).toBe("iPhone");
   expect(roomField().value).toBe("Living room");
   expect(canContinue()).toBe(true);
+});
+
+test("a device that came online since is asked about at Continue", async () => {
+  const { answers, bodiesOf, onGranted } = await openPane({
+    "signin.register": ["signin.refused", { reason: "device_is_online" }],
+  });
+  type("old");
+  choose(/^Old phone/);
+  await press("Continue");
+  expect(screen.getByText("Use Old phone here?")).toBeTruthy();
+  expect(onGranted).not.toHaveBeenCalled();
+  await press("Cancel");
+  expect(nameField().value).toBe("old");
+  expect(roomField().value).toBe("");
+  expect(canContinue()).toBe(false);
+
+  fireEvent.click(nameField());
+  choose(/^Old phone/);
+  await press("Continue");
+  answers["signin.register"] = ["signin.granted", { credential: "c" }];
+  await press("Use it here");
+  const bodies = bodiesOf("signin.register");
+  expect(bodies).toHaveLength(3);
+  expect(bodies[1]).not.toHaveProperty("confirms_online_device");
+  expect(bodies[2]).toMatchObject({
+    name: "Old phone",
+    room: "Bedroom",
+    existing_device: "a",
+    confirms_online_device: true,
+  });
+  expect(onGranted).toHaveBeenCalledOnce();
+  // Sent: the fields wait for what comes next.
+  expect(nameField().readOnly).toBe(true);
+  expect(roomField().readOnly).toBe(true);
+});
+
+test("the lit line stays on its device when the list changes", () => {
+  const onChoose = vi.fn();
+  const field = (devices: ExistingDevice[]) => (
+    <DeviceNameField
+      devices={devices}
+      value="phone"
+      onValueChange={() => {}}
+      choice={undefined}
+      onChoose={onChoose}
+    />
+  );
+  const litLine = () =>
+    document.getElementById(
+      nameField().getAttribute("aria-activedescendant") ?? "",
+    )?.textContent;
+  // Before the list: only the line for a new device.
+  const { rerender } = render(field([]));
+  fireEvent.focus(nameField());
+  fireEvent.keyDown(nameField(), { key: "ArrowDown" });
+  rerender(field(listed));
+  expect(litLine()).toMatch(/^Create new device/);
+  fireEvent.keyDown(nameField(), { key: "ArrowUp" });
+  expect(litLine()).toMatch(/^iPhone/);
+
+  const [oldPhone, iPhone] = listed as [ExistingDevice, ExistingDevice];
+  rerender(field([iPhone, oldPhone]));
+  expect(litLine()).toMatch(/^iPhone/);
+  // A device that is gone leaves no line lit, and Enter takes none.
+  rerender(field([oldPhone]));
+  expect(litLine()).toBeUndefined();
+  fireEvent.keyDown(nameField(), { key: "Enter" });
+  expect(onChoose).not.toHaveBeenCalled();
 });
 
 test("a device that is gone by now is chosen again, from a new list", async () => {

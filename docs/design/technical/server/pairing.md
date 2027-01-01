@@ -128,8 +128,8 @@ On the desktop:
 - **The words of panes 2, 4 and 5** are those that are built, until a
   design thread approves others.
 - **The set-up scans no QR code.**
-- **The invite code in the set-up comes later,** not in the first
-  desktop build.
+- **A household desktop joins as every household device does** (decision
+  2864): "Ask an admin", or "I have an invite code".
 - **There is no "I have no code" link** for now.
 
 ## Choosing an existing device
@@ -143,8 +143,9 @@ client.
   name only.
 - **It offers what fits the set-up** (decision 2828): a personal device gets
   the person's own personal devices, never those of somebody else. A
-  household device gets the household devices. Every form is offered, except
-  an admin panel.
+  household device gets the household devices. Every form is offered, also the
+  person's own admin panels (decision 2860). A browser whose admin panel was
+  taken gets a new device at its next sign-in.
 - **Each device shows** its icon, its name, its room, the date it was added
   and a dot that says whether it is online (decision 2830).
 - **The last line is "Create new device"** with the typed name (decision
@@ -153,7 +154,8 @@ client.
 - **Choosing an existing device fills in its room,** which can be changed.
 - **When it is online, the set-up asks first** (decision 2832): "Use iPhone
   here? iPhone is online now. It is signed out there, and this device takes
-  its place.", with "Cancel" and "Use it here".
+  its place.", with "Cancel" and "Use it here". It asks this also when the
+  device came online only after the list was read.
 - **The device gets everything of the one it replaces** (decision 2835): its
   key in the database stays the same, so its settings, room, assistants and
   alarms stay. Its form and its capabilities become those of the new one. The
@@ -163,7 +165,8 @@ client.
   answer is `signin.refused` with `device_not_available`, and the pane asks
   to choose again.
 - **Sign out and Reset of a personal device keep it in the list,** without a
-  sign-in, so that it can be chosen later. It goes when somebody removes it.
+  sign-in, so that it can be chosen later (decision 2859). It goes when
+  somebody removes it. A household device that is reset is removed.
 
 ## What is not signed in
 
@@ -171,7 +174,7 @@ client.
 - **The pages and apps that are open without a sign-in** are in a list of
   their own, "Not signed in", folded, below the devices. It shows what each is
   and since when it is open. Only an admin sees it.
-- **That list is not saved.** The server reads it from its open connections,
+- **That list is not saved** (decision 2858). The server reads it from its open connections,
   so one goes when it is closed or signs in. A stranger on the network cannot
   fill the database with it. A device that waits for approval is not in it: it
   is in the list of those.
@@ -256,7 +259,8 @@ Waiting lasts until an admin decides:
   `signin.withdraw` with its waiting token, and the request goes from the
   admin's list. When it was approved meanwhile, the invite gets its use back,
   and a new device that was registered for it is removed too. An existing
-  device whose place it took stays, without a sign-in. The
+  device whose place it took stays, without a sign-in. The name step of an
+  approved device has it too, in place of "Back" (decision 2863). The
   device offers it only while home can be reached, and forgets its token only
   once home has answered `signin.withdrawn`. Until then it goes on waiting.
 
@@ -385,7 +389,8 @@ Signing in a device uses these messages, in the envelope of
   `permission.denied`.
 - It then sends `signin.register` with the kind of device, its name, its
   room and its capabilities. `existing_device` names the device whose place it
-  takes. A household device also sends its waiting token. An admin panel
+  takes, and `confirms_online_device` says that the person agreed to take it
+  while it is online. A household device also sends its waiting token. An admin panel
   sends its `browser_key`. The app also says its form there: phone,
   tablet or desktop. The web app says that it is the web app, whatever it
   runs on, so it is never taken for a person's phone: by its form or by its
@@ -427,7 +432,8 @@ Signing in a device uses these messages, in the envelope of
     the person's `role` (`admin` or `member`), as on the welcome. A
     household device has no person, so its grant carries no role;
   - `signin.refused`, with the reason: wrong, expired, too many tries,
-    `not_approved`, `device_not_available` or `setup_not_finished`. The last
+    `not_approved`, `device_not_available`, `device_is_online` (the chosen
+    device is online and nobody confirmed it) or `setup_not_finished`. The last
     one also answers `signin.ask_to_join`. It answers a web
     app until the [first set-up](protocol.md#the-set-up-messages) is
     finished, and nothing is stored or used up.
@@ -470,12 +476,3 @@ real homes.
   many wrong invite codes may everyone together try?
   Reading: 40 codes an hour from one place, so a family behind one address
   fits, and 100 wrong invite codes an hour. (To confirm.)
-- What is in the folded list of what is not signed in, and is it saved?
-  Reading: the pages and apps that are open now without a sign-in. It is not
-  saved, and only an admin sees it. (To confirm.)
-- Does the name field offer admin panels too?
-  Reading: no. A browser finds its own admin panel by its key. (To confirm.)
-- A person signs a device out, or resets it. Can it be chosen later?
-  Reading: yes, a personal device stays in the list, signed out, until
-  somebody removes it. A household device that is reset is removed, as
-  before. (To confirm.)

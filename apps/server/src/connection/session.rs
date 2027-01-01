@@ -20,7 +20,7 @@ use heem_modules::feedback::ReportKind;
 use heem_protocol::a2ui::{
     CardAnswer, CardAnswerOutcome, CardAnswerResult, CardEntered, CardValuesResult,
 };
-use heem_protocol::admin::{CreateAdminLink, SignInLink};
+use heem_protocol::admin::{CreateAdminLink, RemovePerson, SignInLink};
 use heem_protocol::admin_confirmation::{
     AdminConfirmationAccepted, AdminConfirmationCheckCode, AdminConfirmationCodeRequested,
     AdminConfirmationNeeded, AdminConfirmationRefused, AdminConfirmationRefusedReason,
@@ -923,8 +923,9 @@ impl Session {
             }
             {
                 // A link ends with the sign-in that made it, so none is made after that:
-                // checked again under the lock that a sign-in ends under.
-                let _held = if envelope.is::<CreateAdminLink>() {
+                // checked again under the lock that a sign-in ends under. With a person who
+                // is removed the sign-ins of their devices end.
+                let _held = if envelope.is::<CreateAdminLink>() || envelope.is::<RemovePerson>() {
                     let Some(held) = self.lock_writes().await? else {
                         return Ok(());
                     };
@@ -3503,6 +3504,7 @@ impl Session {
                 return Ok(());
             }
         };
+        let is_online_unconfirmed = self.is_online_unconfirmed(&register);
         let new = NewDevice {
             id: request.device.clone(),
             kind: DeviceKind::Household,
@@ -3513,20 +3515,26 @@ impl Session {
         };
         // No newer tab can take this one's place while that is written.
         let registered = self.state.connections.unless_replaced(self.connection, || {
-            self.state
-                .identity
-                .register_approved_device(&request, new, register.existing_device)
+            self.state.identity.register_approved_device(
+                &request,
+                new,
+                register.existing_device,
+                is_online_unconfirmed,
+            )
         });
         let Some(registered) = registered else {
             self.closing = true;
             return Ok(());
         };
-        // The request stays approved, so the person chooses again.
-        let Some((device, credential)) = registered? else {
-            let reason = RefusedReason::DeviceNotAvailable;
-            self.reply(re, &Refused { reason });
-            return Ok(());
+        let (device, credential) = match registered? {
+            Ok(registered) => registered,
+            // The request stays approved, so the person chooses again.
+            Err(reason) => {
+                self.reply(re, &Refused { reason });
+                return Ok(());
+            }
         };
+        self.take_place_of_earlier_installation(&device);
         // Only the stored request stays, until the device says hello with this credential:
         // when the answer is lost, the same token gets a fresh one.
         self.state
@@ -3537,7 +3545,6 @@ impl Session {
         self.capabilities = register.capabilities;
         // The stored form stays, whatever the device says now.
         self.device_form = Some(request.form);
-        self.take_place_of_earlier_installation(&device);
         self.become_device(device.clone(), None, credential.clone());
         self.reply(
             re,
@@ -3551,13 +3558,26 @@ impl Session {
         self.send_assistants()
     }
 
+    /// Whether the device that was chosen is online, and the person did not say that it may
+    /// be taken over then. Under the write lock, under which alone a connection becomes a
+    /// device, so none comes online before this one is registered.
+    fn is_online_unconfirmed(&self, register: &Register) -> bool {
+        !register.confirms_online_device
+            && register.existing_device.as_ref().is_some_and(|existing| {
+                let connected = self.state.connections.connected_devices();
+                connected.contains(existing)
+            })
+    }
+
     /// This connection is about to be a device that another installation was, or may have
-    /// been: what is kept for that one is reset, and its connections are ended. Under the
-    /// write lock, and before [`Self::become_device`].
+    /// been: its connections are ended, and what is kept for it is reset. Call it as soon as
+    /// the new credential is written, under the same write lock, and before
+    /// [`Self::become_device`].
     fn take_place_of_earlier_installation(&self, device: &DeviceId) {
+        // First: what the earlier one still had queued is not taken any more.
+        self.state.connections.close_others(device, self.connection);
         self.state.confirmation_codes.forget(device);
         self.state.notifications.device_replaced(device);
-        self.state.connections.close_others(device, self.connection);
     }
 
     async fn register_personal(
@@ -3574,6 +3594,7 @@ impl Session {
                 return Ok(());
             }
         };
+        let is_online_unconfirmed = self.is_online_unconfirmed(&register);
         let mut new = NewDevice {
             id: DeviceId(new_id()),
             kind: DeviceKind::Personal,
@@ -3586,29 +3607,45 @@ impl Session {
             register.form == DeviceForm::AdminPanel && key.chars().count() >= SHORTEST_BROWSER_KEY
         });
         let identity = &self.state.identity;
-        let (device, credential) = if let Some(existing) = register.existing_device {
-            new.id = existing;
-            let Some(credential) = identity.take_device_place(&new, register.form)? else {
-                // The sign-in stays accepted here, so the person chooses again.
-                let reason = RefusedReason::DeviceNotAvailable;
+        let write = || {
+            if let Some(existing) = register.existing_device {
+                new.id = existing;
+                let taken =
+                    identity.take_device_place(&new, register.form, is_online_unconfirmed)?;
+                return Ok(taken.map(|credential| (new.id, credential)));
+            }
+            if let Some(browser_key) = browser_key {
+                let registered = identity.register_admin_panel(new, &person.id, &browser_key)?;
+                return Ok(Ok(registered));
+            }
+            let device = new.id.clone();
+            Ok(Ok((device, identity.register_device(new)?)))
+        };
+        let registered = match &self.accepted_sign_in {
+            // Another connection with the same attempt waits for the write lock, and finds
+            // it used up.
+            Some(AcceptedSignIn::Google { attempt_token, .. }) => self
+                .state
+                .google_sign_in
+                .register_with(attempt_token, write)?,
+            _ => write()?,
+        };
+        let (device, credential) = match registered {
+            Ok(registered) => registered,
+            Err(reason) => {
+                // It was cancelled just now. After any other refusal the sign-in stays
+                // accepted here, so the person chooses again.
+                if reason == RefusedReason::Expired {
+                    self.accepted_sign_in = None;
+                }
                 self.reply(re, &Refused { reason });
                 return Ok(());
-            };
-            (new.id, credential)
-        } else if let Some(browser_key) = browser_key {
-            identity.register_admin_panel(new, &person.id, &browser_key)?
-        } else {
-            let device = new.id.clone();
-            (device, identity.register_device(new)?)
+            }
         };
-        // It registered its device. Another connection with the same attempt at Google waits
-        // for the write lock, and finds it ended.
-        if let Some(AcceptedSignIn::Google { attempt_token, .. }) = self.accepted_sign_in.take() {
-            self.state.google_sign_in.end_sign_in(&attempt_token);
-        }
+        self.take_place_of_earlier_installation(&device);
+        self.accepted_sign_in = None;
         self.capabilities = register.capabilities;
         self.device_form = Some(register.form);
-        self.take_place_of_earlier_installation(&device);
         self.become_device(device.clone(), Some(person.id.clone()), credential.clone());
         self.reply(
             re,
@@ -3641,16 +3678,22 @@ impl Session {
                 return Ok(());
             };
             let request = taken?;
-            if let Some(request) = &request
-                && self.has_request(&request.device)
-            {
-                self.own_request = None;
-            }
             // It registered meanwhile: a new device goes too, and one whose place it took
             // is signed out.
-            let removed_device = request.and_then(|request| request.registered_device);
+            let removed_device = request
+                .as_ref()
+                .and_then(|request| request.registered_device.clone());
             if let Some(device) = &removed_device {
                 self.end_sign_in_of(device);
+            }
+            if let Some(request) = &request {
+                if self.has_request(&request.device) {
+                    self.own_request = None;
+                }
+                // The row of one that was approved went with its device. Its live link not.
+                if request.approved {
+                    self.state.waiting_devices.remove(&request.device)?;
+                }
             }
             removed_device
         };
@@ -3663,7 +3706,8 @@ impl Session {
 
     /// Take out the request of a waiting token. One that was approved is undone: the invite
     /// gets its use back, and the device it registered as, which has not said hello with
-    /// its credential yet, loses it. Must not call the connections' registry.
+    /// its credential yet, loses it. The live link of that one is left to the caller, who
+    /// ends the connections of the device first. Must not call the connections' registry.
     fn take_back_request(&self, token: &str) -> Result<Option<WaitingRequest>, PortError> {
         let Some(request) = self.state.waiting_devices.request_of_token(token)? else {
             return Ok(None);
@@ -3671,19 +3715,22 @@ impl Session {
         if request.approved {
             // The device, the invite's use and the row of the request, all or nothing.
             self.state.identity.undo_approved_request(&request)?;
+        } else {
+            self.state.waiting_devices.remove(&request.device)?;
         }
-        // The row of one that was not approved, and the live link of any.
-        self.state.waiting_devices.remove(&request.device)?;
         Ok(Some(request))
     }
 
-    /// A registered device was removed or signed out: drop what is kept for it, and end its
-    /// connections. This one still answers when it is the device itself. Under the write
-    /// lock that the sign-in was ended under, so that a next sign-in is not ended with it.
+    /// A registered device was removed or signed out just now: end its connections, and drop
+    /// what is kept for it. This one still answers when it is the device itself. Under the
+    /// write lock that the sign-in was ended under, so that a next sign-in is not ended with
+    /// it.
     fn end_sign_in_of(&mut self, device: &DeviceId) {
+        // First: what the device still had queued is not taken any more.
+        let connections = &self.state.connections;
+        connections.end_sign_in(device, Some(self.connection));
         self.state.confirmation_codes.forget(device);
         self.state.notifications.device_revoked(device);
-        self.state.connections.end_sign_in(device, self.connection);
         if self
             .principal
             .as_ref()
