@@ -68,17 +68,19 @@ export function DevicePane(props: {
   const isTouched = useRef(walk);
   const readDevices = useCallback(async () => {
     const found = await findExistingDevices(bridge, platform.browserKey?.());
-    if (!found || !isShown.current) return;
+    if (!found || !isShown.current) return { isRead: false };
     setDevices(found);
     // The admin panel of this browser is another device than its web app.
     const form = platform.registrationForm();
     const same = found.find((one) => one.is_this_browser && one.form === form);
-    if (!same || isTouched.current) return;
-    isTouched.current = true;
-    setDeviceName(same.device_name);
-    setRoom(same.room_name ?? "");
-    // When it is online, home says so at Continue, and it is asked about then.
-    setChoice({ kind: "existing", device: same });
+    if (same && !isTouched.current) {
+      isTouched.current = true;
+      setDeviceName(same.device_name);
+      setRoom(same.room_name ?? "");
+      // When it is online, home says so at Continue, and it is asked about then.
+      setChoice({ kind: "existing", device: same, isFilledIn: true });
+    }
+    return { isRead: true, same };
   }, [bridge, platform]);
   const readRooms = useCallback(() => {
     const pending = findRooms(bridge);
@@ -118,7 +120,10 @@ export function DevicePane(props: {
     setProblem("");
   };
   // What the fields held before an existing device was chosen.
-  const before = useRef({ name: "", room: "" });
+  const before = useRef<{ name: string; room: string; choice?: DeviceChoice }>({
+    name: "",
+    room: "",
+  });
   const choose = (chosen: DeviceChoice) => {
     isTouched.current = true;
     setProblem("");
@@ -127,7 +132,7 @@ export function DevicePane(props: {
       return;
     }
     const { device } = chosen;
-    before.current = { name: deviceName, room };
+    before.current = { name: deviceName, room, choice };
     setDeviceName(device.device_name);
     setRoom(device.room_name ?? "");
     if (device.connected) {
@@ -150,6 +155,7 @@ export function DevicePane(props: {
       return;
     }
     setDeviceName(before.current.name);
+    setChoice(before.current.choice);
     // A room that was changed since stays.
     if (room === (device.room_name ?? "")) setRoom(before.current.room);
   };
@@ -159,6 +165,16 @@ export function DevicePane(props: {
     setBusy(true);
     setProblem("");
     try {
+      if (existing?.isFilledIn) {
+        // Another browser may have become that device since the list was read.
+        const { isRead, same } = await readDevices();
+        if (isRead && same?.device !== existing.device.device) {
+          setChoice(undefined);
+          setProblem("This browser is not that device any more. Choose again.");
+          setBusy(false);
+          return;
+        }
+      }
       const matched = await roomForRegistering(
         pendingRooms.current,
         readRooms,

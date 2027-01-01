@@ -277,7 +277,11 @@ test("a browser that was a device before has it chosen already", async () => {
   expect(roomField().value).toBe("Kitchen");
   await press("Continue");
   const browser_key = "key-of-this-browser";
-  expect(bodiesOf("signin.devices_list")).toEqual([{ browser_key }]);
+  // Read again at Continue.
+  expect(bodiesOf("signin.devices_list")).toEqual([
+    { browser_key },
+    { browser_key },
+  ]);
   expect(bodiesOf("signin.register")).toMatchObject([
     { name: "iPad", room: "Kitchen", existing_device: "w", browser_key },
   ]);
@@ -302,6 +306,35 @@ test("the device that was filled in can be changed, and is asked about when it i
   choose(/Create new device/);
   await press("Continue");
   expect(bodiesOf("signin.register")[1]).not.toHaveProperty("existing_device");
+});
+
+test("a filled in device that another browser became since is not taken back", async () => {
+  const { answers, bodiesOf } = await openPane(ofThisBrowser(false), inBrowser);
+  answers["signin.devices_list"] = ["signin.devices", { devices: listed }];
+  await press("Continue");
+  expect(screen.getByRole("alert").textContent).toMatch(/Choose again/);
+  expect(bodiesOf("signin.register")).toEqual([]);
+  expect(canContinue()).toBe(false);
+});
+
+test("Cancel gives the filled in device back", async () => {
+  const web_app = { form: "web_app" as const, is_this_browser: true };
+  const devices = [
+    { ...device("w", "iPad", "Kitchen"), ...web_app },
+    device("m", "iPad mini", "Hall", true),
+  ];
+  const { bodiesOf } = await openPane(
+    { "signin.devices_list": ["signin.devices", { devices }] },
+    inBrowser,
+  );
+  // The list under the name has both.
+  fireEvent.click(nameField());
+  choose(/^iPad mini/);
+  await press("Cancel");
+  expect(nameField().value).toBe("iPad");
+  expect(roomField().value).toBe("Kitchen");
+  await press("Continue");
+  expect(bodiesOf("signin.register")).toMatchObject([{ existing_device: "w" }]);
 });
 
 test("nothing is filled in over what was typed before the list came", async () => {

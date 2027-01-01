@@ -8,6 +8,8 @@ export type DeviceChoice =
       device: ExistingDevice;
       /** The person said that it may be taken also while it is online. */
       isOnlineConfirmed?: boolean;
+      /** Nobody chose it: this browser was that device when the list was read. */
+      isFilledIn?: boolean;
     };
 
 /**

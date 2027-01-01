@@ -183,7 +183,8 @@ client.
 - **The web app fills in the device it was** in the name field, with its room, as
   the chosen one. The person taps Continue, or chooses another line. Nothing
   is filled in over what somebody typed. When that device is online, the
-  question comes at Continue.
+  question comes at Continue. The page reads the list again at Continue, and
+  asks to choose again when another browser became that device meanwhile.
 - **The admin panel has no name step,** so it is the same device by itself. See
   [signing in and out](../clients/web-admin.md#signing-in-and-out).
 - **A browser that is set up as another device is that one from then on.** A
