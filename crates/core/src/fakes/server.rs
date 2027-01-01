@@ -5,8 +5,8 @@ use heem_protocol::health::{Ping, Pong};
 use heem_protocol::ids::{ChangeId, Credential, DeviceId, LogId, PersonId, Seq, Version};
 use heem_protocol::session::{Capabilities, CapabilitiesChanged, Hello, PROTOCOL_VERSION, Welcome};
 use heem_protocol::signin::{
-    CodeSent, DeviceKind, Granted, Refused, RefusedReason, Register, SignInCode, SignInEmail,
-    WaitingForApproval,
+    AskToJoin, CodeSent, DeviceKind, Granted, Refused, RefusedReason, Register, SignInCode,
+    SignInEmail, WaitingForApproval,
 };
 use heem_protocol::sync::{
     Accepted, Events, Follow, Followed, Push, PushResult, ReadTo, RefusedChange,
@@ -194,6 +194,13 @@ impl FakeServer {
                     )
                 }
             }
+            AskToJoin::TYPE => self.send(
+                &WaitingForApproval {
+                    waiting_token: "token".into(),
+                    match_number: 42,
+                },
+                Some(id),
+            ),
             Register::TYPE => self.on_register(id, body(&envelope)?),
             CapabilitiesChanged::TYPE => {
                 let changed: CapabilitiesChanged = body(&envelope)?;
@@ -253,20 +260,13 @@ impl FakeServer {
                 },
                 Some(id),
             )
-        } else if register.kind == DeviceKind::Personal {
-            self.send(
-                &Refused {
-                    reason: RefusedReason::Wrong,
-                },
-                Some(id),
-            )
         } else {
-            self.send(
-                &WaitingForApproval {
-                    waiting_token: "token".into(),
-                },
-                Some(id),
-            )
+            // Nobody approves a request here, so no household device gets in.
+            let reason = match register.kind {
+                DeviceKind::Personal => RefusedReason::Wrong,
+                DeviceKind::Household => RefusedReason::NotApproved,
+            };
+            self.send(&Refused { reason }, Some(id))
         }
     }
 

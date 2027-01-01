@@ -178,10 +178,11 @@ impl Admin {
                     }
                     let change = self.identity.remove_person(&message.person)?;
                     if matches!(change, PersonChange::Changed(_)) {
+                        // First: their devices take and send nothing more.
+                        self.end_sign_ins_of(&message.person)?;
                         self.end_conversations_of(&message.person);
                         // Household devices lose the text they still show of them.
                         self.settings.tell_say_more(&message.person);
-                        self.close_devices_of(&message.person)?;
                         // What they shared goes off the others' devices now.
                         if let Some(lists) = self.lists.get() {
                             lists.take_back_notices();
@@ -228,10 +229,10 @@ impl Admin {
         }
     }
 
-    /// End the open connections of every device of a person.
-    fn close_devices_of(&self, person: &PersonId) -> Result<(), PortError> {
+    /// End the open connections of every device of a person who was removed.
+    fn end_sign_ins_of(&self, person: &PersonId) -> Result<(), PortError> {
         for device in self.identity.devices_of_person(person)? {
-            self.registry.close_device(&device);
+            self.registry.end_sign_in(&device, None);
         }
         Ok(())
     }
@@ -307,10 +308,15 @@ mod tests {
         let admin = actor_of(&w.ann, CoreRole::Admin);
         let told = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
         let heard = told.clone();
-        w.harness
-            .admin
-            .settings
-            .on_say_more_written(move |person| heard.lock().unwrap().push(person.clone()));
+        let registry = &w.harness.admin.registry;
+        let ended = registry.replaced_signal(w.harness.connection);
+        let ended_by_then = ended.clone();
+        w.harness.admin.settings.on_say_more_written(move |person| {
+            // Before anything else is done about them.
+            assert!(*ended_by_then.borrow());
+            heard.lock().unwrap().push(person.clone());
+        });
+        assert!(!*ended.borrow());
         w.harness
             .send(
                 &admin,
@@ -321,8 +327,8 @@ mod tests {
             .await;
         // What household devices show of Bob is looked at again.
         assert_eq!(*told.lock().unwrap(), std::slice::from_ref(&w.bob.id));
-        // The device's connection was told to close, then the reply came.
-        assert!(matches!(w.harness.next_command(), Command::Close));
+        // The device's connection has ended for the server.
+        assert!(*ended.borrow());
         let changed: PersonChanged = w.harness.next().decode().unwrap().unwrap();
         assert!(changed.person.removed);
         assert_eq!(changed.person.devices, vec![DeviceId("d1".into())]);
@@ -435,7 +441,6 @@ mod tests {
         let token_name = bob_with_a_token(&w);
         let person = w.bob.id.clone();
         w.harness.send(&ann, RemovePerson { person }).await;
-        assert!(matches!(w.harness.next_command(), Command::Close));
         assert_eq!(w.harness.next().kind, "people.changed");
         assert_eq!(w.harness.admin.vault.get(&token_name), None);
     }

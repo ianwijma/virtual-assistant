@@ -12,6 +12,7 @@ import type {
   Granted,
   Messages,
   WaitingDevices,
+  WaitingForApproval,
 } from "../../src/types/protocol";
 import { Connection } from "./connection";
 import type { LimitedServer } from "./limited-server";
@@ -153,15 +154,19 @@ export async function setUpFirstAdmin(
   );
 }
 
-/** The admin approves the device of this name, which waits. Gives which it is. */
-export async function approveDevice(admin: Connection, name: string) {
+/**
+ * The admin approves the one device that waits. Gives which it is, once it has
+ * its name.
+ */
+export async function approveDevice(admin: Connection) {
   const { devices } = await admin.ask<WaitingDevices>(
     "devices.list_waiting",
     {},
     "devices.waiting_list",
   );
-  const waiting = devices.find((device) => device.name === name);
-  if (!waiting) throw new Error(`${name} does not wait for approval`);
+  const [waiting] = devices;
+  if (!waiting || devices.length > 1)
+    throw new Error(`${devices.length} devices wait for approval, not one`);
   await admin.ask(
     "devices.approve",
     { device: waiting.device },
@@ -271,24 +276,31 @@ async function approvedPage(port: number, admin: Connection, page: number) {
       hello(PAGE_CAPABILITIES),
       "session.welcome",
     );
-    const granted = connection.next(
-      ({ type }) => type === "signin.granted",
+    const approved = connection.next(
+      ({ type }) => type === "signin.approved",
       `the approval of ${name}`,
     );
     // Its error is thrown where it is awaited.
-    granted.catch(() => {});
-    await connection.ask(
+    approved.catch(() => {});
+    const { waiting_token } = await connection.ask<WaitingForApproval>(
+      "signin.ask_to_join",
+      { form: "web_app", capabilities: PAGE_CAPABILITIES },
+      "signin.waiting",
+    );
+    await approveDevice(admin);
+    await approved;
+    const granted = await connection.ask<Granted>(
       "signin.register",
       {
         kind: "household",
         form: "web_app",
         name,
         capabilities: PAGE_CAPABILITIES,
+        waiting_token,
       },
-      "signin.waiting",
+      "signin.granted",
     );
-    await approveDevice(admin, name);
-    return ((await granted).body as Granted).credential;
+    return granted.credential;
   } finally {
     connection.close();
   }

@@ -2,13 +2,11 @@
 
 mod common;
 
-use common::client::TestClient;
+use common::client::{TestClient, household_device};
 use common::{SmtpSink, start_server};
 use heem_core::settings::{SETTING_CHANGED, SettingOwner};
-use heem_protocol::devices::{ApproveDevice, DeviceDone, ListWaitingDevices, WaitingDevices};
 use heem_protocol::ids::{ChangeId, LogId, Version};
-use heem_protocol::session::Capabilities;
-use heem_protocol::signin::{DeviceForm, DeviceKind, Granted, Register, WaitingForApproval};
+use heem_protocol::signin::DeviceForm;
 use heem_protocol::sync::{Change, Events, Follow, Push, PushResult};
 use heem_server::audit::AuditFilter;
 use serde_json::{Value, json};
@@ -160,20 +158,8 @@ async fn a_saved_setting_reaches_a_second_device_a_stale_field_is_refused_and_un
     // A second device: the kitchen tablet, approved and following.
     let mut kitchen = TestClient::connect(&server).await;
     kitchen.hello(None).await;
-    let _: WaitingForApproval = kitchen
-        .ask(&Register {
-            kind: DeviceKind::Household,
-            form: DeviceForm::Desktop,
-            name: "Kitchen tablet".to_string(),
-            room: None,
-            capabilities: Capabilities::default(),
-            waiting_token: None,
-        })
-        .await;
-    let waiting: WaitingDevices = admin.ask(&ListWaitingDevices {}).await;
-    let device = waiting.devices[0].device.clone();
-    let _: DeviceDone = admin.ask(&ApproveDevice { device }).await;
-    let (kitchen_granted, _) = kitchen.expect::<Granted>().await;
+    let register = household_device(DeviceForm::Desktop, "Kitchen tablet");
+    let kitchen_granted = kitchen.join_household(&mut admin, register).await;
     drop(kitchen);
     let mut kitchen = TestClient::connect(&server).await;
     kitchen.hello(Some(&kitchen_granted.credential)).await;

@@ -11,7 +11,7 @@ const stated = {
 
 test("a registration states exactly what the app states when it connects", async () => {
   const request = vi.fn(async (_type: string, _body: unknown) => ({
-    type: "signin.waiting",
+    type: "signin.granted",
     id: 1,
     body: {},
   }));

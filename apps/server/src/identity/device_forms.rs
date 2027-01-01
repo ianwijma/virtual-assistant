@@ -78,7 +78,7 @@ pub(crate) fn form_of_device(
     Ok(text.as_deref().and_then(form_from_text))
 }
 
-/// The phone of a person, read on a connection: their personal device that is not revoked and
+/// The phone of a person, read on a connection: their personal device that is signed in and
 /// has the form `phone`, when the person is not removed. With several, the one registered last.
 /// The notification directory uses it.
 pub fn phone_in(c: &rusqlite::Connection, person: &PersonId) -> rusqlite::Result<Option<DeviceId>> {
@@ -88,7 +88,7 @@ pub fn phone_in(c: &rusqlite::Connection, person: &PersonId) -> rusqlite::Result
          JOIN people p ON p.person_id = d.person_id
          WHERE d.person_id = ?1 AND d.device_kind = 'personal'
            AND p.removed_at IS NULL
-           AND d.revoked_at IS NULL AND f.device_form = 'phone'
+           AND d.revoked_at IS NULL AND d.signed_out_at IS NULL AND f.device_form = 'phone'
          ORDER BY d.registered_at DESC, d.rowid DESC LIMIT 1",
         [&person.0],
         |row| row.get::<_, String>(0),
@@ -109,7 +109,7 @@ pub fn web_apps_in(c: &rusqlite::Connection, person: &PersonId) -> rusqlite::Res
     devices_of_form(c, person, DeviceForm::WebApp)
 }
 
-/// The personal devices of a person that are not revoked and have this form, when the
+/// The personal devices of a person that are signed in and have this form, when the
 /// person is not removed.
 fn devices_of_form(
     c: &rusqlite::Connection,
@@ -122,7 +122,7 @@ fn devices_of_form(
          JOIN people p ON p.person_id = d.person_id
          WHERE d.person_id = ?1 AND d.device_kind = 'personal'
            AND p.removed_at IS NULL
-           AND d.revoked_at IS NULL AND f.device_form = ?2
+           AND d.revoked_at IS NULL AND d.signed_out_at IS NULL AND f.device_form = ?2
          ORDER BY d.registered_at, d.rowid",
     )?;
     let found = statement.query_map(params![person.0, form_text(form)], |row| {

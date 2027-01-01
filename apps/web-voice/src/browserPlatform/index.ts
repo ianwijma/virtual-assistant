@@ -1,7 +1,7 @@
 // What a browser offers the shared screens. What it lacks is left out, and the
 // screens leave out what needs it.
 import type { AppPlatform, ResetApi } from "@heem/app-frame/platform";
-import type { Bridge } from "@heem/bridge";
+import { type Bridge, browserKey } from "@heem/bridge";
 import { createKeptPage, type KeptPage } from "../keptPage/keptPage";
 import { createBrowserRecorder } from "../sound/browserRecorder";
 import type { BrowserSound } from "../sound/browserSound";
@@ -84,6 +84,7 @@ export const browserPlatform: BrowserPlatform = {
   // It is only a name so far.
   leftOutAreas: ["clipboard"],
   registrationForm: () => "web_app",
+  browserKey,
   capabilities: async () => capabilities,
   // The core confirms a notification itself, once it is stored.
   appSendsReceipts: true,

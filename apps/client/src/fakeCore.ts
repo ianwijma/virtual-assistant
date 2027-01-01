@@ -1,5 +1,6 @@
 import type {
   Envelope,
+  ExistingDevice,
   Granted,
   Step,
   Transport,
@@ -13,6 +14,25 @@ import type {
 const REFERENCE_CODE = "123456";
 // The wrong try that is answered with `too_many_tries`, and every one after.
 const MOST_WRONG_TRIES = 5;
+
+const FAKE_DEVICES: ExistingDevice[] = [
+  {
+    device: "iphone",
+    device_name: "iPhone",
+    room_name: "Living room",
+    form: "phone",
+    registered_at: Date.UTC(2026, 11, 12),
+    connected: true,
+  },
+  {
+    device: "old-desk",
+    device_name: "Desk",
+    room_name: "Study",
+    form: "desktop",
+    registered_at: Date.UTC(2026, 10, 3),
+    connected: false,
+  },
+];
 
 type ReplyStep =
   | { type: "voice.state"; body: VoiceState }
@@ -144,12 +164,29 @@ export function createFakeCoreTransport(steps: Step[]): Transport {
         );
         break;
       }
+      case "signin.ask_to_join":
+        // The fake has no admin, so a household device stays waiting.
+        send(
+          "signin.waiting",
+          { waiting_token: "token", match_number: 42 },
+          sent.id,
+        );
+        break;
+      case "signin.withdraw":
+        send("signin.withdrawn", {}, sent.id);
+        break;
+      case "signin.devices_list":
+        // The stand-in devices, for development builds only.
+        if (import.meta.env.DEV) {
+          send("signin.devices", { devices: FAKE_DEVICES }, sent.id);
+        }
+        break;
       case "signin.register": {
         const confirmed = [...attempts.values()].some((a) => a.confirmed);
-        if (!confirmed) send("signin.refused", { reason: "wrong" }, sent.id);
-        // The fake has no admin, so a household device stays waiting.
-        else if (body.kind === "household")
-          send("signin.waiting", { waiting_token: "token" }, sent.id);
+        if (body.kind === "household")
+          send("signin.refused", { reason: "not_approved" }, sent.id);
+        else if (!confirmed)
+          send("signin.refused", { reason: "wrong" }, sent.id);
         else {
           send("signin.granted", credential, sent.id);
           // The real server names the device's assistants right after the grant.

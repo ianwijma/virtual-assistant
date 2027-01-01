@@ -18,8 +18,6 @@ fn sign_in(credential: &str) -> KeptSignIn {
 fn registration(token: &str) -> WaitingRegistration {
     WaitingRegistration {
         waiting_token: token.to_owned(),
-        device_name: "Kitchen".to_owned(),
-        room_name: Some("Kitchen".to_owned()),
     }
 }
 
@@ -44,18 +42,15 @@ fn a_registration_waits_over_a_restart_until_a_sign_in_is_kept() {
             .keep_waiting_registration(&registration("t1"))
             .await
             .unwrap();
-        let without_room = WaitingRegistration {
-            room_name: None,
-            ..registration("t2")
-        };
         store
-            .keep_waiting_registration(&without_room)
+            .keep_waiting_registration(&registration("t2"))
             .await
             .unwrap();
         drop(store);
 
         let store = open(&path);
-        assert_eq!(store.waiting_registration().unwrap(), Some(without_room));
+        let kept = store.waiting_registration().unwrap();
+        assert_eq!(kept, Some(registration("t2")));
         store.forget_waiting_registration().await.unwrap();
         assert_eq!(store.waiting_registration().unwrap(), None);
 

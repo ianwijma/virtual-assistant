@@ -31,13 +31,11 @@ impl DeviceStore {
             .execute(
                 &format!(
                     "INSERT OR REPLACE INTO waiting_household_registration \
-                     (id, waiting_token, device_name, room_name) SELECT 1, ?1, ?2, ?3 \
-                     WHERE ?4 OR NOT EXISTS (SELECT 1 FROM kept_sign_in) OR {HOME_REMOVED_DEVICE}"
+                     (id, waiting_token) SELECT 1, ?1 \
+                     WHERE ?2 OR NOT EXISTS (SELECT 1 FROM kept_sign_in) OR {HOME_REMOVED_DEVICE}"
                 ),
                 params![
                     registration.waiting_token,
-                    registration.device_name,
-                    registration.room_name,
                     self.home_removed_now.load(Ordering::SeqCst)
                 ],
             )
@@ -52,14 +50,11 @@ impl DeviceStore {
     pub fn waiting_registration(&self) -> Result<Option<WaitingRegistration>, PortError> {
         self.lock()?
             .query_row(
-                "SELECT waiting_token, device_name, room_name \
-                 FROM waiting_household_registration WHERE id = 1",
+                "SELECT waiting_token FROM waiting_household_registration WHERE id = 1",
                 [],
                 |row| {
                     Ok(WaitingRegistration {
                         waiting_token: row.get(0)?,
-                        device_name: row.get(1)?,
-                        room_name: row.get(2)?,
                     })
                 },
             )

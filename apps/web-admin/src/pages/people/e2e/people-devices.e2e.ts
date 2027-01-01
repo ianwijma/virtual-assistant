@@ -209,30 +209,34 @@ test("people and devices on a real server", async ({ browser }) => {
       code,
     });
     expect(accepted.type).toBe("signin.accepted");
+    const asked = await deviceAsk(admin, "tablet", "signin.ask_to_join", {
+      form: "tablet",
+      capabilities: { screen: true },
+    });
+    expect(asked.type).toBe("signin.waiting");
+    const request = asked.body as Messages["signin.waiting"];
+
+    // The admin approves it in the panel. The Devices destination stays open:
+    // the waiting list is read again on its own.
+    const title = `Household tablet · ${request.match_number}`;
+    const waitingRow = admin.getByRole("button", { name: title });
+    await expect(waitingRow).toBeVisible({ timeout: 10_000 });
+    await waitingRow.click();
+    await expect(admin.getByText("Waiting for approval").last()).toBeVisible();
+    await shot(admin, "waiting-device-page");
+    await admin.getByRole("button", { name: "Approve" }).click();
+    await waitFor(admin, "tablet", "signin.approved");
     const registered = await deviceAsk(admin, "tablet", "signin.register", {
       kind: "household",
       form: "tablet",
       name: "Kitchen tablet",
       room: "Kitchen",
       capabilities: { screen: true },
+      waiting_token: request.waiting_token,
     });
-    expect(registered.type).toBe("signin.waiting");
-
-    // The admin approves it in the panel. The Devices destination stays open:
-    // the waiting list is read again on its own.
-    const waitingRow = admin
-      .getByText("Kitchen tablet", { exact: true })
-      .first();
-    await expect(waitingRow).toBeVisible({ timeout: 10_000 });
-    await waitingRow.click();
-    await expect(admin.getByText("Waiting for approval").last()).toBeVisible();
-    await shot(admin, "waiting-device-page");
-    await admin.getByRole("button", { name: "Approve" }).click();
-    await waitFor(admin, "tablet", "signin.granted");
+    expect(registered.type).toBe("signin.granted");
     // The waiting row is gone and the tablet is in the signed-in list.
-    await expect(
-      admin.getByRole("button", { name: /^Kitchen tablet.*Waiting/ }),
-    ).toBeHidden();
+    await expect(waitingRow).toBeHidden();
     const approvedRow = admin.getByRole("button", {
       name: /^Kitchen tablet.*(Online|Offline)/,
     });
@@ -249,20 +253,28 @@ test("people and devices on a real server", async ({ browser }) => {
     await openDeviceCore(admin, "hall");
     await waitFor(admin, "hall", "session.welcome");
     await deviceSend(admin, "hall", "signin.invite", { code: claimedCode });
+    const hallAsked = await deviceAsk(admin, "hall", "signin.ask_to_join", {
+      form: "tablet",
+      capabilities: { screen: true },
+    });
+    expect(hallAsked.type).toBe("signin.waiting");
+    const hallRequest = hallAsked.body as Messages["signin.waiting"];
+    await expect(admin.getByLabel("Invite code")).toBeVisible();
+    const waiting = await ask(admin, "devices.list_waiting", {});
+    const hall = (
+      waiting.body as Messages["devices.waiting_list"]
+    ).devices.find((one) => one.match_number === hallRequest.match_number);
+    await ask(admin, "devices.approve", { device: hall?.device ?? "" });
+    await waitFor(admin, "hall", "signin.approved");
     const hallRegistered = await deviceAsk(admin, "hall", "signin.register", {
       kind: "household",
       form: "tablet",
       name: "Hall tablet",
       room: "Hall",
       capabilities: { screen: true },
+      waiting_token: hallRequest.waiting_token,
     });
-    expect(hallRegistered.type).toBe("signin.waiting");
-    await expect(admin.getByLabel("Invite code")).toBeVisible();
-    const waiting = await ask(admin, "devices.list_waiting", {});
-    const hall = (
-      waiting.body as Messages["devices.waiting_list"]
-    ).devices.find((one) => one.name === "Hall tablet");
-    await ask(admin, "devices.approve", { device: hall?.device ?? "" });
+    expect(hallRegistered.type).toBe("signin.granted");
     await expect(admin.getByLabel("Invite code")).toBeHidden({
       timeout: 10_000,
     });

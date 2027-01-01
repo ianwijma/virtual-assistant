@@ -104,8 +104,13 @@ pub fn protocol_ts() -> String {
     o.message::<signin::SignInCode>();
     o.message::<signin::SignInAccepted>();
     o.message::<signin::SignInInvite>();
-    o.message::<signin::Register>();
+    o.message::<signin::AskToJoin>();
     o.message::<signin::WaitingForApproval>();
+    o.message::<signin::JoinApproved>();
+    o.message::<signin::ListExistingDevices>();
+    o.plain::<signin::ExistingDevice>();
+    o.message::<signin::ExistingDevices>();
+    o.message::<signin::Register>();
     o.message::<signin::Withdraw>();
     o.message::<signin::Withdrawn>();
     o.message::<signin::Granted>();
@@ -143,6 +148,9 @@ pub fn protocol_ts() -> String {
     o.message::<devices::ListWaitingDevices>();
     o.plain::<devices::WaitingDevice>();
     o.message::<devices::WaitingDevices>();
+    o.message::<devices::ListNotSignedIn>();
+    o.plain::<devices::OpenWithoutSignIn>();
+    o.message::<devices::NotSignedIn>();
     o.message::<devices::HouseholdDevicesRead>();
     o.plain::<devices::HouseholdDeviceName>();
     o.message::<devices::HouseholdDevices>();

@@ -339,7 +339,7 @@ enum KeptAgain {
 }
 
 /// What a device sends to be signed in (`pairing.md`, "The messages").
-const PAIRING_TYPES: [&str; 10] = [
+const PAIRING_TYPES: [&str; 12] = [
     SignInEmail::TYPE,
     SignInCode::TYPE,
     SignInInvite::TYPE,
@@ -347,6 +347,8 @@ const PAIRING_TYPES: [&str; 10] = [
     GoogleSignInStart::TYPE,
     GoogleSignInCheck::TYPE,
     GoogleSignInCancel::TYPE,
+    heem_protocol::signin::AskToJoin::TYPE,
+    heem_protocol::signin::ListExistingDevices::TYPE,
     Register::TYPE,
     heem_protocol::signin::Withdraw::TYPE,
     ListRooms::TYPE,
@@ -1750,8 +1752,8 @@ impl RelayCore {
                 let wire_re = envelope.re;
                 if let Some(wire) = wire_re {
                     let answer = {
-                        // `signin.waiting` is not the last answer to a `signin.register`:
-                        // the grant or refusal follows, so the mapping stays for it.
+                        // `signin.waiting` is not the last answer to a `signin.ask_to_join`:
+                        // a refusal may follow, so the mapping stays for it.
                         let mut state = lock(&self.state);
                         envelope.re = if envelope.is::<WaitingForApproval>() {
                             state.ui_ids.get(&wire).copied()
@@ -3352,6 +3354,7 @@ mod tests {
                 wait_until(|| lock(&relay.state).signed_in).await;
                 let revoke = RevokeDevice {
                     device: DeviceId("device-1".into()),
+                    keeps_device: false,
                 };
                 let revoke = Envelope::new(MessageId(7), &revoke).unwrap();
                 let revoke = revoke.to_json().unwrap();
@@ -3472,6 +3475,7 @@ mod tests {
                 let revoke = async |server: &mut ServerEnd, device: &str| {
                     let revoke = RevokeDevice {
                         device: DeviceId(device.into()),
+                        keeps_device: false,
                     };
                     let asked = Envelope::new(MessageId(7), &revoke).unwrap();
                     bridge.send(&asked.to_json().unwrap()).await.unwrap();
@@ -4368,7 +4372,7 @@ mod tests {
     }
 
     #[test]
-    fn the_grant_after_waiting_keeps_its_re() {
+    fn a_later_answer_after_waiting_keeps_its_re() {
         let network = Arc::new(FakeNetwork::new());
         let relay = Arc::new(RelayCore::new(network.clone(), "wss://example/connection"));
         let bridge = Bridge::new(relay.clone());
@@ -4387,6 +4391,7 @@ mod tests {
                     MessageId(1),
                     &WaitingForApproval {
                         waiting_token: "token".into(),
+                        match_number: 42,
                     },
                 )
                 .unwrap();

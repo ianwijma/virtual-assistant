@@ -1,22 +1,52 @@
 import { Lock, Users } from "@heem/assets/icons";
-import { ChoiceCard, Code, RadioGroup } from "@heem/ui";
+import { Banner, ChoiceCard, Code, RadioGroup } from "@heem/ui";
 import { useState } from "react";
 import { SetupPane } from "./Pane";
+import { useWalk } from "./useWalk";
 
 /** How a household device joins without an email address (decision 2660). */
 export type JoinWay = "ask" | "invite";
 
 const CODE_LENGTH = 6;
 
+/** Runs `action`, and keeps why it did not work. It stays busy once it did. */
+function useAsking(action: () => Promise<void>) {
+  const [isAsking, setIsAsking] = useState(false);
+  const [problem, setProblem] = useState("");
+  const ask = async () => {
+    setIsAsking(true);
+    setProblem("");
+    try {
+      await action();
+    } catch (error) {
+      setProblem(String(error));
+      setIsAsking(false);
+    }
+  };
+  return { ask, isAsking, problem, setProblem };
+}
+
 /** Ask an admin, or type an invite code. */
 export function JoinPane(props: {
   step: number;
   steps: number;
+  walk: boolean;
+  /** What the device is called in the texts: "browser", "tablet". */
+  device: string;
   way: JoinWay;
   onWayChange: (way: JoinWay) => void;
   onBack: () => void;
-  onContinue: () => void;
+  /** Goes on to the invite. */
+  onInvite: () => void;
+  /** Asks an admin, and then shows the waiting. Rejects with why it did not. */
+  onAsk: () => Promise<void>;
 }) {
+  const { ask, isAsking, problem } = useAsking(props.onAsk);
+  const goOn = () => {
+    if (props.way === "invite") props.onInvite();
+    else void ask();
+  };
+  useWalk(props.walk, "join", goOn);
   return (
     <SetupPane
       step={props.step}
@@ -24,9 +54,11 @@ export function JoinPane(props: {
       symbol={Users}
       title="How do you want to join?"
       lead="Choose one."
-      onBack={props.onBack}
-      onContinue={props.onContinue}
+      onBack={isAsking ? undefined : props.onBack}
+      waiting={isAsking}
+      onContinue={goOn}
     >
+      {problem ? <Banner kind="error">{problem}</Banner> : null}
       <RadioGroup
         value={props.way}
         onValueChange={(value) => props.onWayChange(value as JoinWay)}
@@ -36,7 +68,7 @@ export function JoinPane(props: {
         <ChoiceCard
           value="ask"
           title="Ask an admin"
-          description="An admin approves this browser."
+          description={`An admin approves this ${props.device}.`}
         />
         <ChoiceCard
           value="invite"
@@ -55,21 +87,13 @@ export function InvitePane(props: {
   code: string;
   onCodeChange: (code: string) => void;
   onBack: () => void;
-  /** Hands the code to the server and goes on. Rejects with why it did not. */
+  /**
+   * Hands the code to the server, asks to join with it, and then shows the
+   * waiting. Rejects with why it did not.
+   */
   onGive: () => Promise<void>;
 }) {
-  const [checking, setChecking] = useState(false);
-  const [problem, setProblem] = useState("");
-  const check = async () => {
-    setChecking(true);
-    setProblem("");
-    try {
-      await props.onGive();
-    } catch (error) {
-      setProblem(String(error));
-      setChecking(false);
-    }
-  };
+  const { ask, isAsking, problem, setProblem } = useAsking(props.onGive);
   return (
     <SetupPane
       step={props.step}
@@ -77,10 +101,10 @@ export function InvitePane(props: {
       symbol={Lock}
       title="Enter your invite code"
       lead="An admin gives you this code."
-      onBack={checking ? undefined : props.onBack}
+      onBack={isAsking ? undefined : props.onBack}
       continueOff={props.code.length < CODE_LENGTH}
-      waiting={checking}
-      onContinue={check}
+      waiting={isAsking}
+      onContinue={ask}
     >
       <Code
         aria-label="Invite code"
@@ -92,7 +116,7 @@ export function InvitePane(props: {
         }}
         error={problem !== ""}
         message={problem}
-        waiting={checking}
+        waiting={isAsking}
       />
     </SetupPane>
   );

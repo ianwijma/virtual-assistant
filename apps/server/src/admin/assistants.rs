@@ -844,7 +844,9 @@ impl Admin {
         }
         if let AssistantDevices::Named(devices) = devices {
             for device in devices {
-                if self.identity.device_by_id(device)?.is_none() {
+                // One that is signed out keeps its assistants, for when it is set up again.
+                let record = self.identity.device_record(device)?;
+                if record.is_none_or(|record| record.revoked) {
                     return Ok(false);
                 }
             }

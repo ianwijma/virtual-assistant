@@ -22,8 +22,6 @@ pub(super) async fn answer(
     let kept = if let Some(Ok(save)) = message.decode::<DeviceWaitingRegistrationSave>() {
         let registration = WaitingRegistration {
             waiting_token: save.waiting_token,
-            device_name: save.device_name,
-            room_name: save.room_name,
         };
         let kept = store.keep_waiting_registration(&registration).await;
         kept.map(|()| Some(registration))

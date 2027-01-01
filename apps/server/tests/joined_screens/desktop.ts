@@ -513,6 +513,8 @@ const steps: Record<string, Step> = {
     const next = await first(clickableXpath("Continue"));
     if (next) await wd("POST", session(`/element/${next}/click`), {});
     await typeInto("Device name", DEVICE_NAME);
+    // The line holds the typed name too, right after its title.
+    await click(`Create new device${DEVICE_NAME}`);
     await click("Continue");
     await waitText(`Talk to ${SET_UP_ASSISTANT}`, 90);
     await recordBridgeMessages();

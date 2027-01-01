@@ -302,6 +302,82 @@ export type SignInInvite = {
  */
 code: string, };
 
+export type AskToJoin = { 
+/**
+ * What the device is.
+ */
+form: DeviceForm, 
+/**
+ * What the device can do.
+ */
+capabilities: Capabilities, 
+/**
+ * The waiting token of an earlier `signin.waiting`, when the device announces itself
+ * again. Without it, or with one the server does not know, it is a new request.
+ */
+waiting_token?: string, };
+
+export type WaitingForApproval = { 
+/**
+ * The secret the device keeps and sends with `signin.ask_to_join` when it announces
+ * itself again, to take over its own request. A device that takes over its request gets
+ * the same token back.
+ */
+waiting_token: string, 
+/**
+ * The number of two digits that the device shows, and the admin panel with the request.
+ */
+match_number: number, };
+
+export type JoinApproved = { 
+/**
+ * The waiting token of the request, for `signin.register`.
+ */
+waiting_token: string, };
+
+export type ListExistingDevices = { 
+/**
+ * The key of the browser it is in, as in `signin.register`. Only a browser sends it.
+ */
+browser_key?: string, };
+
+export type ExistingDevice = { 
+/**
+ * The id of the device.
+ */
+device: DeviceId, 
+/**
+ * Its name.
+ */
+device_name: string, 
+/**
+ * The name of the room it is in.
+ */
+room_name?: string, 
+/**
+ * What it is. Absent when it never said.
+ */
+form?: DeviceForm, 
+/**
+ * When it was added.
+ */
+registered_at: Timestamp, 
+/**
+ * Whether it is connected now.
+ */
+connected: boolean, 
+/**
+ * Whether it was registered in the browser whose key was sent. One browser can be
+ * several, each of another form. Absent means false.
+ */
+is_this_browser?: boolean, };
+
+export type ExistingDevices = { 
+/**
+ * A person's own personal devices, with their admin panels, or the household devices.
+ */
+devices: Array<ExistingDevice>, };
+
 export type Register = { 
 /**
  * Whether the device is personal or household.
@@ -324,18 +400,26 @@ room?: string,
  */
 capabilities: Capabilities, 
 /**
- * The waiting token of an earlier `signin.waiting`, when a household device announces
- * itself again.
+ * The waiting token of an approved request. A household device needs it.
  */
-waiting_token?: string, };
-
-export type WaitingForApproval = { 
+waiting_token?: string, 
 /**
- * The secret the device keeps and sends with `signin.register` when it announces itself
- * again, to take over its own request. A device that takes over its request gets the
- * same token back.
+ * The device whose place this one takes, from `signin.devices`. Absent: a new device.
  */
-waiting_token: string, };
+existing_device?: DeviceId, 
+/**
+ * The person said that this device takes the place of `existing_device` also while that
+ * one is online, which signs it out there. Absent means false: such a device is then
+ * refused with `device_is_online`.
+ */
+confirms_online_device?: boolean, 
+/**
+ * The random key a browser keeps, of at least 32 characters, so that it stays the same
+ * device. Every page that signs in from a browser sends it. It is no sign-in. An admin
+ * panel gets its device back by it; any other form finds it with
+ * `signin.devices_list`. Ignored when it is shorter.
+ */
+browser_key?: string, };
 
 export type Withdraw = { 
 /**
@@ -367,7 +451,7 @@ role?: Role, };
 
 export type SignInNotSaved = Record<string, never>;
 
-export type RefusedReason = "wrong" | "expired" | "too_many_tries" | "not_approved" | "setup_not_finished";
+export type RefusedReason = "wrong" | "expired" | "too_many_tries" | "not_approved" | "setup_not_finished" | "device_not_available" | "device_is_online";
 
 export type Refused = { 
 /**
@@ -586,17 +670,10 @@ export type ListWaitingDevices = Record<string, never>;
 
 export type WaitingDevice = { 
 /**
- * The id of the device.
+ * The id of the request, for `devices.approve` and `devices.revoke`. A new device gets
+ * it as its own id.
  */
 device: DeviceId, 
-/**
- * The name of the device.
- */
-name: string, 
-/**
- * The room the device is in.
- */
-room?: string, 
 /**
  * What the device can do.
  */
@@ -604,13 +681,39 @@ capabilities: Capabilities,
 /**
  * What the device is.
  */
-form: DeviceForm, };
+form: DeviceForm, 
+/**
+ * The number of two digits that the device shows too.
+ */
+match_number: number, 
+/**
+ * When the device first asked.
+ */
+requested_at: Timestamp, };
 
 export type WaitingDevices = { 
 /**
  * The waiting devices.
  */
 devices: Array<WaitingDevice>, };
+
+export type ListNotSignedIn = Record<string, never>;
+
+export type OpenWithoutSignIn = { 
+/**
+ * What it is. Absent when it did not say: only the web app and the admin panel do.
+ */
+form?: DeviceForm, 
+/**
+ * Since when it is connected.
+ */
+connected_at: Timestamp, };
+
+export type NotSignedIn = { 
+/**
+ * The open pages and apps.
+ */
+open_without_sign_in: Array<OpenWithoutSignIn>, };
 
 export type HouseholdDevicesRead = Record<string, never>;
 
@@ -640,7 +743,13 @@ export type RevokeDevice = {
 /**
  * The device to remove.
  */
-device: DeviceId, };
+device: DeviceId, 
+/**
+ * Only end its sign-in, as Sign out and Reset do: the device stays in the list, so that
+ * it can be chosen later. Only for a personal device; denied for any other. Absent
+ * means false.
+ */
+keeps_device?: boolean, };
 
 export type DeviceDone = Record<string, never>;
 
@@ -5692,31 +5801,16 @@ reason: DeviceCopySaveFailure, };
 
 export type WaitingRegistration = { 
 /**
- * The secret of `signin.waiting`, for the next `signin.register`.
+ * The secret of `signin.waiting`, for the next `signin.ask_to_join` and for
+ * `signin.register`.
  */
-waiting_token: string, 
-/**
- * The name the device was given.
- */
-device_name: string, 
-/**
- * The room it was given.
- */
-room_name?: string, };
+waiting_token: string, };
 
 export type DeviceWaitingRegistrationSave = { 
 /**
  * The secret of `signin.waiting`.
  */
-waiting_token: string, 
-/**
- * The name the device was given.
- */
-device_name: string, 
-/**
- * The room it was given.
- */
-room_name?: string, };
+waiting_token: string, };
 
 export type DeviceWaitingRegistrationRead = Record<string, never>;
 
@@ -7439,8 +7533,12 @@ export type Messages = {
   "signin.code": SignInCode,
   "signin.accepted": SignInAccepted,
   "signin.invite": SignInInvite,
-  "signin.register": Register,
+  "signin.ask_to_join": AskToJoin,
   "signin.waiting": WaitingForApproval,
+  "signin.approved": JoinApproved,
+  "signin.devices_list": ListExistingDevices,
+  "signin.devices": ExistingDevices,
+  "signin.register": Register,
   "signin.withdraw": Withdraw,
   "signin.withdrawn": Withdrawn,
   "signin.granted": Granted,
@@ -7466,6 +7564,8 @@ export type Messages = {
   "people.household": HouseholdPeople,
   "devices.list_waiting": ListWaitingDevices,
   "devices.waiting_list": WaitingDevices,
+  "devices.list_not_signed_in": ListNotSignedIn,
+  "devices.not_signed_in": NotSignedIn,
   "devices.household_read": HouseholdDevicesRead,
   "devices.household": HouseholdDevices,
   "devices.approve": ApproveDevice,

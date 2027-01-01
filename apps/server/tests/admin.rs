@@ -36,8 +36,8 @@ use heem_protocol::rooms::{ListRooms, RoomsListed};
 use heem_protocol::session::Capabilities;
 use heem_protocol::setup::SetupSaved;
 use heem_protocol::signin::{
-    CodeSent, DeviceForm, DeviceKind, Granted, Refused, Register, SignInAccepted, SignInCode,
-    SignInEmail,
+    CodeSent, DeviceForm, DeviceKind, Granted, Refused, RefusedReason, Register, SignInAccepted,
+    SignInCode, SignInEmail,
 };
 use heem_protocol::timers::HouseholdTimersRead;
 use heem_server::RunningServer;
@@ -584,6 +584,36 @@ async fn an_admin_manages_people_devices_codes_photos_and_the_quick_link() {
     w.server.shutdown().await;
 }
 
+#[tokio::test]
+async fn an_accepted_admin_link_registers_nothing_once_its_maker_is_signed_out() {
+    let mut w = world().await;
+    let link: AdminLinkCreated = w.member.ask(&CreateAdminLink {}).await;
+    let token = link.url.split("admin_link=").nth(1).unwrap().to_string();
+    let mut browser = TestClient::connect(&w.server).await;
+    browser.hello(None).await;
+    let _: SignInAccepted = browser.ask(&SignInLink { link_token: token }).await;
+    // A place that is not there does not use the link up.
+    let in_place = Register {
+        existing_device: Some(DeviceId("unknown".to_string())),
+        ..register()
+    };
+    let refused: Refused = browser.ask(&in_place).await;
+    assert_eq!(refused.reason, RefusedReason::DeviceNotAvailable);
+    let _: RoomsListed = browser.ask(&ListRooms {}).await;
+
+    let _: DeviceDone = w
+        .member
+        .ask(&RevokeDevice {
+            device: w.member_granted.device.clone(),
+            keeps_device: true,
+        })
+        .await;
+    let _: PermissionDenied = browser.ask(&ListRooms {}).await;
+    let refused: Refused = browser.ask(&register()).await;
+    assert_eq!(refused.reason, RefusedReason::Expired);
+    w.server.shutdown().await;
+}
+
 fn register() -> Register {
     Register {
         kind: DeviceKind::Personal,
@@ -592,6 +622,9 @@ fn register() -> Register {
         room: None,
         capabilities: Capabilities::default(),
         waiting_token: None,
+        existing_device: None,
+        confirms_online_device: false,
+        browser_key: None,
     }
 }
 
@@ -778,6 +811,7 @@ async fn a_member_does_not_get_their_removed_devices() {
         .admin
         .ask(&RevokeDevice {
             device: removed.clone(),
+            keeps_device: false,
         })
         .await;
 

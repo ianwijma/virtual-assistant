@@ -23,6 +23,7 @@ import {
   askToJoin,
   confirmAction,
   heading,
+  nameDevice,
   webAppAddress,
 } from "./webAppSteps";
 
@@ -114,13 +115,21 @@ test("a household browser works like the household tablet", async ({
 
     await test.step("it asks to join, and an admin approves it", async () => {
       await page.goto(address);
-      await askToJoin(page, DEVICE);
+      await askToJoin(page);
       await page.close();
-      const [waiting] = await waitingDevices(panel);
-      expect(waiting?.name).toBe(DEVICE);
-      device = waiting?.device as string;
+      const waiting = await waitingDevices(panel);
+      expect(waiting).toHaveLength(1);
+      device = waiting[0]?.device as string;
       const approved = await ask(panel, "devices.approve", { device });
       expect(approved.type).toBe("devices.done");
+      // It goes on with its name. Before that it is no device of the household.
+      expect(await devicesNamed(panel, DEVICE)).toEqual([]);
+      page = await newHouseholdPage();
+      await page.goto(address);
+      await nameDevice(page, DEVICE, "Kitchen");
+      await expect(idle(page)).toBeVisible();
+      await page.close();
+      expect(await devicesNamed(panel, DEVICE)).toMatchObject([{ device }]);
       // Without a light sensor it goes by the hours, and at night the idle
       // screen has no bars.
       const light = await ask(panel, "settings.write", {

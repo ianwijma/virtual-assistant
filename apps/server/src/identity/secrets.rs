@@ -28,6 +28,17 @@ pub fn hash_credential(credential: &Credential) -> String {
     hex(&Sha256::digest(credential.0.as_bytes()))
 }
 
+/// A random number below `limit`, which is more than zero. For a choice among a few: it is
+/// no secret.
+pub fn random_below(limit: usize) -> usize {
+    u32::from_le_bytes(random_bytes::<4>()) as usize % limit
+}
+
+/// The SHA-256 of the key that a browser keeps to stay the same device, as lowercase hex.
+pub fn hash_browser_key(browser_key: &str) -> String {
+    hex(&Sha256::digest(browser_key.as_bytes()))
+}
+
 /// Six random digits, for a sign-in code or an invite code.
 pub fn six_digits() -> String {
     // Values at or above this limit are skipped, so every code is equally likely.

@@ -109,9 +109,9 @@ async function openKitchen(
   address: string,
 ) {
   const tab = await openApp(context, address);
-  await askToJoin(tab, "Kitchen tablet");
+  await askToJoin(tab);
   // At night the idle screen is dark, without a light sensor by the hours.
-  await approveWaitingDevice(tab, server, [
+  await approveWaitingDevice(tab, server, "Kitchen tablet", [
     { setting_key: "light_and_dark", value: "light" },
   ]);
   await expect(idleScreen(tab)).toBeVisible();

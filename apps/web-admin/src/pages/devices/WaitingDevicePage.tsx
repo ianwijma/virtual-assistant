@@ -12,7 +12,7 @@ import {
 } from "@heem/ui";
 import { useEffect, useRef, useState } from "react";
 import type { DevicesApi } from "./api";
-import { kindIcon, kindLabel } from "./DevicesList";
+import { kindIcon, kindLabel, whenWords } from "./DevicesList";
 import { problemLine } from "./SheetOverlay";
 
 /** A device that asked to join: its facts, then Approve or Reject. */
@@ -52,11 +52,14 @@ export function WaitingDevicePage(props: {
     );
   };
 
+  const kind = kindLabel("household", waiting.form);
+  const title = `${kind} · ${waiting.match_number}`;
+
   return (
     <>
       <PageHead
-        path={["Devices", waiting.name]}
-        title={waiting.name}
+        path={["Devices", title]}
+        title={title}
         leading={
           <IconBox large>
             <Icon icon={kindIcon("household", waiting.form)} />
@@ -69,16 +72,20 @@ export function WaitingDevicePage(props: {
         }
       />
       {problem ? <Banner kind="error">{problem}</Banner> : null}
+      <div className="flex flex-col items-center gap-1 text-center">
+        <p className="type-display-xl m-[0]">{waiting.match_number}</p>
+        <p className="type-body m-[0] text-text-2">
+          Check that the device shows the same number before you approve.
+        </p>
+      </div>
       <SettingsGroup heading="This device">
         <SettingsGrid>
+          <Field label="Kind" readOnly value={kind} />
           <Field
-            label="Kind"
+            label="Asked at"
             readOnly
-            value={kindLabel("household", waiting.form)}
+            value={whenWords(waiting.requested_at)}
           />
-          {waiting.room ? (
-            <Field label="Room" readOnly value={waiting.room} />
-          ) : null}
           <Field label="Status" readOnly value="Waiting for approval" />
         </SettingsGrid>
       </SettingsGroup>

@@ -92,9 +92,9 @@ const inHousehold = (
       const page = await context.newPage();
       if (!mayPlay) await playOnlyAfterClick(page);
       await openApp(page, server);
-      await askToJoin(page, name);
+      await askToJoin(page);
       // At night the idle screen is dark, without a light sensor by the hours.
-      await approveWaitingDevice(page, server, [
+      await approveWaitingDevice(page, server, name, [
         { setting_key: "light_and_dark", value: "light" },
       ]);
       await isReady(page);

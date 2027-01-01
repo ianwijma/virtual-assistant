@@ -4,14 +4,12 @@
 
 mod common;
 
-use common::client::TestClient;
+use common::client::{TestClient, household_device};
 use common::{SmtpSink, https_request, start_server};
 use heem_core::settings::{SETTING_CHANGED, SettingChanged, SettingOwner};
 use heem_core::wallpapers::{WallpaperBook, WallpaperRotation};
-use heem_protocol::devices::{ApproveDevice, DeviceDone, ListWaitingDevices, WaitingDevices};
 use heem_protocol::ids::{GalleryId, LogId, Timestamp};
-use heem_protocol::session::Capabilities;
-use heem_protocol::signin::{DeviceForm, DeviceKind, Granted, Register, WaitingForApproval};
+use heem_protocol::signin::DeviceForm;
 use heem_protocol::sync::{Events, Follow, LogEvent};
 use heem_protocol::wallpapers::{
     WallpaperAssign, WallpaperAssigned, WallpaperGalleries, WallpaperGalleriesRead,
@@ -37,25 +35,9 @@ async fn an_uploaded_picture_reaches_the_assigned_device_which_changes_it_on_tim
     // A household device, approved by the admin.
     let mut device = TestClient::connect(&server).await;
     device.hello(None).await;
-    let _: WaitingForApproval = device
-        .ask(&Register {
-            kind: DeviceKind::Household,
-            form: DeviceForm::Desktop,
-            name: "Kitchen".to_string(),
-            room: None,
-            capabilities: Capabilities::default(),
-            waiting_token: None,
-        })
-        .await;
-    let waiting: WaitingDevices = admin.ask(&ListWaitingDevices {}).await;
-    let device_id = waiting.devices[0].device.clone();
-    let _: DeviceDone = admin
-        .ask(&ApproveDevice {
-            device: device_id.clone(),
-        })
-        .await;
-    let device_granted = device.expect::<Granted>().await.0;
-    assert_eq!(device_granted.device, device_id);
+    let register = household_device(DeviceForm::Desktop, "Kitchen");
+    let device_granted = device.join_household(&mut admin, register).await;
+    let device_id = device_granted.device.clone();
     device.send(&Follow { from: vec![] }).await;
 
     // The admin makes a gallery that changes every minute and uploads two pictures.
