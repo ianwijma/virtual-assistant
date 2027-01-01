@@ -3334,11 +3334,7 @@ impl Session {
     }
 
     /// A household device announces itself: it asks to join, or comes back to its request.
-    async fn on_ask_to_join(
-        &mut self,
-        re: MessageId,
-        mut ask: AskToJoin,
-    ) -> Result<(), PortError> {
+    async fn on_ask_to_join(&mut self, re: MessageId, mut ask: AskToJoin) -> Result<(), PortError> {
         // A registered device does not ask.
         if self.principal.is_some() {
             return Ok(());
@@ -3515,7 +3511,8 @@ impl Session {
         self.state
             .waiting_devices
             .disconnect(&request.device, &self.commands);
-        self.own_request = None;
+        // It may have asked with another request before.
+        self.cancel_waiting();
         self.capabilities = register.capabilities;
         // The stored form stays, whatever the device says now.
         self.device_form = Some(request.form);
@@ -3920,7 +3917,9 @@ impl Session {
                 self.state.identity.revoke_device(&revoke.device)?;
                 self.forget_removed_device(&revoke.device);
                 // One that has not said hello yet may still have its request.
-                self.state.waiting_devices.remove_of_device(&revoke.device)?;
+                self.state
+                    .waiting_devices
+                    .remove_of_device(&revoke.device)?;
                 None
             } else {
                 // The request stays, marked: a device that does not hear this now is

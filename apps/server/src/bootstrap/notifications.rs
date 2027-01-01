@@ -528,6 +528,41 @@ mod tests {
         assert!(directory.device_is_removed(&tablet));
     }
 
+    #[test]
+    fn a_signed_out_phone_gets_nothing_and_rings_nothing() {
+        use heem_core::timers::TimerCopyHolders;
+        use heem_protocol::signin::DeviceForm;
+
+        let db = Database::open_in_memory().unwrap();
+        let identity = Identity::new(db.clone(), Arc::new(FakeClock::new(Timestamp(1_000))));
+        let directory = TableDirectory::new(db.clone());
+        let copies = crate::timers::TableCopyHolders::new(db);
+        let first_admin = identity.create_first_admin("a@example.org").unwrap();
+        let ann = first_admin.unwrap().id;
+        let phone = DeviceId("phone".to_owned());
+        identity
+            .register_device(NewDevice {
+                id: phone.clone(),
+                kind: DeviceKind::Personal,
+                person: Some(ann.clone()),
+                name: "Phone".to_owned(),
+                room: None,
+                capabilities: Capabilities::default(),
+            })
+            .unwrap();
+        identity.set_device_form(&phone, DeviceForm::Phone).unwrap();
+        assert_eq!(directory.devices_of(&ann), vec![phone.clone()]);
+        assert_eq!(directory.phone_of(&ann), Some(phone.clone()));
+        assert!(copies.holds_own_copy(&phone));
+
+        assert!(identity.sign_out_device(&phone).unwrap());
+        assert!(directory.devices_of(&ann).is_empty());
+        assert_eq!(directory.phone_of(&ann), None);
+        assert_eq!(directory.find_device("Phone"), None);
+        assert!(directory.device_is_removed(&phone));
+        assert!(!copies.holds_own_copy(&phone));
+    }
+
     /// The moment of a wall-clock time with its offset, such as `2027-03-28T03:30+02`.
     fn moment(text: &str) -> Timestamp {
         Timestamp(text.parse::<jiff::Timestamp>().unwrap().as_millisecond())

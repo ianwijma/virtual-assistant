@@ -517,6 +517,24 @@ fn migrations_validate() {
 }
 
 #[test]
+fn a_registration_that_waited_with_a_name_is_forgotten() {
+    let mut connection = rusqlite::Connection::open_in_memory().unwrap();
+    connection
+        .pragma_update(None, "foreign_keys", "ON")
+        .unwrap();
+    MIGRATIONS.to_version(&mut connection, 50).unwrap();
+    connection
+        .execute_batch(
+            "INSERT INTO waiting_household_registration (id, waiting_token, device_name, room_name)
+             VALUES (1, 't1', 'Kitchen', 'Kitchen')",
+        )
+        .unwrap();
+    MIGRATIONS.to_latest(&mut connection).unwrap();
+    let insert = "INSERT INTO waiting_household_registration (id, waiting_token) VALUES (1, 't2')";
+    assert_eq!(connection.execute(insert, []).unwrap(), 1);
+}
+
+#[test]
 fn a_list_with_its_lines_comes_back_after_a_restart() {
     let (_dir, path) = store_file();
     let list = ListId("list-shopping".to_string());

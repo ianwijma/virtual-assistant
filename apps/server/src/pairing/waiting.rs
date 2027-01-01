@@ -131,22 +131,29 @@ fn read_request(row: &Row<'_>) -> rusqlite::Result<WaitingRequest> {
     })
 }
 
-/// A random number that no request that waits or still has to register has. Any one when
-/// all are taken.
+/// A random number that no request that waits has, and when there is one, that no approved
+/// request that still has to register has either. Any one when 90 wait.
 fn free_match_number(c: &Connection) -> rusqlite::Result<u8> {
     let mut statement = c.prepare(
-        "SELECT match_number FROM waiting_devices
+        "SELECT match_number, approved_at IS NULL FROM waiting_devices
          WHERE rejected_at IS NULL AND registered_device_id IS NULL",
     )?;
     let taken = statement
-        .query_map([], |row| row.get::<_, Option<u8>>(0))?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
-    let mut free: Vec<u8> = MATCH_NUMBERS
-        .filter(|number| !taken.contains(&Some(*number)))
-        .collect();
-    if free.is_empty() {
-        free = MATCH_NUMBERS.collect();
-    }
+        .query_map([], |row| Ok((row.get::<_, Option<u8>>(0)?, row.get(1)?)))?
+        .collect::<rusqlite::Result<Vec<(Option<u8>, bool)>>>()?;
+    let free_of = |only_waiting: bool| -> Vec<u8> {
+        MATCH_NUMBERS
+            .filter(|number| {
+                !taken
+                    .iter()
+                    .any(|(taken, waits)| *taken == Some(*number) && (*waits || !only_waiting))
+            })
+            .collect()
+    };
+    let free = [free_of(false), free_of(true), MATCH_NUMBERS.collect()]
+        .into_iter()
+        .find(|free| !free.is_empty())
+        .unwrap_or_default();
     Ok(free[random_below(free.len())])
 }
 
@@ -492,6 +499,7 @@ mod tests {
     fn requests_have_numbers_of_their_own_until_all_are_taken() {
         let db = Database::open_in_memory().unwrap();
         let waiting = store(&db);
+        let mut approved = BTreeSet::new();
         let numbers: BTreeSet<u8> = (0..90)
             .map(|index| {
                 let request = request(&format!("tablet-{index}"));
@@ -499,11 +507,21 @@ mod tests {
                 // An approved one that did not register yet keeps its number.
                 if index % 2 == 0 {
                     waiting.approve(&request.device).unwrap();
+                    approved.insert(match_number);
                 }
                 match_number
             })
             .collect();
         assert_eq!(numbers, MATCH_NUMBERS.collect());
+        // Only 45 wait: the next 45 share a number with an approved one, never with one
+        // that waits.
+        let shared: BTreeSet<u8> = (0..45)
+            .map(|index| {
+                let request = request(&format!("later-{index}"));
+                waiting.add(&request, live()).unwrap().1
+            })
+            .collect();
+        assert_eq!(shared, approved);
         let (_, again) = waiting.add(&request("one-more"), live()).unwrap();
         assert!(numbers.contains(&again));
     }

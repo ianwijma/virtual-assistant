@@ -4,9 +4,12 @@
 
 mod common;
 
+use std::collections::BTreeSet;
+
 use common::client::{TestClient, asks_to_join, household_device};
 use common::{SmtpSink, start_server};
 use heem_core::settings::SettingOwner;
+use heem_core::timers::{NewTimer, TimerKind, Timers};
 use heem_protocol::admin::{DevicesListed, ListDevices};
 use heem_protocol::devices::{
     DeviceDone, ListNotSignedIn, ListWaitingDevices, NotSignedIn, RevokeDevice,
@@ -16,11 +19,11 @@ use heem_protocol::people::Role;
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::session::{Capabilities, Hello, PROTOCOL_VERSION, Welcome};
 use heem_protocol::signin::{
-    AskToJoin, DeviceForm, DeviceKind, ExistingDevices, Granted, JoinApproved,
-    ListExistingDevices, Refused, RefusedReason, Register, WaitingForApproval, Withdraw,
-    Withdrawn,
+    AskToJoin, DeviceForm, DeviceKind, ExistingDevices, Granted, JoinApproved, ListExistingDevices,
+    Refused, RefusedReason, Register, WaitingForApproval, Withdraw, Withdrawn,
 };
 use heem_server::RunningServer;
+use heem_server::assistants::{AssistantDevices, NewAssistant};
 use serde_json::json;
 
 const ADMIN: &str = "admin@example.org";
@@ -87,12 +90,32 @@ async fn a_personal_device_that_is_set_up_again_is_the_same_device() {
         .state
         .settings
         .values()
-        .set_value(
+        .put_value(
             &SettingOwner::Device(first.device.clone()),
-            "quiet_hours",
-            &json!({ "windows": [] }),
+            "other_sounds",
+            &json!(false),
         )
         .unwrap();
+    let actor = server
+        .state
+        .identity
+        .actor(&first.device, first.person.as_ref())
+        .unwrap();
+    let alarm = NewTimer {
+        kind: TimerKind::Alarm,
+        label: "wake".to_string(),
+        duration_ms: None,
+        minute_of_day: Some(420),
+        due_date: None,
+        repeat_days: Vec::new(),
+        ring_on: None,
+    };
+    server.state.timers.set(&actor, alarm).await.unwrap();
+    let assistant = NewAssistant {
+        devices: AssistantDevices::Named(BTreeSet::from([first.device.clone()])),
+        ..NewAssistant::default_household("Jeff", "scripted", "test-model")
+    };
+    server.state.assistants.create(assistant).unwrap();
 
     // Nothing is listed before the sign-in, and then only their own devices.
     let mut new = new_client(&server).await;
@@ -117,7 +140,10 @@ async fn a_personal_device_that_is_set_up_again_is_the_same_device() {
     // The old installation is signed out, and the new one goes on.
     old.expect_closed().await;
     assert_eq!(device_of(&server, &first).await, None);
-    assert_eq!(device_of(&server, &second).await, Some(first.device.clone()));
+    assert_eq!(
+        device_of(&server, &second).await,
+        Some(first.device.clone())
+    );
     let _: DevicesListed = new.ask(&ListDevices {}).await;
 
     let identity = &server.state.identity;
@@ -132,12 +158,14 @@ async fn a_personal_device_that_is_set_up_again_is_the_same_device() {
         .state
         .settings
         .values()
-        .value(
-            &SettingOwner::Device(first.device.clone()),
-            "quiet_hours",
-        )
+        .value(&SettingOwner::Device(first.device.clone()), "other_sounds")
         .unwrap();
-    assert!(kept.is_some());
+    assert_eq!(kept, Some(json!(false)));
+    let alarms = server.state.timers.list(&actor).await.unwrap();
+    assert_eq!(alarms.len(), 1);
+    assert_eq!(alarms[0].rings_on(), &first.device);
+    let assistants = server.state.assistants.assigned_to(&first.device).unwrap();
+    assert_eq!(assistants.len(), 1);
 
     server.shutdown().await;
 }
@@ -289,7 +317,10 @@ async fn a_browser_stays_the_same_admin_panel_for_the_same_person() {
     // Somebody else in that browser has a device of their own, and a short key is none.
     let (_, of_member) = admin_panel(&server, &sink, MEMBER, &key).await;
     assert_ne!(of_member.device, first.device);
-    assert_eq!(device_of(&server, &second).await, Some(first.device.clone()));
+    assert_eq!(
+        device_of(&server, &second).await,
+        Some(first.device.clone())
+    );
     let (_, short) = admin_panel(&server, &sink, ADMIN, "short").await;
     let (_, short_again) = admin_panel(&server, &sink, ADMIN, "short").await;
     assert_ne!(short.device, short_again.device);
@@ -360,7 +391,8 @@ async fn a_sign_out_keeps_a_personal_device_in_the_list() {
     assert_eq!(back.device, granted.device);
 
     // And its person can still remove it once it is signed out.
-    let _: DeviceDone = again.ask(&sign_out(&back.device)).await;
+    let _: DeviceDone = admin.ask(&sign_out(&back.device)).await;
+    again.expect_closed().await;
     let _: DeviceDone = laptop
         .ask(&RevokeDevice {
             device: back.device.clone(),

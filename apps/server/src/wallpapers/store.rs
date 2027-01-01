@@ -212,9 +212,9 @@ impl WallpaperStore {
 
     /// Add a picture after the others, and log the event in the same transaction. `allowed`
     /// judges the gallery as it is in that transaction (`None` when it is gone), with the
-    /// role the device `by_device` has in it now (`None` when the device is revoked or its person
-    /// is gone or is not `row.added_by`); when it says no, nothing is added and the
-    /// answer is `false`.
+    /// role the device `by_device` has in it now (`None` when the device is revoked or signed
+    /// out, or its person is gone or is not `row.added_by`); when it says no, nothing is added
+    /// and the answer is `false`.
     pub fn insert_picture(
         &self,
         row: &PictureRow,
@@ -229,7 +229,8 @@ impl WallpaperStore {
                 .query_row(
                     "SELECT p.role FROM devices d JOIN people p ON p.person_id = d.person_id
                      WHERE d.device_id = ?1 AND p.person_id = ?2
-                       AND d.revoked_at IS NULL AND p.removed_at IS NULL",
+                       AND d.revoked_at IS NULL AND d.signed_out_at IS NULL
+                       AND p.removed_at IS NULL",
                     [&by_device.0, &row.added_by.0],
                     |found| found.get(0),
                 )

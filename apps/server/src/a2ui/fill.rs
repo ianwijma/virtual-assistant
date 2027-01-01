@@ -43,7 +43,7 @@ impl Choosable {
     fn words(&self) -> Result<Words, PortError> {
         let mut words = Words(HashMap::new());
         for device in self.identity.list_devices()? {
-            if !device.revoked {
+            if !device.revoked && !device.signed_out {
                 words.count(&device.id.0);
                 words.count(&device.name);
             }
@@ -94,7 +94,7 @@ impl Choosable {
         }
         let words = self.words()?;
         for device in self.identity.list_devices()? {
-            if device.revoked || device.person != actor.person {
+            if device.revoked || device.signed_out || device.person != actor.person {
                 continue;
             }
             let mut choice = words.choice(&device.id.0, &device.name);

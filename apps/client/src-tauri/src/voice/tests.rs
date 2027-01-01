@@ -23,12 +23,11 @@ use heem_protocol::Envelope;
 use heem_protocol::audio::{
     AudioFrame, FRAME_SAMPLES, SAMPLE_RATE, SPEECH_FRAME_SAMPLES, SPEECH_SAMPLE_RATE,
 };
-use heem_protocol::devices::{ApproveDevice, DeviceDone, WaitingDevices};
 use heem_protocol::ids::{AssistantId, DeviceId};
 use heem_protocol::push_to_talk::{PushToTalk, PushToTalkChange};
 use heem_protocol::session::{Capabilities, Welcome};
 use heem_protocol::setup::SetupSaved;
-use heem_protocol::signin::{Granted, WaitingForApproval};
+use heem_protocol::signin::Granted;
 use heem_protocol::voice::{DeviceState, Played, VoiceState};
 use heem_server::assistants::{AssistantFigure, AssistantWakePhrase, NewAssistant};
 use heem_server::bootstrap::VoiceEngines;
@@ -697,31 +696,13 @@ fn record_voice(server: &RunningServer, granted: &Granted) {
 /// Register as a household device and have `admin`, a signed-in admin's
 /// desktop, approve it. Gives what the device is granted.
 async fn register_household_desktop(ui: &mut Ui, admin: &mut Ui) -> Granted {
-    let _: WaitingForApproval = ui
-        .ask(
-            "signin.register",
-            json!({
-                "kind": "household",
-                "form": "desktop",
-                "name": "Kitchen desk",
-                "room": "Kitchen",
-                "capabilities": {
-                    "screen": true,
-                    "text_input": true,
-                    "microphone": true,
-                    "speaker": true,
-                },
-            }),
-        )
-        .await;
-    let waiting: WaitingDevices = admin.ask("devices.list_waiting", json!({})).await;
-    let approve = ApproveDevice {
-        device: waiting.devices[0].device.clone(),
-    };
-    let _: DeviceDone = admin
-        .ask("devices.approve", serde_json::to_value(approve).unwrap())
-        .await;
-    ui.expect::<Granted>().await.0
+    let capabilities = json!({
+        "screen": true,
+        "text_input": true,
+        "microphone": true,
+        "speaker": true,
+    });
+    ui.join_household(admin, "Kitchen desk", capabilities).await
 }
 
 impl Desk {
