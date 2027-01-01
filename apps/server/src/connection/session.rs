@@ -3368,6 +3368,10 @@ impl Session {
         if self.is_too_early(re, request.as_ref(), &mut ask.form, &mut ask.capabilities)? {
             return Ok(());
         }
+        if ask.form == DeviceForm::AdminPanel {
+            self.deny(re, "an admin panel is always a person's own");
+            return Ok(());
+        }
         self.capabilities = ask.capabilities.clone();
         self.accepted_sign_in = None;
         // A new announcement replaces an earlier one of this connection. One that another

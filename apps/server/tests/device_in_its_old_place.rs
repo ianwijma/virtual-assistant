@@ -443,8 +443,10 @@ async fn an_admin_panel_becomes_the_new_device_and_its_browser_gets_another() {
     let key = "k".repeat(32);
     let (mut tab, panel) = admin_panel(&server, &sink, MEMBER, &key).await;
 
-    // No household device takes it, nor sees it.
+    // No household device takes it, nor sees it, nor is one.
     let mut hall = new_client(&server).await;
+    let as_panel = asks_to_join(&household_device(DeviceForm::AdminPanel, "Hall"));
+    let _: PermissionDenied = hall.ask(&as_panel).await;
     let register = household_device(DeviceForm::Tablet, "Hall");
     let token = hall.ask_and_get_approved(&mut admin, &register).await;
     let existing: ExistingDevices = hall.ask(&ListExistingDevices {}).await;
