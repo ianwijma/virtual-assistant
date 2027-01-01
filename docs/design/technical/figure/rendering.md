@@ -30,7 +30,7 @@ change while it is built.
 |---|---|---|
 | Linux desktop, in Tauri 2 | WebKitGTK | First release |
 | Android phone and tablet, in Tauri 2 | The Android system web view | First release |
-| Admin panel and web app | The person's browser | The admin panel shows still pictures in the first release; the web app shows the moving figure |
+| Admin panel and web app | The person's browser | The web app shows the moving figure. The admin panel shows it beside an assistant's settings, on the Figures page and in the review of a new figure; its small tiles are still pictures |
 | macOS, Windows | Each system's web view | After the first release |
 
 - **WebGL 2 everywhere.** three.js draws through WebGL 2 in every engine

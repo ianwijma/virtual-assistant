@@ -96,8 +96,8 @@ fallback = "smile"            # when it cannot be shown
 
 - At most 20. The model is told all of them in every answer, so a short
   list works better.
-- A name is lower-case letters, digits and hyphens, at most 30, and no two
-  tags share one.
+- A name is lower-case letters from a to z, digits and hyphens, at most 30.
+  It starts with a letter, and no two tags share one.
 - `does` and `when` are required, one line each, at most 120 characters,
   without square brackets.
 - The nine common names keep their meaning on every figure: smile, laugh,

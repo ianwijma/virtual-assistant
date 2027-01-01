@@ -199,10 +199,10 @@ struct FrameResult {
   stage does not also draw a live head, and no card or row on it draws
   the character. The A2UI catalog has no Character component, so a screen the
   assistant composed never holds a figure; see [A2UI](../a2ui.md).
-- **The admin panel shows still pictures** in the first release, made
-  when the package is built, one for each choice of an option. A live
-  view in the admin panel can come after the first release, drawn the
-  same way.
+- **The admin panel draws one moving figure at a time,** in the same way:
+  beside an assistant's settings, on the Figures page and in the review of a
+  new figure. Its small tiles are the still pictures in the package, one for
+  each choice of an option.
 
 ## When something fails
 

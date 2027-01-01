@@ -103,20 +103,26 @@ built now.
   name, the company and the id of each voice that is ready. Whose voice it
   is, and who uses it, is only for an admin. The list of all voices stays an
   admin's.
-- **The server checks the choice** when an assistant is made or changed: a
-  member's cloud voice must be a ready one in `cloned_voice_copies`.
+- **A member can play one** before choosing it, with a fixed sentence. The
+  test with words of one's own stays an admin's.
+- **The server checks the choice** in the same step that stores it: a
+  member's cloud voice must be a ready one in `cloned_voice_copies`. Nobody,
+  an admin neither, can choose a cloned voice that is not ready or is being
+  removed. That holds for an assistant, for the household's voice, and for
+  an undo from the audit log.
 
 **Removing a voice** removes it at every company that has it. A copy at one
-company can be removed alone. The page names the assistants that use it and
-asks first.
+company can be removed alone: the recordings then stay, with the other. The
+page names the assistants that use it and asks first.
 
 1. In one step in the database: the copies become `removing`, the
    assistants that used them go back to the household's voice, and when it
    was the household's voice, the server's own voice takes its place, with
-   its provider. So nothing points to a voice that is going.
+   its provider. So nothing points to a voice that is going. From then on no
+   list of voices to choose from has it.
 2. Then the server deletes it at the company. "Not found" there counts as
    deleted.
-3. Then the rows go, with the recordings.
+3. Then the rows go, with the recordings when it was the last copy.
 
 When the company cannot be reached, the voice stays in the admin's list as
 "Removing", and the server tries again every hour and at each start.
@@ -146,7 +152,7 @@ company's voices, so only an admin chooses it.
 | No place left | "All 10 voices of your plan are in use. Remove one first." |
 | The recording is not good enough | "The recording is too short", or what it names |
 | It wants proof first | "ElevenLabs wants to check this voice first. Do that on its website." The voice is kept and cannot be chosen yet |
-| No answer in 60 seconds | "No answer from ElevenLabs. Your recordings are kept. Try again." |
+| No answer in 60 seconds | "No answer from ElevenLabs yet. Heem keeps looking." After 10 minutes: "No answer from ElevenLabs. Your recordings are kept." with Try again |
 
 ElevenLabs asks for proof when the recording sounds like a protected voice,
 such as that of a known person.
@@ -157,10 +163,18 @@ such as that of a known person.
 - **A voice that no company made** stays on the Talking page as "Not made",
   with Try again and Remove. Its recordings are kept until then.
 - **A request without an answer may have worked.** So that no voice is made
-  twice, the server puts its own key of the voice in the description it
-  sends. Before it asks again, and at its start for what was still being
-  made, it looks for that key among the own voices of the company. When it
-  is there, that is the voice.
+  twice or left behind, the server stores the copy as `making` before it
+  asks, and puts its own key of the voice in the description it sends.
+  - Without an answer the copy stays `making`. The server looks for its key
+    among the own voices of the company every minute, and at its start.
+    When it is there, that is the voice. After 10 minutes the copy is
+    `failed`, and can be tried again.
+  - When two voices have the same key, the server keeps the one it knows and
+    deletes the other at the company.
+  - A copy that is removed while it is not known whether it was made stays
+    `removing` for a day, so that a late one is deleted too.
+  - The server never touches a voice whose key it does not know: another
+    Heem may use the same account.
 
 ## How it is kept
 

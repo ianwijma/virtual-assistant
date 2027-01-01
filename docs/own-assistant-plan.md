@@ -58,7 +58,7 @@ setting of the old page can be found and saved.
 
 - An interface beside the one that speaks: make a voice, list own voices,
   remove a voice. ElevenLabs and Cartesia behind it.
-- The tables, the recordings in the data folder, and the address that takes
+- The tables, with the recordings in one of them, and the address that takes
   a recording.
 - The list asks for own voices first. A member gets a list of the cloned
   voices only.
@@ -73,9 +73,9 @@ Done when: with a real key at each company a voice is made from a recording,
 speaks a sentence with word times, and is removed again. Once, with a
 made-up voice, as in
 [the test](design/technical/voice/voice-cloning.md#verified-and-assumed).
-With fakes: one company refuses and the other does not, an answer that never
-comes makes no second voice, and removing the household's voice leaves
-nothing that points to it.
+With fakes: one company refuses and the other does not, an answer that comes
+late makes no second voice, and a voice that is being removed can be chosen
+nowhere, by an undo neither.
 
 ### 3. Figure file
 
@@ -106,10 +106,13 @@ refused with a sentence that says what to do.
 
 Owns: `apps/server/src/figures`, the part of
 `apps/server/src/bootstrap/voice_session.rs` that offers tags, a migration
-folder of its own, a file of its own in the protocol crate.
+folder of its own, a file of its own in the protocol crate. It wires its
+addresses and the catalog in `apps/server/src/bootstrap` and
+`apps/server/src/connection/session.rs`, in a small pull request of its own.
 
 Done when: the example figure is added through the server's addresses, a
-device fetches it, and the assistant plays its own tag in an answer.
+device that is connected and one that connects later both fetch it, and the
+assistant plays its own tag in an answer.
 
 ### 5. Cloning in the panel
 
@@ -153,6 +156,18 @@ Owns: a new folder `figures/kit`, the download on
 
 Done when: that figure passes `figure-check` and is added to the owner's
 household on the Figures page.
+
+## Beside the plan for the third feedback
+
+Some threads of [that plan](feedback-plan.md#the-threads) work in the same
+files. Each pair runs one after the other, in either order.
+
+| This plan | The third feedback | The same files |
+|---|---|---|
+| 1. Pages | 6. Who speaks, and the speech model | `apps/web-admin/src/pages/speech` |
+| 1. Pages, 6. Figures in the panel | 4. Reports without friction | `apps/web-admin/src/frame` |
+| 2. Cloning on the server | 1. Goodbye and corrections | `crates/voice/src/cloud` |
+| 4. Figures on the server | 1. Goodbye and corrections, 6. Who speaks | `apps/server/src/bootstrap/voice_session.rs` |
 
 ## Not in this plan
 

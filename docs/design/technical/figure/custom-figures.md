@@ -71,11 +71,15 @@ admin decides. For a file that comes from outside, these are added:
 | Area | Error | Warning |
 |---|---|---|
 | File | Not a `.vfigure` file; over 50 MB, packed or unpacked, or with its still pictures; over 500 files; a path that leaves the folder; the same name twice | A file that nothing names. It is left out |
-| Model | Not VRM 1.0; compressed in a way we cannot read (Draco, meshopt, KTX2); a picture or data outside the file, by an address; a picture over 4,096 pixels; over 2,000 nodes | A texture over 2,048 pixels |
+| Model and animations | Not VRM 1.0; compressed in a way we cannot read (Draco, meshopt, KTX2); a picture or data outside the file, by an address; over 2,000 nodes | |
+| Every picture: in the model, of a look, and the still ones | Not PNG, JPEG or WebP; over 4,096 pixels; the model's pictures with those of one look over 300 MB when unpacked for the graphics card | Over 2,048 pixels |
 | Licence | | The terms do not allow this use, or the file and the model disagree. The admin confirms, and that is kept |
 
 - **Sizes are counted while reading,** not taken from what the file says
   about itself. The sign-in is checked before the file is read.
+- **The checks come before the browser draws anything.** A picture the
+  browser sends is checked too, and Add and Replace check the finished file
+  once more.
 - **50 MB is also the limit of the file a device fetches,** and that one is
   not compressed. So the unpacked size counts.
 - **The names and the texts of the tags go to the AI model,** so a file from
