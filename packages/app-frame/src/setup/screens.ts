@@ -2,6 +2,6 @@
 // and what such an app needs to follow the sign-in itself.
 export { rejectsDevice } from "../rejectsDevice";
 export { voiceStepDoneLocation, voiceStepLocation } from "./followSession";
-export { registrationOf } from "./pairing";
-export { SetupScreen } from "./SetupScreen";
+export { announcementOf } from "./pairing";
+export { type ApprovedRequest, SetupScreen } from "./SetupScreen";
 export { WaitingPane } from "./WaitingPane";

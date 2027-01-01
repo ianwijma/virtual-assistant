@@ -1,6 +1,10 @@
 import { startAppFrame } from "@heem/app-frame";
 import { type AppPlatform, PlatformProvider } from "@heem/app-frame/platform";
-import { SetupScreen, WaitingPane } from "@heem/app-frame/setup-screens";
+import {
+  type ApprovedRequest,
+  SetupScreen,
+  WaitingPane,
+} from "@heem/app-frame/setup-screens";
 import type { Bridge, WaitingRegistration } from "@heem/bridge";
 import type {
   SavedCopyBridge,
@@ -18,6 +22,7 @@ import {
 import { capabilities } from "./browserPlatform/capabilities";
 import { pendingOff } from "./browserPlatform/webAppListening";
 import { FirstScreen } from "./FirstScreen";
+import { noteWentBack } from "./keptPage/wentBack";
 import {
   CouldNotStart,
   Damaged,
@@ -27,12 +32,17 @@ import {
   NotSaved,
   OutOfReach,
 } from "./messages";
-import { noteWentBack } from "./keptPage/wentBack";
 import { clearBrowser, isResetNoted, noteReset } from "./reset/clearBrowser";
 import { createResetRules } from "./reset/resetRules";
 import { createTimerRinging, type TimerRinging } from "./ringing/timerRinging";
 import { SettingsPage } from "./SettingsPage";
-import { followSignIn, type Session, type SetUpAs, type View } from "./session";
+import {
+  followSignIn,
+  type RequestToJoin,
+  type Session,
+  type SetUpAs,
+  type View,
+} from "./session";
 import { type BrowserSound, createBrowserSound } from "./sound/browserSound";
 import { keepsMicrophone } from "./sound/keepsMicrophone";
 import { createRingPlayer } from "./sound/ringPlayer";
@@ -476,27 +486,29 @@ export function WebApp({
       />
     );
   }
+  // Only home can take the request of a household device back.
+  const startOverOf = (request: RequestToJoin) =>
+    connection === "connected" && request.isAnnounced
+      ? () => session.current?.startOver()
+      : undefined;
+  const withdrawalProblemOf = (request: RequestToJoin) =>
+    request.isWithdrawalLost && !isAway
+      ? "Home did not answer. Try again."
+      : undefined;
   if (view.at === "waiting") {
     return (
       <WaitingPane
-        step={view.steps - 1}
+        // The last one is of the pane with the name.
+        step={view.steps - 2}
         steps={view.steps}
+        matchNumber={view.matchNumber}
         notice={
           isAway ? (
             <OutOfReachBanner isHomeOlder={isHomeOlder} onTryAgain={tryAgain} />
           ) : undefined
         }
-        problem={
-          view.isWithdrawalLost && !isAway
-            ? "Home did not answer. Try again."
-            : undefined
-        }
-        // Only home can take the request back.
-        onStartOver={
-          connection === "connected" && view.isAnnounced
-            ? () => session.current?.startOver()
-            : undefined
-        }
+        problem={withdrawalProblemOf(view)}
+        onStartOver={startOverOf(view)}
       />
     );
   }
@@ -535,8 +547,17 @@ export function WebApp({
   }
   // One element for both: the set-up goes on with its last step.
   if ((view.at === "set_up" || view.at === "voice_step") && opened) {
+    const request = view.at === "set_up" ? view.approved : undefined;
     return (
       <SetUp
+        approved={
+          request && {
+            waitingToken: request.waitingToken,
+            steps: request.steps,
+            onStartOver: startOverOf(request),
+            problem: withdrawalProblemOf(request),
+          }
+        }
         bridge={opened.bridge}
         platform={opened.framePlatform}
         isAtVoiceStep={view.at === "voice_step"}
@@ -562,6 +583,7 @@ export function WebApp({
 function SetUp(props: {
   bridge: Bridge;
   platform: AppPlatform;
+  approved: ApprovedRequest | undefined;
   isAtVoiceStep: boolean;
   isSignedIn: boolean;
   onWaiting: (registration: WaitingRegistration, steps: number) => void;
@@ -573,6 +595,7 @@ function SetUp(props: {
       <SetupScreen
         bridge={props.bridge}
         walk={false}
+        approved={props.approved}
         onlyVoiceStep={props.isAtVoiceStep}
         signedIn={props.isSignedIn}
         onWaiting={props.onWaiting}

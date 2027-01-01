@@ -13,6 +13,7 @@ import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { onDevice } from "../platform/platform.fake";
 import { deviceForm } from "./device-form";
 import { SetupScreen } from "./SetupScreen";
+import { TRY_HOME_AGAIN_MS } from "./useJoinRequest";
 
 vi.mock("./device-form", () => ({ deviceForm: vi.fn() }));
 
@@ -55,6 +56,14 @@ function onServerPane(form: "desktop" | "tablet" | "phone", typed: string) {
   const send = vi.fn((_type: string, _body: unknown) => "m1");
   const bridge = {
     send,
+    // Home answers only who asks to join.
+    request: async (type: string) =>
+      type === "signin.ask_to_join"
+        ? {
+            type: "signin.waiting",
+            body: { waiting_token: "t1", match_number: 47 },
+          }
+        : { type: "permission.denied", body: {} },
     on: (type: string, listener: Listener) => {
       const all = listeners.get(type) ?? new Set();
       listeners.set(type, all.add(listener));
@@ -168,6 +177,46 @@ test("the server step stays until the server answers, and says what is wrong", (
   // Typing on takes the problem away. Its words fade out, so the field tells.
   fireEvent.change(field, { target: { value: "192.168.1.2" } });
   expect(field.getAttribute("aria-invalid")).toBeNull();
+});
+
+test("an installed household device goes on with its request on a new connection", async () => {
+  vi.useFakeTimers();
+  try {
+    const { send, tell } = onServerPane("tablet", "heem.local");
+    tell("session.welcome", {});
+    fireEvent.click(screen.getByRole("radio", { name: /Household/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(screen.getByText("An admin approves this tablet.")).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    });
+    expect(screen.getByText("47")).toBeTruthy();
+
+    tell("session.connect_failed", { failure: "lost" });
+    expect(screen.getByText(/^Home cannot be reached/)).toBeTruthy();
+    send.mockClear();
+    await act(() => vi.advanceTimersByTimeAsync(TRY_HOME_AGAIN_MS));
+    expect(send).toHaveBeenCalledWith("session.connect", {
+      address: "heem.local",
+    });
+    tell("session.welcome", {});
+    await act(async () => {});
+    expect(send).toHaveBeenCalledWith(
+      "signin.ask_to_join",
+      expect.objectContaining({ waiting_token: "t1" }),
+    );
+    tell("signin.approved", { waiting_token: "t1" });
+    expect(screen.getByLabelText("Device name")).toBeTruthy();
+
+    // An admin takes it back after all.
+    tell("signin.refused", { reason: "not_approved" });
+    tell("session.connect_failed", {});
+    expect(screen.getByRole("alert").textContent).toBe(
+      "An admin did not approve this device.",
+    );
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test("what is no address is not tried", () => {

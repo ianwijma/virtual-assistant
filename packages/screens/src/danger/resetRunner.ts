@@ -3,7 +3,7 @@
 // clears it. One runner lives for the whole run of the app, outside the
 // screens, so leaving the settings loses nothing.
 
-import type { Bridge } from "@heem/bridge";
+import type { Bridge, RevokeDevice } from "@heem/bridge";
 
 export type ResetKind = "reset" | "sign_out";
 
@@ -45,8 +45,9 @@ export type ResetPress = {
   deviceId?: string;
   signedIn: boolean;
   /**
-   * A household tablet, whose reset an admin confirms: while signed in, the
-   * server is asked before anything is noted to be cleared.
+   * A household device, whose reset an admin confirms: while signed in, the
+   * server is asked before anything is noted to be cleared, and the device is
+   * removed. Left out it is a person's own, which home keeps in the list.
    */
   adminConfirms?: boolean;
 };
@@ -83,10 +84,13 @@ type Removal = "done" | "error" | "confirmation_needed" | "lost";
 /** A removal the server was asked for and has not answered. */
 type OpenRemoval = { answer: Promise<Removal>; followed: boolean };
 
-/** Ask the server to remove this device. It waits as long as it takes. */
+/**
+ * Ask the server to remove this device, or with `keeps_device` only to end its
+ * sign-in. It waits as long as it takes.
+ */
 async function removeDevice(
   bridge: ResetDependencies["bridge"],
-  device: string,
+  asked: RevokeDevice,
 ): Promise<Removal> {
   let stop: (() => void) | undefined;
   const lost = new Promise<Removal>((resolve) => {
@@ -97,7 +101,7 @@ async function removeDevice(
     });
     armed = true;
   });
-  const answered = bridge.request("devices.revoke", { device }).then(
+  const answered = bridge.request("devices.revoke", asked).then(
     (answer): Removal => {
       if (answer.type === "devices.done") return "done";
       return answer.type === "admin_confirmation.needed"
@@ -161,12 +165,24 @@ export function createResetRunner({
     for (const listener of listeners) listener();
   };
 
-  /** The open removal, or else a new one for this device. */
-  const removal = (device: string | undefined): OpenRemoval | undefined => {
-    if (open || device === undefined) return open;
+  /**
+   * The open removal, or else a new one for this device, if it is signed in. A
+   * personal device stays in the list, so that it can be chosen again later; a
+   * household device, which an admin confirms, goes.
+   */
+  const removal = ({
+    deviceId,
+    signedIn,
+    adminConfirms,
+  }: ResetPress): OpenRemoval | undefined => {
+    if (open || !signedIn || deviceId === undefined) return open;
+    const asked = {
+      device: deviceId,
+      ...(adminConfirms ? {} : { keeps_device: true }),
+    };
     open = {
       followed: false,
-      answer: removeDevice(bridge, device).then((ended) => {
+      answer: removeDevice(bridge, asked).then((ended) => {
         open = undefined;
         return ended;
       }),
@@ -270,17 +286,14 @@ export function createResetRunner({
     void request.answer.then(finishLate);
   };
 
-  const reset = async ({
-    deviceId,
-    signedIn,
-    adminConfirms,
-  }: ResetPress): Promise<ResetFailure | undefined> => {
-    // Send nothing without a connection: the core queues messages while it
-    // connects, and a queued removal would run after we said it did not.
-    const device = signedIn ? deviceId : undefined;
+  // Both send nothing without a connection: the core queues messages while it
+  // connects, and a queued removal would run after we said it did not.
+  const reset = async (
+    press: ResetPress,
+  ): Promise<ResetFailure | undefined> => {
     // A reset goes on whatever the server says, except that an admin has to
     // confirm first. Where that can happen, the server is asked first.
-    const asked = adminConfirms ? removal(device) : undefined;
+    const asked = press.adminConfirms ? removal(press) : undefined;
     if (asked) {
       const ended = await answerOf(asked);
       if (ended === "no_answer") {
@@ -291,16 +304,15 @@ export function createResetRunner({
     }
     const refused = await noteToClear("reset");
     if (refused) return refused;
-    const request = removal(device);
+    const request = removal(press);
     if (request) await answerOf(request);
     return forgetAndRestart();
   };
 
-  const signOut = async ({
-    deviceId,
-    signedIn,
-  }: ResetPress): Promise<ResetFailure | undefined> => {
-    const request = removal(signedIn ? deviceId : undefined);
+  const signOut = async (
+    press: ResetPress,
+  ): Promise<ResetFailure | undefined> => {
+    const request = removal(press);
     if (!request) {
       // Accepted only when the app's side saw the server's answer before, on
       // a try that failed after it.

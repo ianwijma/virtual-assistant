@@ -1,5 +1,0 @@
-@import "../../ui/src/styles.css";
-
-@source "./**/*.{ts,tsx}";
-@source "../src";
-@source "../../../apps/web-admin/src/pages/devices";

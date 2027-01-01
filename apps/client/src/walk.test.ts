@@ -1,6 +1,7 @@
 import { fakePlatform } from "@heem/app-frame/platform.fake";
 import {
   applyVoiceText,
+  askToJoin,
   assignedAssistant,
   type ConversationLine,
   connectServer,
@@ -63,15 +64,19 @@ test("a wrong code is refused with its reason", async () => {
   ).rejects.toThrow("That code is wrong.");
 });
 
-test("a household device waits and is not granted", async () => {
+test("a household device waits for an admin, and cannot register before that", async () => {
   const bridge = openFakeBridge();
-  await requestCode(bridge, "alex@example.com");
-  await sendCode(bridge, { email: "alex@example.com", code: "123456" });
-  const registered = await register(bridge, device, {
-    kind: "household",
-    deviceName: "Hall",
+  expect(await askToJoin(bridge, device)).toEqual({
+    waiting_token: "token",
+    match_number: 42,
   });
-  expect(registered.state).toBe("waiting");
+  await expect(
+    register(bridge, device, {
+      kind: "household",
+      deviceName: "Hall",
+      waitingToken: "token",
+    }),
+  ).rejects.toThrow("not_approved");
 });
 
 test("a server switch clears the assistant and takes the new one", async () => {
