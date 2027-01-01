@@ -14,34 +14,39 @@ that builds them.
 ```text
  admin's browser                    server                        devices
  ───────────────                    ──────                        ───────
- choose a file        ── upload ─▶  check the file
-                                    (figure-check)
+ choose a file        ── upload ─▶  check it, pack it again,
+                                    set it aside
  see it move, read    ◀─ result ──  name, author, licence,
- its tags, warnings                 tags, warnings, errors
- Add                  ── confirm ▶  give it an id, pack it,  ──▶  fetch it once,
-                      ── picture ▶  keep it                       by its hash
+ its tags, warnings   ◀─ package ─  tags, warnings, errors
+ (makes the pictures
+  that are missing)   ── pictures▶  put them in
+ Add                  ── confirm ▶  publish it in one step   ──▶  fetch it once,
+                                                                  by its hash
 ```
 
 1. **The admin chooses a `.vfigure` file** on the page "Figures", at most
    50 MB.
 2. **The server checks it** with the same `figure-check` that the makers of
-   figures use. Nothing is kept yet: the file waits in a folder for an hour
-   at most.
-3. **The admin reviews it:** the figure moves, drawn by the figure view of
-   every client. The page shows its name, author, licence, looks, and every
-   tag with the text the AI model gets. Each tag can be played, and switched
-   off.
-4. **On Add the server keeps it.** It packs the figure again in its own
-   form: an id of its own, only the files the manifest names, stored without
-   compression. So a device needs no change, and a file that came in is
-   never passed on as it was.
+   figures use, and packs it again in its own form: an id of its own, only
+   the files the manifest names, stored without compression. So a device
+   needs no change, and a file that came in is never passed on as it was.
+3. **It is set aside, not added yet.** Only the admin who sent it can read
+   it, by an upload key. It goes after an hour, when the admin cancels, and
+   at every start of the server.
+4. **The admin reviews it:** the figure moves, drawn from the packed file by
+   the figure view of every client. The page shows its name, author,
+   licence, looks, and every tag with its name and the exact text the AI
+   model gets. Each tag can be played, and switched off.
 5. **The browser makes the still pictures** that are missing, with the same
-   figure view, and sends them along.
+   figure view, and sends them before Add.
+6. **Add publishes it in one step:** the file with its pictures gets its
+   hash and its row. When that fails, nothing is added.
 
-**A newer version** is added on the page of the figure with "Replace", with
-the same review. The assistants keep it, and the devices fetch the new one
-by its hash. A look that no longer exists falls back to the first. A tag
-that was switched off stays off.
+**A newer version** is added on the page of the figure with "Replace", along
+the same way. The old one stays in use until the last step. The assistants
+keep the figure, and the devices fetch the new one by its hash. A look that
+no longer exists falls back to the first. A tag that was switched off stays
+off.
 
 ## Who can use it
 
@@ -58,27 +63,27 @@ The three figures that come with Heem cannot be removed.
 
 ## The checks
 
+[The check tool](figure-data.md#the-check-tool) checks every figure, ours
+too: the manifest, the bones, the face, the clips, the tags and the looks.
 An error refuses the file and says what to do. A warning is shown, and the
-admin decides. These are added to what
-[the check tool](figure-data.md#the-check-tool) checks for every figure.
+admin decides. For a file that comes from outside, these are added:
 
 | Area | Error | Warning |
 |---|---|---|
-| File | Not a `.vfigure` file; over 50 MB; over 200 MB unpacked; over 500 files; a path that leaves the folder; the same name twice | |
-| Manifest | A required field is missing; a newer `format`; a file it names is not there | A file that nothing names. It is left out |
-| Model | Not VRM 1.0; a required bone is missing; no `aa` for the mouth, or no `blink`; compressed in a way we cannot read (Draco, meshopt, KTX2) | Over the budget of 10,000 triangles; a texture over 2,048 pixels |
-| Tags | Over 20; a text is missing or too long; a system name; something it plays is not there | |
+| File | Not a `.vfigure` file; over 50 MB, packed or unpacked, or with its still pictures; over 500 files; a path that leaves the folder; the same name twice | A file that nothing names. It is left out |
+| Model | Not VRM 1.0; compressed in a way we cannot read (Draco, meshopt, KTX2); a picture or data outside the file, by an address; a picture over 4,096 pixels; over 2,000 nodes | A texture over 2,048 pixels |
 | Licence | | The terms do not allow this use, or the file and the model disagree. The admin confirms, and that is kept |
 
-- **When a model is so heavy that it is refused** is set after a test on the
-  oldest tablet here. Until then it is a warning only. Models from VRoid
-  Studio have 15,000 to 40,000 triangles.
-- **The texts of the tags go to the AI model,** so a file from a stranger
-  could carry instructions in them. They are one line, at most 120
-  characters, and the admin reads them before Add.
-- **The sign-in is checked before the file is read,** and the size while it
-  comes in. The number of nodes in a model is capped, since reading one
-  today takes time that grows with its square.
+- **Sizes are counted while reading,** not taken from what the file says
+  about itself. The sign-in is checked before the file is read.
+- **50 MB is also the limit of the file a device fetches,** and that one is
+  not compressed. So the unpacked size counts.
+- **The names and the texts of the tags go to the AI model,** so a file from
+  a stranger could carry instructions in them. The
+  [rules for tags](figure-format.md#what-it-can-do-the-tags) keep them
+  short, on one line and without brackets. The prompt gives them as a
+  description of the figure, not as instructions, and the admin reads
+  exactly those lines before Add.
 
 **A model of the older kind, VRM 0.x, is refused at first.** The page says
 "This is a VRM 0.x model. Export it as VRM 1.0 and try again." VRoid Studio
@@ -106,8 +111,8 @@ bytes in a file of the data folder, a row in a table.
 | `terms_confirmed_by_person_id` | Who confirmed the terms. Empty when nothing had to be confirmed |
 
 **`household_figure_hidden_tags`:** one row for each tag an admin switched
-off: `figure_id`, `tag_name`. The AI model is not told such a tag. It can be
-switched on again on the page of the figure.
+off, with `figure_id` and `tag_name` as the key together. The AI model is
+not told such a tag. It can be switched on again on the page of the figure.
 
 - **The tags and looks are not copied into tables.** They are read from the
   package when the server starts and when one is added, and kept in memory.
@@ -120,18 +125,22 @@ switched on again on the page of the figure.
 
 | Message | What it does |
 |---|---|
-| `admin.list_figures` | Every figure: id, name, hash, looks with their labels, tags, author, licence, the assistants that use it |
-| `admin.add_figure` | Keeps a checked upload, with the tags that are switched off |
+| `figures.list` | For everyone who may choose a figure: id, name, hash, and the looks with their labels and pictures |
+| `admin.list_figures` | For an admin, also the tags, those switched off, author, licence, version and the assistants that use it |
+| `admin.add_figure` | Publishes an upload as a new figure, with the tags that are switched off |
+| `admin.replace_figure` | Publishes an upload as the newer version of a figure |
 | `admin.change_figure`, `admin.remove_figure` | Another name or other tags switched off; removing |
 
-| Address | What it does |
-|---|---|
-| `POST /figures/uploads` | Takes a file and answers with the result of the check |
-| `PUT /figures/uploads/{upload_key}/previews/{name}` | Takes a picture the browser made |
-| `GET /figures/{package_hash}.zip` | As now, for the admin panel too |
+A member does not learn which assistants use a figure, since they do not see
+the household's assistants.
 
-The list is also for members, since they choose a figure for their own
-assistant.
+| Address | Who | What it does |
+|---|---|---|
+| `POST /figures/uploads` | Admin | Takes a file, and answers with the upload key and the result of the check |
+| `GET /figures/uploads/{upload_key}.zip` | The admin who sent it | The packed figure, for the review |
+| `PUT /figures/uploads/{upload_key}/previews/{name}` | The admin who sent it | Takes a picture the browser made. WebP or PNG, at most 200 KB |
+| `DELETE /figures/uploads/{upload_key}` | The admin who sent it | Cancels |
+| `GET /figures/{package_hash}.zip` | As now | Also for the admin panel |
 
 ## Verified and assumed
 

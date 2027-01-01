@@ -16,8 +16,10 @@ The names of the tables are reviewed in the pull request that builds them.
  ───────────────                 ──────                       ───────
  name, whose voice,
  permission
- record or upload   ── WAV ───▶  keep the recordings
- Make the voice     ──────────▶  send them            ─────▶  makes the voice
+ record or upload
+ which company
+ Make the voice     ── WAV ───▶  keep the recordings
+                                 send them            ─────▶  makes the voice
                                  keep the voice's id  ◀─────  (about 4 seconds)
  listen, give it to ◀──────────  it is in every voice list
  an assistant
@@ -27,11 +29,17 @@ The names of the tables are reviewed in the pull request that builds them.
    my voice, or I have this person's permission". Without the tick there is
    no voice.
 2. **They record or upload.** Recording shows short sentences to read, one
-   at a time. Uploading takes any sound file the browser can play.
+   at a time. Uploading takes any sound file the browser can play. The
+   recordings stay in the page until "Make the voice": whoever leaves before
+   that leaves nothing behind, and the page asks first.
 3. **They choose the company:** each one with a key, or both. The page says
-   that the recordings are sent there.
-4. **The server makes the voice** and it can speak at once.
-5. **They listen to it** and choose which assistants get it.
+   that the recordings are sent there, and one line for each what it may do
+   with them: ElevenLabs gets a lasting licence on the voice, and Cartesia
+   may train on the recordings.
+4. **The server keeps the recordings and makes the voice,** at each company
+   apart. It can speak at once.
+5. **They listen to it** and choose which assistants get it. With a voice at
+   both companies they choose which of the two, per assistant.
 
 Nothing changes in how an assistant speaks. A cloned voice is a cloud voice
 with an id such as `elevenlabs:abc`, with the same fallback, the same line
@@ -90,13 +98,28 @@ built now.
 - **A member can choose a cloned voice for their own assistant.** Every other
   cloud voice is only an admin's to choose, as it spends the household's
   key. A member's page so gets the voice selector, with the cloned voices
-  and the household's voice in it. The server refuses any other.
+  and the household's voice in it.
+- **A member asks for a list of its own,** `speech.list_cloned_voices`: the
+  name, the company and the id of each voice that is ready. Whose voice it
+  is, and who uses it, is only for an admin. The list of all voices stays an
+  admin's.
+- **The server checks the choice** when an assistant is made or changed: a
+  member's cloud voice must be a ready one in `cloned_voice_copies`.
 
-**Removing a voice** deletes it at the company, then the recordings and the
-row. The page names the assistants that use it and asks first. They go back
-to the household's voice. When the household's voice itself is removed, the
-server's own voice takes its place. When the company cannot be reached, the
-voice stays in the list as "Removing" and the server tries again.
+**Removing a voice** removes it at every company that has it. A copy at one
+company can be removed alone. The page names the assistants that use it and
+asks first.
+
+1. In one step in the database: the copies become `removing`, the
+   assistants that used them go back to the household's voice, and when it
+   was the household's voice, the server's own voice takes its place, with
+   its provider. So nothing points to a voice that is going.
+2. Then the server deletes it at the company. "Not found" there counts as
+   deleted.
+3. Then the rows go, with the recordings.
+
+When the company cannot be reached, the voice stays in the admin's list as
+"Removing", and the server tries again every hour and at each start.
 
 ## Listing the voices
 
@@ -128,6 +151,17 @@ company's voices, so only an admin chooses it.
 ElevenLabs asks for proof when the recording sounds like a protected voice,
 such as that of a known person.
 
+- **Each company succeeds or fails by itself.** When one made the voice and
+  the other refused, the voice is there and can be used. The page shows
+  which one failed and why, with "Try again" for that one only.
+- **A voice that no company made** stays on the Talking page as "Not made",
+  with Try again and Remove. Its recordings are kept until then.
+- **A request without an answer may have worked.** So that no voice is made
+  twice, the server puts its own key of the voice in the description it
+  sends. Before it asks again, and at its start for what was still being
+  made, it looks for that key among the own voices of the company. When it
+  is there, that is the voice.
+
 ## How it is kept
 
 Three tables, since one voice can be at two companies and has several
@@ -143,20 +177,23 @@ recordings:
 | `permission_confirmed_by_person_id`, `permission_confirmed_at` | Who ticked the line, and when |
 | `created_at` | When it was made |
 
-**`cloned_voice_copies`:** one row for each company that has it.
+**`cloned_voice_copies`:** one row for each company that was asked.
 
 | Column | What it holds |
 |---|---|
 | `cloned_voice_id`, `provider_name` | The key together |
-| `provider_voice_id` | The company's own id, which an assistant holds as `elevenlabs:<id>` |
-| `copy_state` | `ready`, `needs_proof` or `removing` |
+| `provider_voice_id` | The company's own id, which an assistant holds as `elevenlabs:<id>`. Empty until the company made it. Unique together with `provider_name` |
+| `copy_state` | `making`, `ready`, `needs_proof`, `failed` or `removing` |
+| `failure_text` | Why it failed, for the admin. Empty when it did not |
 
-**`cloned_voice_recordings`:** one row for each recording.
+**`cloned_voice_recordings`:** one row for each recording. The sound is in
+the table, as for every
+[voice recording](speaker-identification.md).
 
 | Column | What it holds |
 |---|---|
 | `cloned_voice_id`, `recording_position` | The key together |
-| `recording_file_name` | The file in the folder `voice-recordings` |
+| `recording_wav` | The sound, as a blob: about 5 MB a minute |
 | `duration_ms` | Its length |
 | `sentence_text` | The sentence that was read. Empty for an upload |
 
@@ -213,6 +250,9 @@ Assumed:
   first. It was measured once. If not, the server says one sentence after
   making the voice, so that nobody waits for it.
 - What each company answers when no place is left. It was not tried.
+- That ElevenLabs gives the description of an own voice back in its list.
+  Cartesia did in the test. If ElevenLabs does not, the key goes in the name
+  until the voice is found, and the voice is then renamed.
 
 Not looked at: how much a cloned voice sounds like the person. That takes a
 real recording and the owner's ear.

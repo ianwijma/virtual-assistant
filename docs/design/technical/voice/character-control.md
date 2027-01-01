@@ -98,7 +98,9 @@ drop/
   preview.png        a picture for the admin panel
 ```
 
-The manifest is TOML, since it is written by hand. A shortened example:
+The manifest is TOML, since it is written by hand. Every field, and what is
+not played yet, is in
+[the figure file format](../figure/figure-format.md). A shortened example:
 
 ```toml
 format = 1                  # the manifest format, a whole number
@@ -127,7 +129,7 @@ needs = ["arms"]
 fallback = "smile"
 
 [states]
-idle = ["clips/breathe.vrma", "clips/look-around.vrma"]
+idle = "clips/breathe.vrma"
 listening = "clips/listen.vrma"
 thinking = "clips/hand-at-chin.vrma"
 asleep = "clips/sleep.vrma"
@@ -147,7 +149,7 @@ What a manifest declares:
 | Expressions | The face shapes the tags and states use, by their VRM names |
 | Gestures | The clips that play once, such as a wave or a drum roll |
 | Mouth | Which shapes the mouth has: one open shape, or the five VRM vowel shapes |
-| States | The clips for each state the system knows. Idle can have several, with weights, so that it does not loop the same way |
+| States | The clip for each state the system knows. Later idle can have several, with weights, so that it does not loop the same way |
 | Events | A reaction for each system event the figure wants to show |
 | Movement | Whether it walks, floats or stays put, its walking speed, and how far it may walk into the room |
 

@@ -17,8 +17,7 @@ decisions 2871 to 2891.
                                       │
  2 Cloning on the server ─────────────┘
 
- 3 Figure file ──▶ 4 Figures on the server ──▶ 6 Figures in the panel
-        └──────────────────────────────────▶ 7 The kit
+ 3 Figure file ──▶ 4 Figures on the server ──▶ 6 Figures in the panel ──▶ 7 The kit
 ```
 
 Size: S is one small pull request, M is one larger or a few, L is several
@@ -31,8 +30,8 @@ parts.
 | 2 | [3. Figure file](#3-figure-file) | Nothing to see yet | M | |
 | 2 | [5. Cloning in the panel](#5-cloning-in-the-panel) | Clone a voice and give it to an assistant | M | 1, 2 |
 | 3 | [4. Figures on the server](#4-figures-on-the-server) | Nothing to see yet | M | 3 |
-| 3 | [7. The kit](#7-the-kit) | Make a figure with an AI agent or by hand | M | 3 |
-| 4 | [6. Figures in the panel](#6-figures-in-the-panel) | Add a figure and give it to an assistant | M | 1, 4 |
+| 4 | [6. Figures in the panel](#6-figures-in-the-panel) | Add a figure and give it to an assistant | M | 1, 4, 5 |
+| 5 | [7. The kit](#7-the-kit) | Make a figure with an AI agent or by hand | M | 6 |
 
 Two threads run at the same time at most. Voices come first: they need the
 least new code, and both companies were tried already.
@@ -61,17 +60,22 @@ setting of the old page can be found and saved.
   remove a voice. ElevenLabs and Cartesia behind it.
 - The tables, the recordings in the data folder, and the address that takes
   a recording.
-- The list asks for own voices first.
-- A member may store a cloned voice for their own assistant, and no other
-  cloud voice.
+- The list asks for own voices first. A member gets a list of the cloned
+  voices only.
+- A member may store a cloned voice that is ready for their own assistant,
+  and no other cloud voice.
 
-Owns: `crates/voice/src/cloud`, `apps/server/src/voice`, a migration folder
-of its own, a file of its own in the protocol crate.
+Owns: `crates/voice/src/cloud`, `apps/server/src/voice`, the voice part of
+`apps/server/src/admin/speech.rs` and `apps/server/src/admin/assistants.rs`,
+a migration folder of its own, a file of its own in the protocol crate.
 
 Done when: with a real key at each company a voice is made from a recording,
 speaks a sentence with word times, and is removed again. Once, with a
 made-up voice, as in
 [the test](design/technical/voice/voice-cloning.md#verified-and-assumed).
+With fakes: one company refuses and the other does not, an answer that never
+comes makes no second voice, and removing the household's voice leaves
+nothing that points to it.
 
 ### 3. Figure file
 
@@ -80,11 +84,13 @@ made-up voice, as in
   that are in the `figure` crate.
 - `figure-check`, with its errors in words and as JSON, run in CI for our
   three figures.
-- Limits against a harmful file: size unpacked, number of files, paths,
-  number of nodes.
+- Limits against a harmful file, as in
+  [the checks](design/technical/figure/custom-figures.md#the-checks).
+- A small example figure that is not one of our three, with a tag of its
+  own. Threads 4 and 6 test with it, and the kit starts from it.
 
 Owns: `crates/figure`, `figures/*/figure.toml`, the packages of the three
-figures.
+figures, `figures/example`.
 
 Done when: our three figures pass, and a set of small broken files is each
 refused with a sentence that says what to do.
@@ -95,14 +101,15 @@ refused with a sentence that says what to do.
   change while the server runs.
 - The tags in the prompt come from the figure's own file, without those that
   are switched off.
-- The messages that list, add, change and remove figures.
+- The messages that list, add, replace, change and remove figures, with a
+  list for members.
 
 Owns: `apps/server/src/figures`, the part of
 `apps/server/src/bootstrap/voice_session.rs` that offers tags, a migration
 folder of its own, a file of its own in the protocol crate.
 
-Done when: a figure that is not ours is added, a device fetches it, and the
-assistant plays one of its own tags in an answer.
+Done when: the example figure is added through the server's addresses, a
+device fetches it, and the assistant plays its own tag in an answer.
 
 ### 5. Cloning in the panel
 
@@ -124,24 +131,28 @@ it sounds like the person.
 - The panel's own list of figures and its copies of the packages go; it asks
   the server.
 - The still pictures a figure lacks are made in the browser.
+- The entry "Figures" in the side bar, and its address in the server's list
+  of pages.
 
 Owns: `apps/web-admin/src/pages/figures`, the figure tiles on the page of an
-assistant.
+assistant, the entry in `apps/web-admin/src/frame`.
 
-Done when: a figure made with the kit is added on the page, chosen for an
-assistant, and seen on a tablet and a phone.
+Done when: the example figure is added on the page, chosen for an assistant,
+and seen on a tablet and a phone.
 
 ### 7. The kit
 
 - The format as one document for people and agents, the example, the
   animations, the instructions for an agent, and the picture of every tag.
+- The download on the Figures page, and how the server hands it out.
 - The owner makes one figure with an agent and the kit alone, without our
   repository. What goes wrong there is mended in the kit.
 
-Owns: a new folder `figures/kit`.
+Owns: a new folder `figures/kit`, the download on
+`apps/web-admin/src/pages/figures`.
 
 Done when: that figure passes `figure-check` and is added to the owner's
-household.
+household on the Figures page.
 
 ## Not in this plan
 

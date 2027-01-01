@@ -3,7 +3,8 @@
 What is in the file of a figure, so that a person or an AI agent can make
 one without knowing our code. Part of [the figure framework](README.md).
 How a figure is added to a household is in
-[custom figures](custom-figures.md).
+[custom figures](custom-figures.md). Where another document says something
+else about the file, this one counts.
 
 Status: agreed by the owner on 2 January 2027. The package and the manifest
 it builds on are in use for the three figures that come with Heem; what is
@@ -95,7 +96,10 @@ fallback = "smile"            # when it cannot be shown
 
 - At most 20. The model is told all of them in every answer, so a short
   list works better.
-- `does` and `when` are required, one line each, at most 120 characters.
+- A name is lower-case letters, digits and hyphens, at most 30, and no two
+  tags share one.
+- `does` and `when` are required, one line each, at most 120 characters,
+  without square brackets.
 - The nine common names keep their meaning on every figure: smile, laugh,
   think, surprised, sad, wink, eye-roll, nod and shake. A figure may leave
   some out.
@@ -119,6 +123,7 @@ walk = { loops = true, stride = 0.186, cycle = 0.6 }
 ```
 
 - **Only `idle` is required.** A state that is missing shows `idle`.
+- **A state has one animation.** Several for `idle`, in turn, come later.
 - **Not used yet:** the states `waiting`, `walking`, `flying` and
   `winding-down`, and the table `[events]`. They may be in the file, and the
   format says which are not played yet.
