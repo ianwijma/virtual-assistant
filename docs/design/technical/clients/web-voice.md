@@ -417,9 +417,10 @@ in [the research](../../../reference/ios.md#the-web-app-on-an-iphone).
   page shows how, before the set-up, since Safari and the icon each keep a
   set-up of their own.
 - **Every page under `/app/` opens without the bars of the browser.** The web
-  app manifest says so with its `scope`. Without one, iOS shows its bars on
-  every page but the first. An address outside it, such as the admin panel,
-  does get them, with a cross to come back.
+  app manifest asks for it with its `scope`. Without a manifest, an iPhone
+  showed its bars on every page but the first. An address outside the scope,
+  such as the admin panel, is expected to get them. The manifest is still to
+  be tried on an iPhone.
 - **Talking takes one touch after opening it.** iOS asks for the microphone
   again at each start (reported). A widget is not possible for a web app.
 - **An iPad in a room is a household web app.** Guided Access, which a person
