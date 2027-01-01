@@ -172,6 +172,10 @@ pub struct CommandKeys {
     /// screen ([`make_way`]). Changed only in turn ([`KEY_CHANGE_TURN`]).
     #[cfg(target_os = "linux")]
     launcher_key_makes_way: AtomicBool,
+    /// The launcher key could not be taken again yet after an application was
+    /// full screen. The next time one stops being it, it is tried once more.
+    #[cfg(target_os = "linux")]
+    launcher_key_is_missed: AtomicBool,
 }
 
 fn lock<T>(state: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -219,6 +223,8 @@ pub fn start(app: &AppHandle) {
         portal: crate::linux::command_shortcuts::PortalCommands::if_wayland(),
         #[cfg(target_os = "linux")]
         launcher_key_makes_way: AtomicBool::new(false),
+        #[cfg(target_os = "linux")]
+        launcher_key_is_missed: AtomicBool::new(false),
     });
     if let Some(control) = app.try_state::<ListeningControl>() {
         let app = app.clone();
@@ -269,11 +275,21 @@ fn make_way(app: &AppHandle, full_screen: bool) {
         keys.grabs.release(app, &shortcut);
         // No release comes any more when it is down.
         released(app, KeyCommand::OpenLauncher);
-    } else if launcher.registration == KeyRegistration::Registered && !keys.grabs.holds(&shortcut) {
+        return;
+    }
+    let was_registered = launcher.registration == KeyRegistration::Registered;
+    let is_missed = keys.launcher_key_is_missed.load(Ordering::SeqCst);
+    if (was_registered || is_missed) && !keys.grabs.holds(&shortcut) {
+        keys.launcher_key_is_missed.store(true, Ordering::SeqCst);
         // Another program may hold the key for a moment, such as a game that closes.
         for attempt in 1..=TAKE_BACK_ATTEMPTS {
+            // Full screen again during the wait: this is called once more after it.
+            if crate::linux::full_screen::application_is_full_screen() {
+                break;
+            }
             take_with_plugin(app, &[(KeyCommand::OpenLauncher, key.clone())]);
             if keys.grabs.holds(&shortcut) {
+                keys.launcher_key_is_missed.store(false, Ordering::SeqCst);
                 break;
             }
             if attempt < TAKE_BACK_ATTEMPTS {
