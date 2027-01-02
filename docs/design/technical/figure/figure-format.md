@@ -94,8 +94,13 @@ fallback = "smile"            # when it cannot be shown
 
 **Rules for tags:**
 
-- At most 20. The model is told all of them in every answer, so a short
-  list works better.
+- There is no limit to how many. The model is told all of them in every
+  answer, so a long list makes it harder to choose the right one, most of all
+  for a small model at home. Above 20 a warning says so, with about how many
+  tokens they take: 20 for each tag. The figure can still be added. 20 is a
+  guess; nothing was measured.
+- The warning counts the tags that are switched on. An admin can so shorten a
+  long list.
 - A name is lower-case letters from a to z, digits and hyphens, at most 30.
   It starts with a letter, and no two tags share one.
 - `does` and `when` are required, one line each, at most 120 characters,
@@ -206,7 +211,7 @@ somebody who makes a figure.
 | The prompt knows only the three built-in manifests (`FIGURE_MANIFESTS`) | The tags are read from the figure's own file |
 | The admin panel has its own list of figures and looks | The server sends the list |
 | One tag without `does`, `when` or `kind` loses every tag of the figure | The check refuses the file and names the tag |
-| A tag after the 20th is left out without a word | The check refuses the file |
+| A tag after the 20th is left out without a word (`MAX_FIGURE_TAGS`) | Every tag is offered, and above 20 there is a warning |
 | `nod` and `shake` always use our own motion, also when the author made a clip | The author's clip plays when there is one |
 | The face in the clip of a gesture is not played, only the bones | The face plays too |
 | A gesture moves only bones that the clip of the current state also holds | It moves every bone of its clip |

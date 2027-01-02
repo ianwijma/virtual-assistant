@@ -8,7 +8,7 @@ design is in
 [the admin panel](design/visual/admin-panel.md#figures-and-voices).
 
 Status: a plan. The owner starts both threads. The owner's answers are
-decisions 2871 to 2891, and 2899.
+decisions 2871 to 2891, 2899 and 2900.
 
 ## The two threads
 
@@ -136,7 +136,8 @@ refused with a sentence that says what to do.
 - The tables, the folder, the upload with its check, and a catalog that can
   change while the server runs.
 - The tags in the prompt come from the figure's own file, without those that
-  are switched off.
+  are switched off. The limit of 20 in
+  `crates/core/src/character/catalogue.rs` goes.
 - The messages that list, add, replace, change and remove figures, with a
   list for members.
 
@@ -177,9 +178,20 @@ and seen on a tablet and a phone.
   1. Three or four different animals as pictures. The owner chooses one.
   2. The model and its animations, until the check and the sheet are good.
   3. The owner adds it on the Figures page and gives it to an assistant.
-- Beside the common tags the cook gets some of its own. To start from: stir,
-  taste, chop, serve, too-hot and dish-ready. It plays them in an answer. A
-  figure that moves by itself when a timer goes off is not in this plan.
+- The cook plays its tags in an answer. A figure that moves by itself when a
+  timer goes off is not in this plan.
+
+The tags of the cook, to start from: the nine common ones, `wave`, and six of
+its own.
+
+| Tag | What it does | When | In its hand |
+|---|---|---|---|
+| `stir` | Stirs in a pan | Explaining how to cook or mix something | Pan and spoon |
+| `taste` | Takes a small taste and thinks about it | Talking about flavour or seasoning | Spoon |
+| `chop` | Chops quickly | Explaining how to cut or prepare something | Knife |
+| `serve` | Holds out a plate | Suggesting a dish, or finishing a recipe | Plate |
+| `too-hot` | Shakes its hand and blows on it | Warning about something hot | |
+| `dish-ready` | Throws its arms up, proud | The food is done, or somebody cooked well | |
 
 Owns: a new folder `figures/kit`, the download on
 `apps/web-admin/src/pages/figures`.
