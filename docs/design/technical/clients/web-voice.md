@@ -492,6 +492,26 @@ in [the research](../../../reference/ios.md#the-web-app-on-an-iphone).
   alarms while the app is closed. A setting the browser cannot carry out,
   such as the brightness of the screen, is not shown.
 
+## Sharing to the assistant on an iPhone
+
+Not built, and not tried yet. It belongs to the thread about sharing, see
+[the phone app](mobile.md#personal-use). When it turns out not to work, it is
+left out on an iPhone.
+
+| Way | Works on an iPhone? |
+|---|---|
+| The web app itself in the share menu | No. Safari does not support it ([overview](https://openpwa.net/reference/manifest/share-target/)) |
+| An address that opens the installed web app with what was shared | No supported way was found. A link opens in the browser |
+| **A shortcut in Apple's Shortcuts app** | **Likely.** A shortcut can [show in the share menu](https://support.apple.com/guide/shortcuts/launch-a-shortcut-from-another-app-apd163eb9f95/ios), and can [send what it got to a server](https://support.apple.com/guide/shortcuts/request-your-first-api-apd58d46713f/ios) |
+
+With the shortcut, a person would add it once, share a page to it, type a
+message, and the server would pass both to the assistant. To find out:
+
+- how the shortcut proves who the person is, with a secret that can only
+  share and can be withdrawn;
+- whether it accepts the household's own certificate;
+- whether the answer can come back as a notification.
+
 ## Verified and assumed
 
 Assumed, needing a build to confirm:

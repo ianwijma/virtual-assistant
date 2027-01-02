@@ -846,6 +846,72 @@ All of these are in [the digest email](design/technical/server/digest-email.md).
      settings of the browser. Changes that waited are lost both times.
      (from slice 13) [web app]
 
+### The kitchen module
+
+230. "Leave reviews for myself in the past" (dictated): what is a review?
+     Reading: a text with a date that a person writes after cooking, to read
+     back the next time.
+     (from the request for a kitchen module) [kitchen]
+231. A recipe is stored without a question when cooking starts. When does
+     the question about the picture come?
+     Reading: at that same moment, and cooking does not wait for the answer.
+     (from decision 2839) [kitchen]
+232. Who may change the equipment?
+     Reading: it is a household thing, so the rule for all of those holds:
+     members and guests may. Its page in the admin panel is open to every
+     member, as an exception to the rule that a member sees no feature
+     pages there.
+     (from decision 2841) [equipment]
+235. "Skip these websites for now", about websites that block AI: does that
+     hold for a link that a person gives too?
+     Reading: yes. Heem says that the site blocks AI readers, and asks to
+     paste the text of the recipe.
+     (from decision 2847) [recipe sources]
+240. "Just the recipes, nothing below it", about what can be private: what
+     does that mean for the ratings, reviews and notes?
+     Reading: they follow their recipe, and have no switch of their own.
+     (from decision 2850) [kitchen]
+241. What does a guest, or a voice that is not recognised, get to do in the
+     kitchen?
+     Reading: the rule for all household things holds: they may read and
+     change the recipes and the pantry. They see no private recipe, and add
+     no rating, review, note or photo, since those carry a person's name.
+     What they change shows "a guest" in the history. The warning label and
+     the filter work for them too, without saying who has which allergy. For
+     them the filter always takes the whole household: choosing who is at
+     the table would show who has it.
+     (from the review of #1034) [kitchen]
+242. "Most fields to be optional", about equipment: which one has to be
+     filled in?
+     Reading: only the name. Without a kind, a piece is not matched to
+     recipes, and the assistant asks for it once.
+     (from decision 2855) [equipment]
+243. What goes into the file of a recipe that is sent to somebody?
+     Reading: only what is needed to cook it: the title and the recipe's own
+     photo, servings and time, the ingredients with their amounts, the steps
+     with their photos, the kinds of equipment ("smoker", never our own
+     piece), the allergens in the recipe (never who is allergic), and the
+     source with its link and licence. The person's own reviews, with their
+     photos, and the notes go along only when they choose that. Heem adds no
+     names, and shows the file before it is sent, since a text or a photo
+     may show something private.
+     (from decision 2857) [kitchen]
+244. Who may make that file?
+     Reading: every member, for a recipe of the household. The file of a
+     private recipe is made only for its maker, on a device of their own. A
+     guest, or a voice that is not recognised, makes none.
+     (from decision 2857) [kitchen]
+245. Who may take a photo off a step, and what happens when a step is
+     removed?
+     Reading: every member may, as with any change to the recipe. A removed
+     step takes its photos along. Both stay in the history, and come back
+     when the older version is put back.
+     (from decision 2856) [kitchen]
+246. The owner answered the proposal for the recipe sources with two changes:
+     saving is always possible, and more services. Is the rest agreed?
+     Reading: yes, how the sources are searched and how a page is read.
+     (from decision 2853) [recipe sources]
+
 ### The third feedback
 
 These belong to [the plan for the third feedback](feedback-plan.md).
@@ -1089,6 +1155,16 @@ product, not a complete study.
     conversation, and whether searching by words is enough in Dutch.
     [harness memory]
 
+### Clients
+
+236. Can an iPhone share to the assistant through Apple's Shortcuts app?
+     It looks possible on paper, and has to be tried on an iPhone: how the
+     shortcut proves who the person is, with a secret that can be
+     withdrawn; whether it accepts the household's own certificate; and
+     whether a later answer comes back as a notification. If it does not
+     work, sharing is left out there (decision 2848). For the thread about
+     sharing. [web app]
+
 ### Described screens, tokens and the repository
 
 34. Can a model repair a screen well enough from one mistake per round,
@@ -1201,6 +1277,9 @@ detail.
 [settings]: design/technical/server/settings.md
 [wallpapers]: design/technical/server/wallpapers.md
 [live information]: design/technical/modules/live-information.md
+[kitchen]: design/technical/modules/kitchen.md
+[recipe sources]: design/technical/modules/recipe-sources.md
+[equipment]: design/technical/server/equipment.md
 [approvals]: design/technical/server/approvals.md
 [glance bars]: design/technical/server/glance-bars.md
 [character]: design/technical/voice/character.md
