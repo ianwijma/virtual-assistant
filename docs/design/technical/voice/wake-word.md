@@ -67,8 +67,8 @@ Status: draft. There is no wake word model for now: the wake word is looked for 
 - A device with its own settings screen, such as the desktop client, sets
   this itself. A device without one, such as a tablet in kiosk mode, is set
   in the [admin panel](../clients/web-admin.md).
-- **How sensitive detection is, is set on the Speech page** of the admin
-  panel, with the provider, language and voice and a test of each. It is
+- **How sensitive detection is, is set on the Listening page** of the
+  admin panel, with a test. It is
   set for each device, since rooms differ, with a household default.
   The household default is 0.8 until a test in a real room: the stored
   value is the lowest match score that wakes, from 0 to 1. The page's

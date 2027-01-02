@@ -73,7 +73,7 @@ sold. See [speech to text](voice/speech-to-text.md) and
 |---|---|---|
 | Moonshine | MIT | Default speech to text |
 | Moonshine, the older models for languages other than English | Non-commercial | Not used |
-| Parakeet-TDT 0.6B v3 | CC-BY-4.0, needs attribution | A choice on the Speech page, for bigger machines. Downloaded only when chosen |
+| Parakeet-TDT 0.6B v3 | CC-BY-4.0, needs attribution | A choice on the Listening page, for bigger machines. Downloaded only when chosen |
 | Whisper | MIT | Allowed; it does not stream |
 | Piper voice "ljspeech" | Public domain: [its publisher](https://brycebeattie.com/files/tts/) releases the LJSpeech medium and high model files as public domain | Default voice |
 | Kokoro-82M | Apache-2.0 | Suggested voice |
@@ -122,11 +122,11 @@ This applies throughout the project, not only in set-up. A referral
 link is marked as a referral link, next to the link. Only ElevenLabs has
 a programme that the project can use today (verified from documentation
 on 30 November 2026). The package Cloud speech shows the ElevenLabs
-referral link with its mark where the Speech page and the set-up suggest
-ElevenLabs, in two small pull requests: one in the admin panel's Speech
+referral link with its mark where the Talking page and the set-up suggest
+ElevenLabs, in two small pull requests: one in the admin panel's Talking
 page and one in the speech pane of the first-run set-up (decision 1619).
 
-On the Speech page, a line "Get an ElevenLabs key" with the link shows
+On the Talking page, a line "Get an ElevenLabs key" with the link shows
 under the household voice choice when an ElevenLabs voice is chosen. In
 the speech pane of the set-up, the line "You can add a cloud voice later,
 such as ElevenLabs" under the lead text carries the link. In both, the
@@ -135,7 +135,7 @@ A badge is not used. Until the project has its referral address, the link
 goes to the ElevenLabs website without the mark; the mark shows once the
 address is a referral address.
 
-The Speech page also shows the link in the opened ElevenLabs row of
+The Talking page also shows the link in the opened ElevenLabs row of
 "Cloud voices" while it has no key. See
 [text to speech](voice/text-to-speech.md#cloud-voices).
 

@@ -285,8 +285,8 @@ already. It is kept by the hash of that file, as in
   over it, and the server does not serve one over it.
 - **The three figures that ship with the project are built into the
   server program,** and the server keeps their catalog in memory, made
-  again at each start. Imported figures come later, with a table of
-  their own.
+  again at each start. The figures a household added stand beside them in
+  the catalog. See [custom figures](custom-figures.md).
 - **The client app ships no figures.** It fetches each figure once from
   the server, by its hash, and keeps it. The core keeps a path for
   shipped figures, and the app passes none (decision 1413). The
@@ -424,11 +424,11 @@ shown and the figure is used.
 | Package | The manifest does not read, or its format is unknown; a file it names is missing; the package is over the size limit | |
 | Licence | Our figure's VRM meta and its LICENCE file disagree | An imported figure's terms do not allow commercial use |
 | Bones | A required humanoid bone is missing; an extra bone hangs from nothing; a spring chain shares a joint or names a missing collider | An extra bone does not follow the naming rule; the rest pose is not a T-pose within 5 degrees |
-| Budget | Far over the budget in [rendering](rendering.md) | Over it |
+| Budget | | Over the budget in [rendering](rendering.md). When a figure is so heavy that it is refused is set after a test on the oldest tablet here. Models from VRoid Studio have 15,000 to 40,000 triangles |
 | Face | A preset that a tag or state names is missing; there is no `aa` shape for the mouth; there is no blink | A closed-eye expression does not block blinking; an expression that uses the mouth does not damp it |
 | Clips | A clip the manifest names is missing or is not VRM Animation 1.0; a clip moves a bone the figure does not have | A looping clip does not end where it starts |
-| Tags | A tag has no "does" or "when"; more than 20 tags; a name reuses a system tag; a tag needs a part the figure does not have and has no fallback | A common tag's meaning is used under another name |
-| States and events | A state of the system has no clip or pose | A system event has no reaction |
+| Tags | A tag breaks a [rule for tags](figure-format.md#what-it-can-do-the-tags), such as a missing or long text, a name used twice or more than 20 tags; a name reuses a system tag; something it plays is not there; a tag needs a part the figure does not have and has no fallback | A common tag's meaning is used under another name |
+| States | There is no `idle`, or its clip is missing | A state that is used has no clip, and so shows `idle` |
 | Drivers and options | A driver or a choice names a missing bone, material, texture or part | A choice has no still picture |
 | Movement | | Sampled at ten moments of every clip and at the ends of every driver: an arm or a wing passes through the head or the body, using the springs' colliders as the body's shape; a foot is more than a centimetre off the floor in a standing clip; the figure leaves its declared bounds |
 

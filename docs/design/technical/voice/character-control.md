@@ -26,9 +26,8 @@ change while it is built.
   states that follow from the system, such as listening and thinking,
   and the character's automatic life, such as blinking, are driven by
   the system.
-- **A person can import a character into the system.** This may come
-  after the first release. See
-  [assistant visuals](../../visual/assistant-visuals.md).
+- **A household can add figures of its own.** See
+  [importing a figure](#importing-a-figure).
 - **The model chooses what the character means to do, and the system
   chooses where.** The model never names a place on the screen, since it
   does not know the layout. A figure can declare movement tags like any
@@ -99,7 +98,9 @@ drop/
   preview.png        a picture for the admin panel
 ```
 
-The manifest is TOML, since it is written by hand. A shortened example:
+The manifest is TOML, since it is written by hand. Every field, and what is
+not played yet, is in
+[the figure file format](../figure/figure-format.md). A shortened example:
 
 ```toml
 format = 1                  # the manifest format, a whole number
@@ -128,7 +129,7 @@ needs = ["arms"]
 fallback = "smile"
 
 [states]
-idle = ["clips/breathe.vrma", "clips/look-around.vrma"]
+idle = "clips/breathe.vrma"
 listening = "clips/listen.vrma"
 thinking = "clips/hand-at-chin.vrma"
 asleep = "clips/sleep.vrma"
@@ -148,7 +149,7 @@ What a manifest declares:
 | Expressions | The face shapes the tags and states use, by their VRM names |
 | Gestures | The clips that play once, such as a wave or a drum roll |
 | Mouth | Which shapes the mouth has: one open shape, or the five VRM vowel shapes |
-| States | The clips for each state the system knows. Idle can have several, with weights, so that it does not loop the same way |
+| States | The clip for each state the system knows. Later idle can have several, with weights, so that it does not loop the same way |
 | Events | A reaction for each system event the figure wants to show |
 | Movement | Whether it walks, floats or stays put, its walking speed, and how far it may walk into the room |
 
@@ -216,66 +217,22 @@ or a tag that a device's app is too old for. The order:
 
 ## Importing a figure
 
-A person can import a character. An imported model, such as a VRM file
-made elsewhere, comes without our manifest. The system then makes one.
+An admin adds a figure as one file, a `.vfigure` package with a manifest of
+its own. A model without a manifest is not taken.
 
-**What can be imported.** Importing comes after the first release, and
-VRM 1.0 and VRM 0.x are imported; plain glTF is not. This is answered in
-[assistant visuals](../../visual/assistant-visuals.md).
-What each file would give:
-
-| File | What it gives without a manifest |
-|---|---|
-| VRM 1.0 | Everything VRM defines: the bone map, the moods, the mouth shapes, blinking and gaze |
-| VRM 0.x | The same, once converted on import. Many existing models are in this older version |
-| Plain glTF or GLB | Only what the file has. Without a bone map it gets face tags at best, and does not walk |
-
-**A default manifest is made from the VRM presets.** The common tags map
-onto them:
-
-| Common tag | Made from |
-|---|---|
-| smile | The `happy` preset, at part weight |
-| laugh | `happy` at full weight, with a shared clip |
-| sad | `sad` |
-| surprised | `surprised` |
-| wink | `blinkLeft` |
-| eye-roll | A gaze movement, through VRM's look-at |
-| nod, shake | A movement of the head bone, which every VRM has |
-| think | A shared clip of a hand at the chin, with the eyes looking up |
-
-- **The project ships a library of shared clips,** made for the humanoid
-  bones of VRM: walking, idle breathing, a wave, thinking, nodding. VRM
-  names its bones the same way in every model, so one clip plays on any
-  imported figure. On proportions far from a chibi's, a clip may look
-  off; that is accepted.
-- **A figure's own expressions are found and offered.** Custom
-  expressions in the file are listed as possible tags, switched off until
-  the person gives each a description and says when to use it.
-- **An editor in the admin panel** shows each tag played on the figure,
-  lets the person change the mapping, write the descriptions, and switch
-  tags on and off. It can come after import itself: the default manifest
-  works without it.
-
-**What is checked on import:**
-
-- The file's size, against a limit.
-- Triangles, bones, materials and textures, against the budgets below.
-  Above the budget the figure is accepted with a warning that it may be
-  slow on a tablet of about five years old. Far above it, it is refused.
-- That the file loads, and that every part the manifest names exists.
-- The licence. A VRM file carries its author and its terms, such as
-  whether it may be used commercially and whether it may be passed on.
-  These are shown. The person confirms that they may use the figure, and
-  that note is kept with it. An imported figure is never shared outside
-  the household and never published by the project.
-
-**Where it is kept.** The figure package is stored on the server, with
-the assistant it belongs to: with the household's data for a household
-assistant, with the person's data for their own. Each device that shows
-that assistant downloads it once, by the hash of its contents, and keeps
-a copy, so the character still shows while home cannot be reached. Only
-the manifest's tag lines go to the AI model, never the model file.
+- **What is in the file,** and which tags and animations it can name, is in
+  [the figure file format](../figure/figure-format.md).
+- **How it is added and checked, where it is kept and who can use it** is in
+  [custom figures](../figure/custom-figures.md). It is for the whole
+  household.
+- **The model in it is VRM 1.0.** VRM 0.x comes later, and plain glTF does
+  not: without VRM's bone names and expressions a figure cannot take the
+  common tags.
+- **Each device that shows the assistant downloads the figure once,** by the
+  hash of its contents, and keeps a copy, so the character still shows
+  while home cannot be reached.
+- **Only the manifest's tag lines go to the AI model,** never the model
+  file.
 
 ## How the manifest reaches the model
 
@@ -619,12 +576,10 @@ Assumed:
 
 - About four characters a token for English, so a tag's line costs 15 to
   20 tokens.
-- Shared clips play acceptably on imported figures with other
-  proportions.
-- VRM 0.x files can be converted to 1.0 on import. That the VRM Add-on
-  for Blender exports VRM Animation files was checked on 29 November
-  2026: they pass the Khronos glTF Validator and play in three-vrm. See
-  [standards](../figure/standards.md).
+- The clips of our figures play acceptably on figures with other
+  proportions. That the VRM Add-on for Blender exports VRM Animation files
+  was checked on 29 November 2026: they pass the Khronos glTF Validator and
+  play in three-vrm. See [standards](../figure/standards.md).
 - The VRM specification itself may be implemented freely. Its
   repository states no licence, checked again on 29 November 2026; the
   VRM Public License covers models, not the specification.

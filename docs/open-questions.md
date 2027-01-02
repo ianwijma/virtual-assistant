@@ -864,6 +864,24 @@ These belong to [the plan for the third feedback](feedback-plan.md).
      say so, and then no line goes along.
      (from decision 2814) [feedback]
 
+### Your own assistant: figures and voices
+
+261. "For me personally, I would create the figures using LLMs." Where does
+     that happen?
+     Reading: outside Heem, by an agent such as Claude Code with Blender, with
+     the kit. Heem itself does not make figures.
+     (from the start of this thread) [figure format]
+262. "Both contain their own kind of provider settings." ElevenLabs talks and
+     listens with one key. Where is it given?
+     Reading: on either page. It is the same key, and both pages show it as set
+     up.
+     (from the start of this thread) [voice cloning]
+263. "I can just upload a bunch of voice samples and go from there." What
+     happens with more than the companies can use?
+     Reading: the first three minutes are used, in the order of the list, and
+     the page shows what is left out. The clearest file belongs on top.
+     (from decision 2889) [voice cloning]
+
 ## 1. Now
 
 ### Feedback reports
@@ -1139,6 +1157,8 @@ detail.
 
 ### The mockups
 
+[figure format]: design/technical/figure/figure-format.md
+[voice cloning]: design/technical/voice/voice-cloning.md
 [identity]: design/technical/server/identity-and-sharing.md
 [assistants]: design/technical/voice/assistants.md
 [summoning]: design/technical/voice/summoning.md
