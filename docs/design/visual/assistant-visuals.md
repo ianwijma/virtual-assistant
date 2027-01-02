@@ -36,6 +36,11 @@ later. The figures can be improved later.
   framework is developed on: the package, its manifest and the tags in
   [character control](../technical/voice/character-control.md). More
   figures are added later. No art style is chosen; see below.
+- **The next figure is a cook for the kitchen,** made with
+  [the kit](../technical/figure/figure-format.md#a-kit-to-make-figures-with)
+  by an AI agent, in the cosy style of Animal Crossing. The design is our
+  own, and looks like no character of that game. The owner chooses its look
+  from pictures.
 - **The butterfly is the default household assistant.** First-run setup
   creates the default assistant with the butterfly as its figure.
 - **Each of the three figures can be configured.**
@@ -264,4 +269,5 @@ Assumed:
 
 ## Open questions
 
-None at the moment.
+None at the moment. A reading, on who gets the cook, is under "To confirm" in
+[the open questions](../../open-questions.md#your-own-assistant-figures-and-voices).

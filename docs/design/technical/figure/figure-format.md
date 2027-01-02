@@ -106,6 +106,20 @@ fallback = "smile"            # when it cannot be shown
 - `listen`, `end`, `pause` and `converse` belong to the system and cannot be
   used.
 
+### An object in the hand
+
+A figure can take out a small object, such as a spoon, while a tag plays. An
+animation moves the bones of a person and the faces, and cannot show or hide
+a part of the model. So the object is a shape of the model:
+
+1. It is part of the model and hangs from the bone of the hand, tucked away
+   inside the body.
+2. An expression of its own, such as `spoon`, brings it out.
+3. The tag plays the animation with that expression.
+
+The bee uses such a shape to tuck its stinger away, as one of its looks. No
+tag uses one yet: the example figure of the kit is the first.
+
 ### What it does by itself: the states
 
 ```toml
