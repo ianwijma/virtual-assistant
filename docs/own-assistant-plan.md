@@ -32,9 +32,11 @@ starts when the parts it needs are merged.
 | Figures | [6. Figures in the panel](#6-figures-in-the-panel) | **Add a figure and give it to an assistant** | 1, 3, 5 |
 | Figures | [7. The kit](#7-the-kit) | **Make a figure with an AI agent or by hand,** and the cook as the first | 6 |
 
-- **The two threads can run at the same time.** Parts 4 and 5 work in other
-  files than the voices. Part 6 works on the same assistant page, so it
-  waits until part 3 is merged.
+- **The two threads can run at the same time.** Part 6 works on the same
+  assistant page as the voices, so it waits until part 3 is merged.
+- **Parts 1, 2 and 5 each change a few lines of the server's addresses,** in
+  `apps/server/src/bootstrap`. Whoever merges second brings in the other's
+  lines.
 - **When only one runs, the voices come first.** They need the least new
   code, and both companies were tried already.
 
@@ -101,10 +103,10 @@ being removed can be chosen nowhere, by an undo neither.
 
 Owns: `apps/web-admin/src/pages/talking`, the checkbox in `packages/ui`.
 
-Done when: an admin makes a voice at both companies, once from recordings in
-the browser and once from uploaded files, and an assistant answers with it.
-A member plays that voice and chooses it for their own assistant. The owner
-judges how much it sounds like the person.
+Done when: an admin records themselves in the browser, makes the voice at
+both companies, and an assistant answers with it. The same works with
+uploaded files, at one company. A member plays that voice and chooses it for
+their own assistant. The owner judges how much it sounds like the person.
 
 ## Figures
 
@@ -119,9 +121,9 @@ judges how much it sounds like the person.
   [the checks](design/technical/figure/custom-figures.md#the-checks).
 - A small example figure that is not one of our three, with a tag of its
   own. Parts 5 and 6 test with it, and the kit starts from it.
-- That tag takes out a small object, such as a spoon, and puts it away again.
-  A clip moves only the bones of a person, so the object is shown by a shape
-  of the model, as the bee's stinger is tucked away. The format says how.
+- That tag takes out a small object, such as a spoon, and puts it away again,
+  as in
+  [the format](design/technical/figure/figure-format.md#an-object-in-the-hand).
 
 Owns: `crates/figure`, `figures/*/figure.toml`, the packages of the three
 figures, `figures/example`.
