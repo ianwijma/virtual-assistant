@@ -11,7 +11,7 @@
 | [implementation-kickoff.md](implementation-kickoff.md) | When each thread can start, with its one-line goal and the rules a thread follows. Agreed | Yes, while building |
 | [web-app-iphone-plan.md](web-app-iphone-plan.md) | What the web app needs to serve an iPhone and an iPad, in parts | Yes, while building |
 | [feedback-plan.md](feedback-plan.md) | The plan for the third feedback: its 24 reports in categories, their causes, and the threads that fix them | Yes, while building |
-| [own-assistant-plan.md](own-assistant-plan.md) | The plan for figures and cloned voices of a household's own, and for the clearer assistant page, in seven threads | Yes, while building |
+| [own-assistant-plan.md](own-assistant-plan.md) | The plan for figures and cloned voices of a household's own, and for the clearer assistant page, in two threads | Yes, while building |
 | [install-web-app.md](install-web-app.md) | For the people of a household: how to use Heem in a browser. A part of the install guide, which is not written yet | Yes |
 | [development-machine.md](development-machine.md) | The tools and keys on the machine the threads run on | Yes |
 | [open-questions.md](open-questions.md) | Every open question in one list, for the owner to answer from | Yes |

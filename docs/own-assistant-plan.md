@@ -1,40 +1,54 @@
 # The plan for your own assistant
 
-How a household gets figures and voices of its own, in threads that can be
-started one by one. The design is in
+How a household gets voices and figures of its own, in two threads. The
+design is in
+[voice cloning](design/technical/voice/voice-cloning.md),
 [the figure file format](design/technical/figure/figure-format.md),
-[custom figures](design/technical/figure/custom-figures.md),
-[voice cloning](design/technical/voice/voice-cloning.md) and
+[custom figures](design/technical/figure/custom-figures.md) and
 [the admin panel](design/visual/admin-panel.md#figures-and-voices).
 
-Status: a plan. The owner starts every thread. The owner's answers are
+Status: a plan. The owner starts both threads. The owner's answers are
 decisions 2871 to 2891.
 
-## The threads
+## The two threads
 
 ```text
- 1 Pages ─────────────────────────────┬──▶ 5 Cloning in the panel
-                                      │
- 2 Cloning on the server ─────────────┘
-
- 3 Figure file ──▶ 4 Figures on the server ──▶ 6 Figures in the panel ──▶ 7 The kit
+ Voices    1 Pages ─────────────────┐
+           2 Cloning on the server ─┴─▶ 3 Cloning in the panel ─┐
+                                                                ▼
+ Figures   4 Figure file ──▶ 5 Figures on the server ──▶ 6 Figures in the panel ──▶ 7 The kit
 ```
 
-Size: S is one small pull request, M is one larger or a few, L is several
-parts.
+Each part is a pull request of its own, or a few when it is large. A part
+starts when the parts it needs are merged.
 
-| Round | Thread | What the household gets | Size | Needs |
-|---|---|---|---|---|
-| 1 | [1. Pages](#1-pages) | A clear assistant page, and Talking and Listening | M | |
-| 1 | [2. Cloning on the server](#2-cloning-on-the-server) | Nothing to see yet | M | |
-| 2 | [3. Figure file](#3-figure-file) | Nothing to see yet | M | |
-| 2 | [5. Cloning in the panel](#5-cloning-in-the-panel) | Clone a voice and give it to an assistant | M | 1, 2 |
-| 3 | [4. Figures on the server](#4-figures-on-the-server) | Nothing to see yet | M | 3 |
-| 4 | [6. Figures in the panel](#6-figures-in-the-panel) | Add a figure and give it to an assistant | M | 1, 4, 5 |
-| 5 | [7. The kit](#7-the-kit) | Make a figure with an AI agent or by hand | M | 6 |
+| Thread | Part | What the household gets | Needs |
+|---|---|---|---|
+| Voices | [1. Pages](#1-pages) | A clear assistant page, and Talking and Listening | |
+| Voices | [2. Cloning on the server](#2-cloning-on-the-server) | Nothing to see yet | |
+| Voices | [3. Cloning in the panel](#3-cloning-in-the-panel) | **Clone a voice and give it to an assistant** | 1, 2 |
+| Figures | [4. Figure file](#4-figure-file) | Nothing to see yet | |
+| Figures | [5. Figures on the server](#5-figures-on-the-server) | Nothing to see yet | 4 |
+| Figures | [6. Figures in the panel](#6-figures-in-the-panel) | **Add a figure and give it to an assistant** | 1, 3, 5 |
+| Figures | [7. The kit](#7-the-kit) | **Make a figure with an AI agent or by hand** | 6 |
 
-Two threads run at the same time at most. Voices come first: they need the
-least new code, and both companies were tried already.
+- **The two threads can run at the same time.** Parts 4 and 5 work in other
+  files than the voices. Part 6 works on the same assistant page, so it
+  waits until part 3 is merged.
+- **When only one runs, the voices come first.** They need the least new
+  code, and both companies were tried already.
+
+What the owner does along the way:
+
+| Part | What |
+|---|---|
+| 2 and 5 | Reviews the names of the tables, in the pull request |
+| 3 | Approves a picture of what a cloned voice opens, before it is built |
+| 3 | Uploads a real voice, and judges how much it sounds like the person |
+| 6 | Looks at a figure of their own on the oldest tablet |
+| 7 | Makes one figure with an agent and the kit |
+
+## Voices
 
 ### 1. Pages
 
@@ -77,7 +91,24 @@ With fakes: one company refuses and the other does not, an answer that comes
 late leaves one voice and no double at the company, and a voice that is
 being removed can be chosen nowhere, by an undo neither.
 
-### 3. Figure file
+### 3. Cloning in the panel
+
+- The sheet with four steps, with recording and uploading.
+- The group "Cloned voices" on Talking, and what a row opens. That part has
+  no picture yet, so it gets one before it is built.
+- "Clone a voice" on the page of an assistant.
+- The checkbox without a line through its words.
+
+Owns: `apps/web-admin/src/pages/talking`, the checkbox in `packages/ui`.
+
+Done when: an admin makes a voice at both companies, once from recordings in
+the browser and once from uploaded files, and an assistant answers with it.
+A member plays that voice and chooses it for their own assistant. The owner
+judges how much it sounds like the person.
+
+## Figures
+
+### 4. Figure file
 
 - The new fields of `figure.toml`, and the changes under
   [what changes in our code](design/technical/figure/figure-format.md#what-changes-in-our-code)
@@ -87,7 +118,7 @@ being removed can be chosen nowhere, by an undo neither.
 - Limits against a harmful file, as in
   [the checks](design/technical/figure/custom-figures.md#the-checks).
 - A small example figure that is not one of our three, with a tag of its
-  own. Threads 4 and 6 test with it, and the kit starts from it.
+  own. Parts 5 and 6 test with it, and the kit starts from it.
 
 Owns: `crates/figure`, `figures/*/figure.toml`, the packages of the three
 figures, `figures/example`.
@@ -95,7 +126,7 @@ figures, `figures/example`.
 Done when: our three figures pass, and a set of small broken files is each
 refused with a sentence that says what to do.
 
-### 4. Figures on the server
+### 5. Figures on the server
 
 - The tables, the folder, the upload with its check, and a catalog that can
   change while the server runs.
@@ -113,21 +144,6 @@ addresses and the catalog in `apps/server/src/bootstrap` and
 Done when: the example figure is added through the server's addresses, a
 device that is connected and one that connects later both fetch it, and the
 assistant plays its own tag in an answer.
-
-### 5. Cloning in the panel
-
-- The sheet with four steps, with recording and uploading.
-- The group "Cloned voices" on Talking, and what a row opens. That part has
-  no picture yet, so it gets one before it is built.
-- "Clone a voice" on the page of an assistant.
-- The checkbox without a line through its words.
-
-Owns: `apps/web-admin/src/pages/talking`, the checkbox in `packages/ui`.
-
-Done when: an admin records themselves in the browser, makes the voice at
-both companies, and an assistant answers with it. A member plays that voice
-and chooses it for their own assistant. The owner judges how much it sounds
-like the person.
 
 ### 6. Figures in the panel
 
@@ -169,7 +185,7 @@ files. Each pair runs one after the other, in either order.
 | 1. Pages, 6. Figures in the panel | 3. Names and guests | `apps/web-admin/src/pages/assistants` |
 | 1. Pages, 6. Figures in the panel | 4. Reports without friction | `apps/web-admin/src/frame` |
 | 2. Cloning on the server | 1. Goodbye and corrections | `crates/voice/src/cloud` |
-| 4. Figures on the server | 1. Goodbye and corrections, 6. Who speaks | `apps/server/src/bootstrap/voice_session.rs` |
+| 5. Figures on the server | 1. Goodbye and corrections, 6. Who speaks | `apps/server/src/bootstrap/voice_session.rs` |
 
 ## Not in this plan
 
@@ -179,7 +195,7 @@ reactions to events, and a page to change the texts of a tag.
 ## To test on a device
 
 - One model of 15,000 to 40,000 triangles on the oldest tablet here. It
-  decides when a model is refused. In thread 6.
+  decides when a model is refused. In part 6.
 - The first sentence of a new voice at ElevenLabs took 4.3 seconds, once. In
-  thread 2 it is measured again. If it stays slow, the server says one
+  part 2 it is measured again. If it stays slow, the server says one
   sentence after making the voice.
