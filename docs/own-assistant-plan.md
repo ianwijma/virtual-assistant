@@ -8,7 +8,7 @@ design is in
 [the admin panel](design/visual/admin-panel.md#figures-and-voices).
 
 Status: a plan. The owner starts both threads. The owner's answers are
-decisions 2871 to 2891.
+decisions 2871 to 2891, and 2899.
 
 ## The two threads
 
@@ -30,7 +30,7 @@ starts when the parts it needs are merged.
 | Figures | [4. Figure file](#4-figure-file) | Nothing to see yet | |
 | Figures | [5. Figures on the server](#5-figures-on-the-server) | Nothing to see yet | 4 |
 | Figures | [6. Figures in the panel](#6-figures-in-the-panel) | **Add a figure and give it to an assistant** | 1, 3, 5 |
-| Figures | [7. The kit](#7-the-kit) | **Make a figure with an AI agent or by hand** | 6 |
+| Figures | [7. The kit](#7-the-kit) | **Make a figure with an AI agent or by hand,** and the cook as the first | 6 |
 
 - **The two threads can run at the same time.** Parts 4 and 5 work in other
   files than the voices. Part 6 works on the same assistant page, so it
@@ -46,7 +46,7 @@ What the owner does along the way:
 | 3 | Approves a picture of what a cloned voice opens, before it is built |
 | 3 | Uploads a real voice, and judges how much it sounds like the person |
 | 6 | Looks at a figure of their own on the oldest tablet |
-| 7 | Makes one figure with an agent and the kit |
+| 7 | Chooses the look of the cook from pictures, then has an agent make it with the kit |
 
 ## Voices
 
@@ -119,6 +119,9 @@ judges how much it sounds like the person.
   [the checks](design/technical/figure/custom-figures.md#the-checks).
 - A small example figure that is not one of our three, with a tag of its
   own. Parts 5 and 6 test with it, and the kit starts from it.
+- That tag takes out a small object, such as a spoon, and puts it away again.
+  A clip moves only the bones of a person, so the object is shown by a shape
+  of the model, as the bee's stinger is tucked away. The format says how.
 
 Owns: `crates/figure`, `figures/*/figure.toml`, the packages of the three
 figures, `figures/example`.
@@ -165,14 +168,25 @@ and seen on a tablet and a phone.
 - The format as one document for people and agents, the example, the
   animations, the instructions for an agent, and the picture of every tag.
 - The download on the Figures page, and how the server hands it out.
-- The owner makes one figure with an agent and the kit alone, without our
-  repository. What goes wrong there is mended in the kit.
+- The first figure made with it is a cook for the kitchen: a cosy little
+  animal in the style of Animal Crossing, of our own design. An agent makes
+  it with the kit alone, without our repository. What goes wrong there is
+  mended in the kit.
+  1. Three or four different animals as pictures. The owner chooses one.
+  2. The model and its animations, until the check and the sheet are good.
+  3. The owner adds it on the Figures page and gives it to an assistant.
+- Beside the common tags the cook gets some of its own. To start from: stir,
+  taste, chop, serve, too-hot and dish-ready. It plays them in an answer. A
+  figure that moves by itself when a timer goes off is not in this plan.
 
 Owns: a new folder `figures/kit`, the download on
 `apps/web-admin/src/pages/figures`.
 
-Done when: that figure passes `figure-check` and is added to the owner's
-household on the Figures page.
+Done when: the cook passes `figure-check`, is added to the owner's household
+on the Figures page, and stirs and tastes in an answer about cooking.
+
+The kitchen itself is not needed for this. The cook is a figure like any
+other, and the kitchen has a plan of its own.
 
 ## Beside the plan for the third feedback
 

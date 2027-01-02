@@ -881,6 +881,11 @@ These belong to [the plan for the third feedback](feedback-plan.md).
      Reading: the first three minutes are used, in the order of the list, and
      the page shows what is left out. The clearest file belongs on top.
      (from decision 2889) [voice cloning]
+264. "A kind of Animal Crossing style cook." What is it, and who gets it?
+     Reading: an animal of our own design in that style, not a character of
+     the game. It is added to the owner's household as a figure file. Whether
+     it also comes with Heem is decided with the kitchen.
+     (from decision 2899) [assistant visuals]
 
 ## 1. Now
 
