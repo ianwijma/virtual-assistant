@@ -217,6 +217,15 @@ item. A new feature adds commands, and they can be bound at once.
   again. A mute is never undone this way. On Wayland a command key is also ignored until 0.7 seconds after
   the push-to-talk key, since a desktop may report it as let go while
   Space still repeats.
+- **The launcher key does not open the launcher while another application is
+  full screen,** such as a game or a film (decision 2865). On X11 the app
+  lets go of the key for that time, so the application gets it, and the
+  settings go on showing it as it was. An active window counts when it says
+  that it is full screen, or when it covers exactly one monitor and is not
+  maximized. The desktop itself and Heem's own windows do not count. The mute
+  key, push-to-talk, the tray, the app's icon and `--open-launcher` work as
+  always. On Wayland an app cannot see other windows, so there the key still
+  opens the launcher; so it does on Windows and macOS for now.
 - **The keys are kept in `command_shortcuts`,** a row for each command
   whose key was changed. Signing out keeps them.
 - **A shortcut is always two or more keys together,** such as Ctrl, Shift

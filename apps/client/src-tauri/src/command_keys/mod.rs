@@ -12,10 +12,15 @@
 //! (`listening::talk_keys`). When the keys of push-to-talk go down one by one,
 //! a command may come first: Ctrl, Space, then Shift. The press of the talk key
 //! then takes the command back.
+//!
+//! On X11 the launcher key is let go while another application is full screen,
+//! such as a game or a film ([`make_way`]).
 
 mod store;
 
 use std::collections::{BTreeSet, HashSet};
+#[cfg(target_os = "linux")]
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Instant;
 
@@ -43,6 +48,13 @@ const ACTIVATION_TOKEN_ARGUMENT: &str = "--activation-token=";
 
 /// The event the pages hear when the keys or their registration change.
 const STATUS_EVENT: &str = "heem-command-keys:status";
+
+/// How many times taking the launcher key again is tried after an application was
+/// full screen, and the wait between two tries.
+#[cfg(target_os = "linux")]
+const TAKE_BACK_ATTEMPTS: u32 = 5;
+#[cfg(target_os = "linux")]
+const TAKE_BACK_DELAY: std::time::Duration = std::time::Duration::from_secs(1);
 
 /// A command that can have a global key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -156,6 +168,14 @@ pub struct CommandKeys {
     grabs: KeyGrabs,
     #[cfg(target_os = "linux")]
     portal: Option<crate::linux::command_shortcuts::PortalCommands>,
+    /// The launcher key is not held now, since another application is full
+    /// screen ([`make_way`]). Changed only in turn ([`KEY_CHANGE_TURN`]).
+    #[cfg(target_os = "linux")]
+    launcher_key_makes_way: AtomicBool,
+    /// The launcher key could not be taken again yet after an application was
+    /// full screen. The next time one stops being it, it is tried once more.
+    #[cfg(target_os = "linux")]
+    launcher_key_is_missed: AtomicBool,
 }
 
 fn lock<T>(state: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -201,6 +221,10 @@ pub fn start(app: &AppHandle) {
         grabs: KeyGrabs::default(),
         #[cfg(target_os = "linux")]
         portal: crate::linux::command_shortcuts::PortalCommands::if_wayland(),
+        #[cfg(target_os = "linux")]
+        launcher_key_makes_way: AtomicBool::new(false),
+        #[cfg(target_os = "linux")]
+        launcher_key_is_missed: AtomicBool::new(false),
     });
     if let Some(control) = app.try_state::<ListeningControl>() {
         let app = app.clone();
@@ -219,6 +243,60 @@ pub fn start(app: &AppHandle) {
         return;
     }
     register_with_plugin(app);
+    #[cfg(target_os = "linux")]
+    {
+        let app = app.clone();
+        crate::linux::full_screen::follow_full_screen_applications(move |full_screen| {
+            make_way(&app, full_screen);
+        });
+    }
+}
+
+/// Let go of the launcher key while another application is full screen, so that
+/// the application gets it, and take it again afterwards. The registration
+/// stays as it is meanwhile. A key that was refused before is left alone.
+/// Blocks: not for the main thread, which the plugin waits for.
+#[cfg(target_os = "linux")]
+fn make_way(app: &AppHandle, full_screen: bool) {
+    let _turn = futures::executor::block_on(KEY_CHANGE_TURN.lock());
+    let keys = app.state::<CommandKeys>();
+    keys.launcher_key_makes_way
+        .store(full_screen, Ordering::SeqCst);
+    let Some(launcher) = keys.shortcut(KeyCommand::OpenLauncher) else {
+        return;
+    };
+    let Some(key) = launcher.key else {
+        return;
+    };
+    let Ok(shortcut) = checked_key_combination(&key) else {
+        return;
+    };
+    if full_screen {
+        keys.grabs.release(app, &shortcut);
+        // No release comes any more when it is down.
+        released(app, KeyCommand::OpenLauncher);
+        return;
+    }
+    let was_registered = launcher.registration == KeyRegistration::Registered;
+    let is_missed = keys.launcher_key_is_missed.load(Ordering::SeqCst);
+    if (was_registered || is_missed) && !keys.grabs.holds(&shortcut) {
+        keys.launcher_key_is_missed.store(true, Ordering::SeqCst);
+        // Another program may hold the key for a moment, such as a game that closes.
+        for attempt in 1..=TAKE_BACK_ATTEMPTS {
+            // Full screen again during the wait: this is called once more after it.
+            if crate::linux::full_screen::application_is_full_screen() {
+                break;
+            }
+            take_with_plugin(app, &[(KeyCommand::OpenLauncher, key.clone())]);
+            if keys.grabs.holds(&shortcut) {
+                keys.launcher_key_is_missed.store(false, Ordering::SeqCst);
+                break;
+            }
+            if attempt < TAKE_BACK_ATTEMPTS {
+                std::thread::sleep(TAKE_BACK_DELAY);
+            }
+        }
+    }
 }
 
 fn shortcuts_of(keys: KeyOfCommand) -> Vec<CommandShortcut> {
@@ -262,13 +340,26 @@ fn keys_to_take(app: &AppHandle, keys: &CommandKeys) -> Vec<(KeyCommand, String)
         .collect()
 }
 
-/// Register the keys with the plugin. One that fails is logged and shows in
-/// the status.
+/// Register the keys of all commands with the plugin.
 fn register_with_plugin(app: &AppHandle) {
+    take_with_plugin(app, &keys_to_take(app, &app.state::<CommandKeys>()));
+}
+
+/// Register these keys with the plugin. One that fails is logged and shows in
+/// the status.
+fn take_with_plugin(app: &AppHandle, keys: &[(KeyCommand, String)]) {
     let command_keys = app.state::<CommandKeys>();
-    let keys = keys_to_take(app, &command_keys);
     let mut taken = BTreeSet::new();
-    for (command, key) in &keys {
+    for (command, key) in keys {
+        // It is taken when the other application is no longer full screen, and
+        // counts as registered until then.
+        #[cfg(target_os = "linux")]
+        if *command == KeyCommand::OpenLauncher
+            && command_keys.launcher_key_makes_way.load(Ordering::SeqCst)
+        {
+            taken.insert(*command);
+            continue;
+        }
         let registered = checked_key_combination(key).and_then(|shortcut| {
             let command = *command;
             command_keys
@@ -290,7 +381,7 @@ fn register_with_plugin(app: &AppHandle) {
             }
         }
     }
-    set_registration(app, &keys, |command| {
+    set_registration(app, keys, |command| {
         if taken.contains(&command) {
             (KeyRegistration::Registered, None)
         } else {
@@ -358,6 +449,20 @@ pub(crate) fn pressed(app: &AppHandle, command: KeyCommand, activation_token: Op
     {
         eprintln!(
             "heem: {} ignored: a push-to-talk key is held",
+            command.name()
+        );
+        return;
+    }
+    // The press may come just before the key is let go.
+    #[cfg(target_os = "linux")]
+    if command == KeyCommand::OpenLauncher
+        && app
+            .try_state::<CommandKeys>()
+            .is_some_and(|keys| keys.portal.is_none())
+        && crate::linux::full_screen::application_is_full_screen()
+    {
+        eprintln!(
+            "heem: {} ignored: another application is full screen",
             command.name()
         );
         return;

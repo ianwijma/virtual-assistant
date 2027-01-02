@@ -136,10 +136,43 @@ impl KeyGrabs {
         // No lock is held meanwhile: the plugin waits for the main thread.
         let held = std::mem::take(&mut *self.held());
         for shortcut in held {
-            if let Err(error) = app.global_shortcut().unregister(shortcut) {
-                eprintln!("heem: could not let go of the key {shortcut}: {error}");
-                self.held().push(shortcut);
-            }
+            self.let_go(app, shortcut);
+        }
+    }
+
+    /// Whether this key is held.
+    #[cfg(target_os = "linux")]
+    pub fn holds(&self, shortcut: &Shortcut) -> bool {
+        self.held().contains(shortcut)
+    }
+
+    /// Let go of this key, if it is held. One that could not be let go stays on
+    /// the list.
+    #[cfg(target_os = "linux")]
+    pub fn release(&self, app: &AppHandle, shortcut: &Shortcut) {
+        let held = {
+            let mut held = self.held();
+            let place = held.iter().position(|key| key == shortcut);
+            place.map(|place| held.remove(place))
+        };
+        if let Some(shortcut) = held {
+            self.let_go(app, shortcut);
+        }
+    }
+
+    /// The key is off the list already, and no lock is held.
+    fn let_go(&self, app: &AppHandle, shortcut: Shortcut) {
+        let keys = app.global_shortcut();
+        let released = keys.unregister(shortcut);
+        // On X11 the plugin leaves its request to let go in a buffer until its
+        // next request that waits for an answer. Until then the X server still
+        // gives the key to this app. Asked again, the plugin first makes such a
+        // request.
+        #[cfg(target_os = "linux")]
+        let released = released.and_then(|()| keys.unregister(shortcut));
+        if let Err(error) = released {
+            eprintln!("heem: could not let go of the key {shortcut}: {error}");
+            self.held().push(shortcut);
         }
     }
 }

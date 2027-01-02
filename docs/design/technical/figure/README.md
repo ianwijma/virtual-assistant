@@ -62,6 +62,8 @@ rest of this file stands on.
 | Document | Covers |
 |---|---|
 | [figure-data.md](figure-data.md) | What a figure is made of at run time: bones, meshes, materials, expressions and options; how a package is loaded, kept and checked; how a figure is made |
+| [figure-format.md](figure-format.md) | The file of a figure, for people and AI agents who make one: its model, its animations and the list of what it can do |
+| [custom-figures.md](custom-figures.md) | How a household adds a figure of its own, the checks, where it is kept and who can use it |
 | [animation.md](animation.md) | The layers of movement, authored clips and computed motion, and the small behaviour layer that turns the screen and the conversation into goals |
 | [rendering.md](rendering.md) | Drawing with three.js and three-vrm in the web view of each client, where the picture goes, where a style would go, see-through wings, frame rate and power, the budget and the fallbacks |
 | [standards.md](standards.md) | Which standards the figure's files follow and what is ours, how poses and clips are stored, and the checks of the exported files |
@@ -197,10 +199,10 @@ struct FrameResult {
   stage does not also draw a live head, and no card or row on it draws
   the character. The A2UI catalog has no Character component, so a screen the
   assistant composed never holds a figure; see [A2UI](../a2ui.md).
-- **The admin panel shows still pictures** in the first release, made
-  when the package is built, one for each choice of an option. A live
-  view in the admin panel can come after the first release, drawn the
-  same way.
+- **The admin panel draws one moving figure at a time,** in the same way:
+  beside an assistant's settings, on the Figures page and in the review of a
+  new figure. Its small tiles are the still pictures in the package, one for
+  each choice of an option.
 
 ## When something fails
 

@@ -34,7 +34,7 @@ opens a new tab that gets nothing of what the panel stored.
 - The installing of, and signing in to, a vendor's AI command-line tool.
 - The [vault](../server/vault.md): the names of the stored secrets, and
   setting, replacing or removing a secret. A stored secret is never
-  shown back. "Vault" is a side-bar destination after Speech, with a key
+  shown back. "Vault" is a side-bar destination after Listening, with a key
   icon, and has two columns, with no list column. Its page lists the
   stored names in one inset list, each with "Replace" and "Remove", and
   "Add a secret" below. A name is shown as stored, for example
@@ -180,7 +180,7 @@ costs what was typed.
   a member. A member lands on their own person page (their profile) after
   sign-in. The People destination is hidden from a member; a "Profile"
   entry in the side bar leads to their own page. The pages AI providers,
-  Speech and the AI command-line tool, the Feedback page and all logs
+  Talking, Listening and the AI command-line tool, the Feedback page and all logs
   (the summoning log, the admin access log and the audit log) are hidden
   from a member, and the server refuses a member's request for any of
   them. A member sees only their own assistants: the household's
@@ -293,7 +293,7 @@ The layout follows the width of the screen, like every client. See
 [the clients](README.md). On a wide screen it has three columns: a side
 bar of destinations with a search field, a plain list of what the chosen
 destination holds, and the page of the chosen item. A destination with no
-list of items, such as Speech, Feedback or AI providers, has two. On a narrower screen
+list of items, such as Talking, Feedback or AI providers, has two. On a narrower screen
 fewer columns are in view, and at the width of a phone the destinations
 are a plain list under the search field.
 
@@ -364,7 +364,7 @@ are a plain list under the search field.
   and a popup (a sheet on a phone) with the providers, a search box and a
   list whose rows are chosen with a click; a voice can be played as a
   preview without choosing it. It replaces the Voice select and the Model
-  text field on the assistant's page and the voice select on the Speech
+  text field on the assistant's page and the voice select on the Talking
   page. It is designed and approved by the owner before it is built. The
   earlier assistant is a reference only; its code is not ported. Its
   design is in [the visual design](../../visual/admin-panel.md).
@@ -398,30 +398,39 @@ are a plain list under the search field.
   changes an assistant's provider, the selector shows "Choose a model"
   and Save waits until the admin picks one of the new provider's models.
   See [AI providers](../server/ai-providers.md).
-- **The Speech page** holds the provider of each side, language and voice
-  (chosen with that selector), the sensitivity of the wake word, and a
-  button to test each. The page saves speech to text in
-  `speech_to_text_provider` and text to speech in
-  `text_to_speech_provider` (the provider of the chosen voice). The keys
-  of the cloud voice companies are given there too, see
-  [cloud voices](../voice/text-to-speech.md#cloud-voices). See
-  [speech to text](../voice/speech-to-text.md) and
-  [text to speech](../voice/text-to-speech.md).
+- **The Talking page** holds the household's voice (chosen with that
+  selector), its language and a test; the
+  [cloned voices](../voice/voice-cloning.md); and, in the group "Cloud
+  voices", the cloud voice companies with their keys, see
+  [cloud voices](../voice/text-to-speech.md#cloud-voices). It saves text
+  to speech in `text_to_speech_provider` (the provider of the chosen
+  voice). See [text to speech](../voice/text-to-speech.md).
+- **The Listening page** holds speech to text with its company, key and
+  test, how long Heem waits when a person pauses, the sensitivity of the
+  wake word with its test, and an advanced part. It saves speech to text
+  in `speech_to_text_provider`. See
+  [speech to text](../voice/speech-to-text.md).
+- **ElevenLabs talks and listens with one key.** It is the same key in
+  the vault, it can be given on either page, and both pages show it as set
+  up.
+- **Each of the two pages has its own save bar,** and its own unsaved
+  changes.
 - **How long Heem waits when a person pauses** stands in the open on the
-  Speech page, as three choices: Short (0.4 seconds), Normal (0.6, the
+  Listening page, as three choices: Short (0.4 seconds), Normal (0.6, the
   default) and Long (1.5). A line under it says that every answer comes
   that much later. A value that is none of the three is shown in words,
   with no choice marked.
-- **An advanced part of the Speech page, folded at first,** holds the
+- **An advanced part of the Listening page, folded at first,** holds the
   interruption numbers, shown in seconds (0.7, 0.5 and 4), and the switch
   that keeps the sound of a wrong voice match. An admin sets them there.
-- **A save of the Speech page sends only what was edited.** The three
+- **A save of either page sends only what was edited.** The three
   interruption numbers are one value, so the edited ones go over what the
   server has at that moment.
 - **A device's page has the same pause and interruption numbers,** in the
   group "Taking turns". A device follows the household until it gets its
   own; the owner of a personal device can set them too.
-- **The AI providers page has no list column,** like Speech and Feedback;
+- **The AI providers page has no list column,** like Talking, Listening
+  and Feedback;
   its page takes the room of the second column.
 - **The vendors' AI tools have an own side-bar entry, "AI tools",** right
   after "AI providers", with one card per tool. The Claude Code and Codex
@@ -650,10 +659,10 @@ licence, "by <publisher>" with a link, its size and its progress. The
 download starts on Continue, and the step waits, with progress shown,
 until it is done. When it fails or there is no network, the step shows
 an error with Retry and "Skip for now". Set-up can then finish, and the
-Speech page offers the download later: a download control in the rows
+admin panel offers the download later: a download control in the rows
 of the voice selector, and a "Missing" chip with Download on speech to
-text. Either Download on the Speech page downloads every model that is
-missing, as in the set-up. The models, where they come from and how
+text on the Listening page. Either Download downloads every model that
+is missing, as in the set-up. The models, where they come from and how
 they are checked are in
 [licensing and hardware](../licensing-and-hardware.md#models-and-notices).
 

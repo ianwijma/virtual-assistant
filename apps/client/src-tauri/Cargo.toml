@@ -100,9 +100,9 @@ socket2 = "0.6.5"
 tokio = { version = "1.54.1", features = ["sync", "time"] }
 # The offered formats of the clipboard and the active window, to spot a password
 # manager's copy and the application a copy came from. Both are already arboard's
-# dependencies; MIT OR Apache-2.0.
+# dependencies; MIT OR Apache-2.0. RandR tells the monitors, to see a full-screen application.
 wl-clipboard-rs = "0.9.5"
-x11rb = "0.13.2"
+x11rb = { version = "0.13.2", features = ["randr"] }
 # The notification service of the desktop: this app owns org.freedesktop.Notifications
 # on the session bus. The same version and runtime ashpd already pulls in; MIT.
 zbus = { version = "6.6.0", default-features = false, features = ["service", "proxy", "tokio"] }

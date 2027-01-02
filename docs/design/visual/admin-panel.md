@@ -32,7 +32,7 @@ Status: agreed.
   name and leads to it. The results take the second and third columns as
   one wide list.
 - **A destination without a list of items has two columns.** For
-  Speech or Feedback, the second column is left out and the page takes
+  Talking or Feedback, the second column is left out and the page takes
   the room. The AI providers page is one of them.
 - **It shows the accent of the person signed in,** and the household's
   before anyone is signed in.
@@ -153,22 +153,24 @@ Status: agreed.
   gallery from one minute to a day. Photos in the common formats can be
   added; for now they are kept as uploaded, and each covers the whole
   background in its own proportions, with the centre kept.
-- **The Speech page holds** provider, language and voice, the sensitivity
-  of the wake word, and a button to test each. The sensitivity slider
-  wakes more easily the higher it is set. How long Heem waits when a
-  person pauses is three choices in the open: Short, Normal and Long. An
-  advanced part of the page, folded at first, holds the interruption
-  numbers and the switch for the sound clips of wrong voice matches. See
-  [the admin panel](../technical/clients/web-admin.md). Small changes may follow
-  from the earlier voice assistant. The voice is chosen with the voice
-  and model selector below.
+- **The Listening page holds** speech to text, the sensitivity of the wake
+  word, and a button to test each. The sensitivity slider wakes more easily
+  the higher it is set. How long Heem waits when a person pauses is three
+  choices in the open: Short, Normal and Long. An advanced part of the page,
+  folded at first, holds the interruption numbers and the switch for the
+  sound clips of wrong voice matches. See
+  [the admin panel](../technical/clients/web-admin.md).
+- **The Talking page holds** the household's voice, its language and a test,
+  the cloned voices and the cloud voices. The voice is chosen with the voice
+  and model selector below. Both pages are drawn in
+  [figures and voices](#figures-and-voices).
 - **The voice and the model of an assistant are chosen with one
   selector,** a core component of the
   catalog: a compact button that shows the provider and the chosen name,
   and a popup (a sheet on a phone) with the providers, a search box and a
   list whose rows are chosen with a click; a voice can be played as a
   preview without choosing it. It replaces the Voice select and the Model
-  text field on the assistant's page and the voice select on the Speech
+  text field on the assistant's page and the voice select on the Talking
   page. It is designed and approved by the owner before it is built. The
   earlier assistant is a reference only; its code is not ported.
 - **The selector is a drill-in.** The popup first shows the providers,
@@ -193,7 +195,7 @@ Status: agreed.
 - **The voice catalogue starts with the Piper voice ljspeech and the
   Kokoro voices.** See
   [text to speech](../technical/voice/text-to-speech.md).
-- **The Vault is a side-bar destination after Speech, with a key icon,
+- **The Vault is a side-bar destination after Listening, with a key icon,
   and has two columns, with no list column.** Its page lists the names of
   the stored secrets in one inset list, each with "Replace" and "Remove",
   and "Add a secret" below. A name is shown as stored, for example
@@ -447,6 +449,83 @@ Status: agreed.
   does not lead to this server yet. You can go on, but devices will not find
   it there until it does.", and the button is "Continue anyway" (decision
   2598). See [networking](../technical/server/networking.md#the-households-address).
+
+## Figures and voices
+
+How the page of an assistant, the figures and the cloned voices look. The
+owner chose each from a picture on 2 January 2027. What they do is in
+[custom figures](../technical/figure/custom-figures.md) and
+[voice cloning](../technical/voice/voice-cloning.md). The fox in the
+pictures is a stand-in.
+
+- **Figures is a side-bar destination right after Assistants.** Talking and
+  Listening take the place of Speech, in that order.
+
+### The page of an assistant
+
+![The page of an assistant, in sections](mockups/own-assistant/assistant-page.webp)
+
+- **Everything is on one page, in groups with a heading each:**
+
+  | Group | What is in it |
+  |---|---|
+  | Name | The name and the wake phrases |
+  | Figure | The figures as picture tiles, then the look, such as the wing pattern |
+  | Voice | The voice, "Clone a voice", the language, and for a voice of ElevenLabs its model, stability and similarity |
+  | Character | Personality and way of talking |
+  | Brain, Recognising voices, Abilities, Assigned to, and the dangerous actions | As before |
+
+- **"Add a figure" is the last tile,** and "Clone a voice" stands under the
+  voice. Each opens what the Figures page and the Talking page open. So an
+  assistant of one's own is made from this one page. Only an admin has them.
+- **A cloned voice has the chip "Cloned".**
+
+### Talking and Listening
+
+![The Talking page, with the cloned voices](mockups/own-assistant/talking-page.webp)
+
+- **The cloned voices are a group on the Talking page,** under the
+  household's voice: a row with the name, the company, whose voice it is and
+  a play button, and "Clone a voice" at the end. A row opens to rename the
+  voice, to see who uses it, to delete its recordings and to remove it.
+- **The cloud voices and their keys** are the group under it.
+
+![The Listening page](mockups/own-assistant/listening-page.webp)
+
+### Cloning a voice
+
+![Cloning a voice in four steps](mockups/own-assistant/clone-a-voice.webp)
+
+- **It is a sheet with one step at a time:** whose voice it is, with the
+  permission; record or upload; which company; listen, and choose the
+  assistants that get it.
+- **Uploading has the same list and the same bar as recording,** without
+  sentences to read. The files can be put in another order.
+- **A tick for a permission keeps its words plain.** The checkbox of the
+  component library draws a line through what is ticked, as on a list. It
+  gets a form without that line.
+
+### The Figures page
+
+![The Figures page, with a figure on its stage](mockups/own-assistant/figures-page.webp)
+
+- **A list of the figures, and the chosen one large and moving,** as on the
+  Assistants page. Under it are its looks as tiles, its tags with a play
+  button each, and its author, licence, version and who uses it. "Add a
+  figure" stands at the foot of the list, and the kit to make one is offered
+  beside it.
+- **A figure that comes with Heem cannot be removed,** and says so.
+
+![The review before a figure is added](mockups/own-assistant/add-a-figure.webp)
+
+- **Before a figure is added the admin sees everything:** the picture, the
+  facts, the warnings, the looks, and every tag with the text the AI model
+  gets, a play button and a switch to leave it out. Then Add.
+
+![Three files that cannot be added](mockups/own-assistant/figure-refused.webp)
+
+- **A file that cannot be added says why,** in one sentence that tells what to
+  do, with "Choose another file".
 
 ## Open questions
 
