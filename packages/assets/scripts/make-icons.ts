@@ -258,6 +258,11 @@ for (const page of ["apps/web-admin/public", "apps/web-voice/public"]) {
   write(`${page}/favicon.svg`, iconSmall);
   pngs(iconSmall, { 32: `${page}/favicon-32.png` });
   pngs(iconSquare, { 180: `${page}/apple-touch-icon.png` });
+  // The icons that the page's manifest names.
+  pngs(icon, {
+    192: `${page}/app-icon-192.png`,
+    512: `${page}/app-icon-512.png`,
+  });
 }
 
 // The server's certificate page has no files beside it, so its icon and its

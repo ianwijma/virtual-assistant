@@ -286,7 +286,8 @@ function NoPerson(props: { bridge: Bridge; device?: string }) {
           onClick={() => {
             setBusy(true);
             setProblem("");
-            signOut(bridge, device).then(
+            // A household sign-in: its device cannot stay in the list.
+            signOut(bridge, device, { keepsDevice: false }).then(
               () => window.location.reload(),
               (error: Error) => {
                 setBusy(false);

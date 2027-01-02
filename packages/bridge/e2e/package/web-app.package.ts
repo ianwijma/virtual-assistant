@@ -13,6 +13,7 @@ import {
 import {
   area,
   askToJoin,
+  nameDevice,
   setUpAsPersonal,
   tryAgain,
   webAppAddress,
@@ -207,9 +208,10 @@ test("a household browser chats on the packaged web app, which then opens withou
 
       await inKitchen(async (context) => {
         const tab = await openApp(context, address);
-        await askToJoin(tab, KITCHEN_TABLET);
+        await askToJoin(tab);
         await test.step("the admin approves it", async () => {
-          const device = await approveDevice(admin, KITCHEN_TABLET);
+          const device = await approveDevice(admin);
+          await nameDevice(tab, KITCHEN_TABLET, "Kitchen");
           // At night the idle screen is dark, without a light sensor by the hours.
           await admin.ask(
             "settings.write",

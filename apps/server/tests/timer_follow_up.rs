@@ -6,12 +6,11 @@ mod common;
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use common::client::TestClient;
+use common::client::{TestClient, household_device};
 use common::{SmtpSink, start_server};
 use heem_core::ports::permission::Actor;
 use heem_core::timers::sync::set_timer_change;
 use heem_core::timers::{NewTimer, TimerKind as CoreKind, TimerState, Timers};
-use heem_protocol::devices::{ApproveDevice, DeviceDone, ListWaitingDevices, WaitingDevices};
 use heem_protocol::ids::{ChangeId, DeviceId, LogId, Timestamp};
 use heem_protocol::notifications::{
     Arrival, Notification, NotificationActed, NotificationAction, NotificationChanged,
@@ -20,7 +19,7 @@ use heem_protocol::notifications::{
 use heem_protocol::people::Role;
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::session::Capabilities;
-use heem_protocol::signin::{DeviceForm, DeviceKind, Granted, Register, WaitingForApproval};
+use heem_protocol::signin::{DeviceForm, Granted};
 use heem_protocol::sync::{Push, PushResult};
 use heem_protocol::timers::{TimerKind, TimerSet};
 use heem_protocol::{Envelope, MessageId};
@@ -431,23 +430,8 @@ async fn rings_on_two_household_devices(
     for name in ["Kitchen", "Hall"] {
         let mut device = TestClient::connect(server).await;
         device.hello(None).await;
-        let _: WaitingForApproval = device
-            .ask(&Register {
-                kind: DeviceKind::Household,
-                form: DeviceForm::Desktop,
-                name: name.to_string(),
-                room: None,
-                capabilities: Capabilities::default(),
-                waiting_token: None,
-            })
-            .await;
-        let waiting: WaitingDevices = admin.ask(&ListWaitingDevices {}).await;
-        let _: DeviceDone = admin
-            .ask(&ApproveDevice {
-                device: waiting.devices[0].device.clone(),
-            })
-            .await;
-        device.expect::<Granted>().await;
+        let register = household_device(DeviceForm::Desktop, name);
+        device.join_household(&mut admin, register).await;
         devices.push(device);
     }
 

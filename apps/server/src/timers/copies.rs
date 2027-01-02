@@ -20,7 +20,8 @@ use crate::notifications::NotificationService;
 /// The devices that hold their own copy, read from the identity tables.
 ///
 /// A device whose form is phone, tablet, desktop or web app, or a household device
-/// that never said its form. An admin panel holds none, nor does a revoked device.
+/// that never said its form. An admin panel holds none, nor does a revoked or a signed-out
+/// device.
 pub struct TableCopyHolders {
     db: Database,
     /// The live connections, which say whether a web app can ring now. Without
@@ -50,7 +51,7 @@ impl TimerCopyHolders for TableCopyHolders {
             device,
             "SELECT 1 FROM devices d \
              LEFT JOIN device_forms f ON f.device_id = d.device_id \
-             WHERE d.device_id = ?1 AND d.revoked_at IS NULL \
+             WHERE d.device_id = ?1 AND d.revoked_at IS NULL AND d.signed_out_at IS NULL \
                AND (f.device_form IN ('phone', 'tablet', 'desktop', 'web_app') \
                     OR (d.device_kind = 'household' AND f.device_form IS NULL))",
         )

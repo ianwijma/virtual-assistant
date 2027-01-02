@@ -5,7 +5,7 @@ mod common;
 
 use std::sync::Arc;
 
-use common::client::TestClient;
+use common::client::{TestClient, household_device};
 use common::{SmtpSink, start_server, start_server_with_tools};
 use heem_core::approvals::{Answerer, ApprovalAnswer, ApprovalKind};
 use heem_core::fakes::{FakeTool, ScriptedAiProvider};
@@ -14,7 +14,6 @@ use heem_core::ports::ai::{AiEvent, StopReason, ToolCall};
 use heem_core::ports::permission::Risk;
 use heem_core::ports::tool::ToolSpec;
 use heem_core::settings::SettingOwner;
-use heem_protocol::devices::{ApproveDevice, DeviceDone, ListWaitingDevices, WaitingDevices};
 use heem_protocol::health::{Ping, Pong};
 use heem_protocol::notifications::{
     Arrival, NotificationActed, NotificationAction, NotificationChanged, NotificationDelivered,
@@ -23,7 +22,7 @@ use heem_protocol::notifications::{
 };
 use heem_protocol::people::Role;
 use heem_protocol::session::Capabilities;
-use heem_protocol::signin::{DeviceForm, DeviceKind, Granted, Register, WaitingForApproval};
+use heem_protocol::signin::{DeviceForm, Granted};
 use heem_protocol::voice::{DeviceState, Speaker, Typed, VoiceState, VoiceText};
 use heem_server::RunningServer;
 use heem_server::approvals::SqliteApprovalStore;
@@ -647,23 +646,8 @@ async fn an_admin_approval_reaches_every_admin_and_the_first_answer_settles_it_f
     member.sign_in_personal(&sink, "member@example.org").await;
     let mut kitchen = TestClient::connect(&server).await;
     kitchen.hello(None).await;
-    let _: WaitingForApproval = kitchen
-        .ask(&Register {
-            kind: DeviceKind::Household,
-            form: DeviceForm::Desktop,
-            name: "Kitchen tablet".to_string(),
-            room: None,
-            capabilities: Capabilities::default(),
-            waiting_token: None,
-        })
-        .await;
-    let waiting: WaitingDevices = admin.ask(&ListWaitingDevices {}).await;
-    let _: DeviceDone = admin
-        .ask(&ApproveDevice {
-            device: waiting.devices[0].device.clone(),
-        })
-        .await;
-    let kitchen_granted = kitchen.expect::<Granted>().await.0;
+    let register = household_device(DeviceForm::Desktop, "Kitchen tablet");
+    let kitchen_granted = kitchen.join_household(&mut admin, register).await;
 
     // The server does not know which device is a phone: route each admin's
     // notifications to their own device. The rules also name the kitchen

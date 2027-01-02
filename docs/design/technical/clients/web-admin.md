@@ -122,6 +122,25 @@ costs what was typed.
   the server. It ends at sign-out or when the device is removed. In the
   browser it lives in the tab's temporary storage, so closing the tab also
   loses it.
+- **A browser stays the same device** (decisions 2833 and 2861). It makes a random key
+  once and keeps it in its lasting storage. It sends the key when it signs in,
+  and the server keeps only the hash, with the person and the device. The
+  next sign-in of that person in that browser gets the same device, with a
+  fresh credential, and the earlier credential stops working. So only the
+  newest tab stays signed in. The key is no sign-in: it counts only after a
+  code, a link or Google was accepted for the same person, so who steals it
+  gets nothing with it. Another person in the same browser gets a device of
+  their own. A browser that cleared its storage is a new device. The web app
+  uses the same key. See
+  [a browser is known again](../server/pairing.md#a-browser-is-known-again).
+- **The admin panels from before this are removed once,** at the update, as no
+  browser can be matched to them (decision 2862). Everyone signs in to the
+  panel once more.
+- **Signing out keeps the device** in the list, without a sign-in. Removing it
+  in the list takes it away.
+- **Below the devices is the folded list "Not signed in"** with what is open
+  without a sign-in. See
+  [pairing](../server/pairing.md#what-is-not-signed-in).
 - **The web admin says at sign-in that it is the admin panel,** so it is
   never picked as a person's phone or as a device that holds timers. See
   [phone and tablet app](mobile.md#personal-use) and
@@ -214,8 +233,8 @@ costs what was typed.
   1095).
 - **Each signed-in browser is a personal device** in the devices list,
   named after the browser, so it can be removed.
-- **A sign-out in the panel** clears the stored sign-in and removes that
-  browser's device. Its place is a plain "Sign out" button with an icon
+- **A sign-out in the panel** clears the stored sign-in and keeps that
+  browser's device in the list, signed out. Its place is a plain "Sign out" button with an icon
   at the foot of the side bar, bottom left (decision 1089). Above it is
   "Report a bug or idea" (decision 2475). Only the list of destinations
   scrolls, so both stay in sight.
@@ -292,6 +311,14 @@ are a plain list under the search field.
   visible.** A phone's address bar, its own bar at the bottom and the
   on-screen keyboard do not cover it. Each column scrolls inside itself, so
   a long list or page never makes the panel taller.
+- **On the Home Screen of an iPhone or iPad it opens without the bars of the
+  browser,** on every page. Its web app manifest asks for it, as that of the
+  [web app](web-voice.md#iphone-and-ipad) does, and it is an app of its own
+  beside it, "Heem admin". This is still to be tried on an iPhone. The try
+  includes "Open web app": `/app/` lies within the panel's scope, so iOS may
+  open it inside the panel, with a set-up of its own there.
+- **The page never zooms,** as in the
+  [web app](web-voice.md#how-it-is-built) (decision 2825).
 - **It shows the accent of the person signed in,** and the household's
   before anyone is signed in. It uses the compact density.
 - **Choosing an accent shows a preview.** The household's accent is
@@ -727,9 +754,6 @@ Browsers need HTTPS. See [networking](../server/networking.md).
 
 ## Open questions
 
-- "Can we disable zooming in the web apps": all of it? (from feedback 71)
-  Reading: only the zoom that comes by itself when a field is touched.
-  Zooming with two fingers stays, for people who need it. (To confirm.)
 - Which pages get a count in the menu, besides Feedback? (from feedback 91)
 - "Somewhere in the menu panel. Doesn't need to be first in the list":
   where in the menu is "Open web app"?

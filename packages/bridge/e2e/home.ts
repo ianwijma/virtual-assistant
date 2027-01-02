@@ -1,6 +1,7 @@
 // A home for the tests: the first set-up of a real server, and signing in to it.
 import { expect, type Page } from "@playwright/test";
 import type { TestServer } from "../../../apps/web-admin/src/pages/member/e2e/testServer";
+import { nameDevice } from "../../../apps/web-admin/src/pages/member/e2e/webAppSteps";
 import type {
   AssistantsListed,
   Envelope,
@@ -19,6 +20,8 @@ interface ServerMessage {
   body: object;
   /** Send it again until the answer has this type: the server is not ready yet. */
   until?: string;
+  /** Send it once the approved device has its name: it is a device only then. */
+  waitsForName?: boolean;
 }
 
 export async function expectConnected(tab: Page) {
@@ -41,12 +44,15 @@ async function askServer(
   tab: Page,
   messages: ServerMessage[],
   mailedCode: () => Promise<string>,
+  nameApproved: () => Promise<void> = async () => {},
 ) {
   await tab.exposeFunction("mailedCode", mailedCode);
+  await tab.exposeFunction("nameApproved", nameApproved);
   return tab.evaluate(
     async ({ messages, longestWaitMs }) => {
-      const { mailedCode } = window as unknown as {
+      const { mailedCode, nameApproved } = window as unknown as {
         mailedCode: () => Promise<string>;
+        nameApproved: () => Promise<void>;
       };
       const socket = new WebSocket(`wss://${location.host}/connection`);
       const answers: Envelope[] = [];
@@ -62,6 +68,7 @@ async function askServer(
           const sendNext = async () => {
             const message = messages[answers.length];
             if (!message) return resolve();
+            if (message.waitsForName) await nameApproved();
             const { type } = message;
             let body = message.body;
             if (type === "signin.code") {
@@ -122,12 +129,14 @@ const hello: ServerMessage = {
 };
 
 /**
- * The admin approves the one device that waits, on a connection of their own, and
- * gives it these settings.
+ * The admin approves the one device that waits, which is this page, on a
+ * connection of their own. The page then gets this name, and from the admin these
+ * settings.
  */
 export async function approveWaitingDevice(
   tab: Page,
   server: TestServer,
+  deviceName: string,
   settings: SettingValue[],
 ) {
   const mailsBefore = server.mail.countTo(EMAIL);
@@ -148,9 +157,14 @@ export async function approveWaitingDevice(
       },
       { type: "devices.list_waiting", body: {} },
       { type: "devices.approve", body: {} },
-      { type: "settings.write", body: { values: settings } },
+      {
+        type: "settings.write",
+        body: { values: settings },
+        waitsForName: true,
+      },
     ],
     () => server.mail.codeTo(EMAIL, mailsBefore),
+    () => nameDevice(tab, deviceName, "Kitchen"),
   );
   expect(answers.slice(-2)).toMatchObject([
     { type: "devices.done" },

@@ -20,18 +20,17 @@ impl Message for ListWaitingDevices {
 /// A device waiting for approval.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 pub struct WaitingDevice {
-    /// The id of the device.
+    /// The id of the request, for `devices.approve` and `devices.revoke`. A new device gets
+    /// it as its own id.
     pub device: DeviceId,
-    /// The name of the device.
-    pub name: String,
-    /// The room the device is in.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub room: Option<String>,
     /// What the device can do.
     pub capabilities: Capabilities,
     /// What the device is.
     pub form: DeviceForm,
+    /// The number of two digits that the device shows too.
+    pub match_number: u8,
+    /// When the device first asked.
+    pub requested_at: Timestamp,
 }
 
 /// Server to device: the devices waiting for approval.
@@ -43,6 +42,38 @@ pub struct WaitingDevices {
 
 impl Message for WaitingDevices {
     const TYPE: &'static str = "devices.waiting_list";
+}
+
+/// Device to server: list what is open without a sign-in. Only for an admin.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct ListNotSignedIn {}
+
+impl Message for ListNotSignedIn {
+    const TYPE: &'static str = "devices.list_not_signed_in";
+}
+
+/// A page or an app that is open without a sign-in, and does not ask to join.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct OpenWithoutSignIn {
+    /// What it is. Absent when it did not say: only the web app and the admin panel do.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub form: Option<DeviceForm>,
+    /// Since when it is connected.
+    pub connected_at: Timestamp,
+}
+
+/// Server to device: what is open without a sign-in now, the longest open first. Answers
+/// `devices.list_not_signed_in`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct NotSignedIn {
+    /// The open pages and apps.
+    pub open_without_sign_in: Vec<OpenWithoutSignIn>,
+}
+
+impl Message for NotSignedIn {
+    const TYPE: &'static str = "devices.not_signed_in";
 }
 
 /// Device to server: the names of the household's devices, for a person to
@@ -95,6 +126,12 @@ impl Message for ApproveDevice {
 pub struct RevokeDevice {
     /// The device to remove.
     pub device: DeviceId,
+    /// Only end its sign-in, as Sign out and Reset do: the device stays in the list, so that
+    /// it can be chosen later. Only for a personal device; denied for any other. Absent
+    /// means false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub keeps_device: bool,
 }
 
 impl Message for RevokeDevice {

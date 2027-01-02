@@ -200,7 +200,8 @@ async fn wait_for_end(
     }
 }
 
-/// Ready once a newer connection of the same web app takes this one's place.
+/// Ready once a newer connection of the same web app takes this one's place, or the sign-in
+/// of this one's device ended.
 async fn until_replaced(replaced: &mut watch::Receiver<bool>) {
     let _ = replaced.wait_for(|replaced| *replaced).await;
 }

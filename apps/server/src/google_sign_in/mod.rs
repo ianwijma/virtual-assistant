@@ -24,6 +24,7 @@ use heem_protocol::google_sign_in::{
     GoogleAccount, GoogleAccounts, GoogleCode, GoogleRefusedReason,
 };
 use heem_protocol::ids::{Credential, DeviceId, PersonId};
+use heem_protocol::signin::RefusedReason;
 
 use crate::connection::Registry;
 use crate::db::Database;
@@ -236,26 +237,51 @@ impl GoogleSignIn {
         }
     }
 
-    /// Use an accepted sign-in to register a device. That is done once: false when it was
-    /// used or cancelled, when it took too long, or when an admin changed or turned off
-    /// Google since.
-    pub async fn use_sign_in(&self, attempt_token: &str) -> bool {
+    /// Whether an accepted sign-in can still register a device: not when it was used or
+    /// cancelled, when it took too long, or when an admin changed or turned off Google
+    /// since. Register it with [`Self::register_with`], which looks again.
+    pub async fn sign_in_stands(&self, attempt_token: &str) -> bool {
         let Some((_, attempt)) = self.attempt(attempt_token, None) else {
             return false;
         };
-        let kept_until = attempt.progress.lock().await.kept_until;
-        self.end(attempt_token, None) && kept_until > self.clock.monotonic_ms()
+        let progress = attempt.progress.lock().await;
+        progress.account.is_some() && progress.kept_until > self.clock.monotonic_ms()
     }
 
-    /// The person went back or left: the attempt signs nobody in and links nothing.
-    pub fn cancel_sign_in(&self, attempt_token: &str) {
+    /// Register the device of an accepted sign-in with `register`. Refused as expired when
+    /// the attempt ended meanwhile. None can end while `register` runs: a cancel, or an admin
+    /// who turns Google off, comes before it or after. Only a device that was registered
+    /// uses the attempt up. `register` must not call this service.
+    pub fn register_with<T>(
+        &self,
+        attempt_token: &str,
+        register: impl FnOnce() -> Result<Result<T, RefusedReason>, PortError>,
+    ) -> Result<Result<T, RefusedReason>, PortError> {
+        let hash = hash_credential(&Credential(attempt_token.to_owned()));
+        let mut attempts = self.attempts.lock().unwrap();
+        if attempts
+            .get(&hash)
+            .is_none_or(|attempt| attempt.links_to.is_some())
+        {
+            return Ok(Err(RefusedReason::Expired));
+        }
+        let registered = register()?;
+        if registered.is_ok() {
+            attempts.remove(&hash);
+        }
+        Ok(registered)
+    }
+
+    /// The attempt signs nobody in any more: the person went back or left.
+    pub fn end_sign_in(&self, attempt_token: &str) {
         self.end(attempt_token, None);
     }
 
-    /// Take an attempt out of the list. False when it was over already.
-    fn end(&self, attempt_token: &str, links_to: Option<&PersonId>) -> bool {
-        self.attempt(attempt_token, links_to)
-            .is_some_and(|(hash, _)| self.attempts.lock().unwrap().remove(&hash).is_some())
+    /// Take an attempt out of the list.
+    fn end(&self, attempt_token: &str, links_to: Option<&PersonId>) {
+        if let Some((hash, _)) = self.attempt(attempt_token, links_to) {
+            self.attempts.lock().unwrap().remove(&hash);
+        }
     }
 
     /// Whom an account signs in: who linked it, else who has its address.

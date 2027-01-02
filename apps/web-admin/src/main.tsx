@@ -1,7 +1,7 @@
 // First: it takes a sign-in link out of the address before anything else runs.
 import "./openedLink";
 import { HeemIconProvider } from "@heem/assets/icons";
-import { ReducedMotionProvider } from "@heem/ui";
+import { ReducedMotionProvider, stopPinchZoom } from "@heem/ui";
 import "./styles.css";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
@@ -13,6 +13,7 @@ import "./frame/screen.css";
 // No StrictMode: the bridge is opened once.
 const root = document.getElementById("root");
 if (root) {
+  stopPinchZoom();
   followKeyboard();
   keepPageLogLines();
   const bridge = await openBridge();

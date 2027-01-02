@@ -23,7 +23,7 @@ file from it. They are kept in git:
 | This folder | The four files above |
 | `apps/client/src-tauri/icons` | The desktop's icon, drawn once for each size from 16 to 512 |
 | `apps/client/src-tauri/gen/android/app/src/main/res` | Android's adaptive icon, with its one-colour form, as vectors |
-| `apps/web-admin/public` | The favicon, and the icon for an iPhone's home screen |
+| `apps/web-admin/public`, `apps/web-voice/public` | The favicon, the icon for an iPhone's home screen, and the two icons that the page's manifest names |
 | `apps/server/src/bootstrap/pages/install-page.html` | The favicon of the server's certificate page, in the one line of its icon |
 
 The tray icon (`apps/client/src-tauri/icons/tray.svg`) is a copy apart from it.

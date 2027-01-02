@@ -24,13 +24,11 @@ use heem_protocol::admin::{
     PersonChanged, SetPersonName, SettingOwner, SettingValue, SettingsWritten, WriteSettings,
 };
 use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES};
-use heem_protocol::devices::{ApproveDevice, DeviceDone, ListWaitingDevices, WaitingDevices};
 use heem_protocol::enrolment::{Done, EnrolmentRecording, RecordingKind, Submit};
 use heem_protocol::ids::{AssistantId, CardId, DeviceId, PersonId};
 use heem_protocol::notifications::{NotificationActed, NotificationAction, NotificationId};
 use heem_protocol::permission::PermissionDenied;
-use heem_protocol::session::Capabilities;
-use heem_protocol::signin::{DeviceForm, DeviceKind, Granted, Register, WaitingForApproval};
+use heem_protocol::signin::{DeviceForm, Granted};
 use heem_protocol::speaker::{ReportWrongMatch, SpeakerChipId, SpeakerGuest, SpeakerRecognised};
 use heem_protocol::voice::{DeviceState, Played, ToolsUsed, VoiceState, VoiceText};
 use heem_server::assistants::{AssistantWakePhrase, NewAssistant};
@@ -189,23 +187,8 @@ async fn household_device(
 ) -> (TestClient, Granted) {
     let mut device = TestClient::connect(server).await;
     device.hello(None).await;
-    let _: WaitingForApproval = device
-        .ask(&Register {
-            kind: DeviceKind::Household,
-            form: DeviceForm::Desktop,
-            name: name.to_string(),
-            room: None,
-            capabilities: Capabilities::default(),
-            waiting_token: None,
-        })
-        .await;
-    let waiting: WaitingDevices = admin.ask(&ListWaitingDevices {}).await;
-    let _: DeviceDone = admin
-        .ask(&ApproveDevice {
-            device: waiting.devices[0].device.clone(),
-        })
-        .await;
-    let (granted, _) = device.expect::<Granted>().await;
+    let register = common::client::household_device(DeviceForm::Desktop, name);
+    let granted = device.join_household(admin, register).await;
     drop(device);
     let mut device = TestClient::connect(server).await;
     device.hello(Some(&granted.credential)).await;

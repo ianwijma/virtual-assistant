@@ -122,11 +122,13 @@ beforeAll(() => {
 
 type Message = [type: string, body: object];
 
-const registration = {
-  waiting_token: "t1",
-  device_name: "Kitchen tablet",
-  room_name: "Kitchen",
-};
+const registration = { waiting_token: "t1" };
+/** What home says to the device that asks to join, and once it is approved. */
+const asked: Message = [
+  "signin.waiting",
+  { ...registration, match_number: 47 },
+];
+const approved: Message = ["signin.approved", registration];
 const ofAda = { device_id: "d1", person_id: "ada" };
 const signedInAs: Message = ["device_copy.identity", ofAda];
 const ofHousehold: Message = [
@@ -949,25 +951,70 @@ test("a device that waits announces itself on each connection", async () => {
   expect(title()).toBe("Waiting for approval");
   // Home lost the request, and gives the new one another token.
   await say(...welcome());
-  await say("signin.waiting", { waiting_token: "t2" });
+  await say("signin.waiting", { waiting_token: "t2", match_number: 63 });
+  expect(screen.getByText("63")).toBeTruthy();
   await say(...welcome());
-  const announced = bodiesOf("signin.register");
+  // The number stays, also while home has not answered yet.
+  expect(screen.getByText("63")).toBeTruthy();
+  const announced = bodiesOf("signin.ask_to_join");
   expect(announced).toMatchObject(
     ["t1", "t1", "t2"].map((waiting_token) => ({
-      kind: "household",
       form: "web_app",
-      name: "Kitchen tablet",
-      room: "Kitchen",
       waiting_token,
       capabilities: { web_app: true, always_on: true },
     })),
   );
   expect(bodiesOf("device_copy.waiting_registration_save")).toEqual([
-    { ...registration, waiting_token: "t2" },
+    { waiting_token: "t2" },
   ]);
 
   answers["device_copy.identity_read"] = ofHousehold;
   await say("signin.granted", { credential: "c", device: "d1" });
+  expect(isIdle()).toBe(true);
+});
+
+test("a device that was approved while it was away goes on with its name, and keeps what is typed", async () => {
+  const { say, answers, bodiesOf } = await openPage({
+    "device_copy.waiting_registration_read": waits,
+    "signin.ask_to_join": approved,
+    "signin.devices_list": ["signin.devices", { devices: [] }],
+    "rooms.list": [
+      "rooms.listed",
+      { rooms: [{ room: "1", room_name: "Kitchen" }] },
+    ],
+  });
+  expect(title()).toBe("Waiting for approval");
+  await say(...welcome());
+  expect(title()).toBe("Name this device");
+  const name = screen.getByLabelText("Device name");
+  fireEvent.change(name, { target: { value: "Kitchen tablet" } });
+  fireEvent.click(screen.getByRole("option", { name: /Create new device/ }));
+  fireEvent.change(screen.getByLabelText("Room"), {
+    target: { value: "kitchen" },
+  });
+
+  await say("session.connect_failed", {});
+  expect(button("Start over")).toBeNull();
+  await say(...welcome());
+  expect(bodiesOf("signin.ask_to_join")).toHaveLength(2);
+  expect(name.isConnected).toBe(true);
+  expect(button("Start over")).not.toBeNull();
+
+  answers["signin.register"] = [
+    "signin.granted",
+    { credential: "c", device: "d1" },
+  ];
+  answers["device_copy.identity_read"] = ofHousehold;
+  await press("Continue");
+  expect(bodiesOf("signin.register")).toMatchObject([
+    {
+      kind: "household",
+      form: "web_app",
+      name: "Kitchen tablet",
+      room: "Kitchen",
+      waiting_token: "t1",
+    },
+  ]);
   expect(isIdle()).toBe(true);
 });
 
@@ -1330,7 +1377,7 @@ test("a device that is not approved forgets that it waits", async () => {
   expect(bodiesOf("device_copy.waiting_registration_forget")).toHaveLength(1);
   // Home ended the connection. It is not announced again.
   await say(...welcome());
-  expect(bodiesOf("signin.register")).toHaveLength(1);
+  expect(bodiesOf("signin.ask_to_join")).toHaveLength(1);
   await press("Start over");
   expect(loadAnew).toHaveBeenCalledOnce();
 });
@@ -1347,7 +1394,7 @@ test("who stops waiting goes on waiting until home took the request back", async
     await say(...welcome());
     // Home may still make a new request, with another token.
     expect(startOver()).toBeNull();
-    await say("signin.waiting", { waiting_token: "t1" });
+    await say(...asked);
     await press("Start over");
     await press("Start over");
     expect(bodiesOf("signin.withdraw")).toEqual([{ waiting_token: "t1" }]);
@@ -1360,12 +1407,12 @@ test("who stops waiting goes on waiting until home took the request back", async
     expect(startOver()).toBeNull();
     // It still waits, so it is announced again.
     await say(...welcome());
-    expect(bodiesOf("signin.register")).toHaveLength(2);
+    expect(bodiesOf("signin.ask_to_join")).toHaveLength(2);
     expect(problem()).not.toBeNull();
     expect(bodiesOf("device_copy.waiting_registration_forget")).toEqual([]);
 
     expect(startOver()).toBeNull();
-    await say("signin.waiting", { waiting_token: "t1" });
+    await say(...asked);
     await press("Start over");
     await say("signin.withdrawn", {});
     expect(bodiesOf("device_copy.waiting_registration_forget")).toHaveLength(1);
@@ -1376,10 +1423,10 @@ test("who stops waiting goes on waiting until home took the request back", async
 });
 
 test("a new connection forgets an invite that was accepted before asking an admin", async () => {
-  const { say, bodiesOf } = await openPage({
+  const { say, answers, bodiesOf } = await openPage({
     "signin.methods_read": ["signin.methods", { has_google: false }],
     "signin.invite": ["signin.accepted", {}],
-    "signin.register": ["signin.waiting", { waiting_token: "t1" }],
+    "signin.ask_to_join": ["permission.denied", { reason: "" }],
   });
   const choose = (name: RegExp) =>
     act(async () => {
@@ -1395,22 +1442,21 @@ test("a new connection forgets an invite that was accepted before asking an admi
     target: { value: "123456" },
   });
   await press("Continue");
-  expect(title()).toBe("Name this device");
-  await press("Back");
+  // The invite was taken, and the request with it was not.
+  expect(title()).toBe("Enter your invite code");
+  expect(bodiesOf("signin.ask_to_join")).toHaveLength(1);
+  answers["signin.ask_to_join"] = asked;
   await press("Back");
   expect(bodiesOf("session.connect")).toEqual([]);
   await choose(/Ask an admin/);
   await press("Continue");
   expect(bodiesOf("session.connect")).toHaveLength(1);
-  fireEvent.change(screen.getByLabelText("Device name"), {
-    target: { value: "Kitchen tablet" },
-  });
-  await press("Continue");
   // It waits for the new connection.
-  expect(bodiesOf("signin.register")).toEqual([]);
+  expect(bodiesOf("signin.ask_to_join")).toHaveLength(1);
   await say(...welcome());
-  expect(bodiesOf("signin.register")).toHaveLength(1);
+  expect(bodiesOf("signin.ask_to_join")).toHaveLength(2);
   expect(bodiesOf("signin.invite")).toHaveLength(1);
+  expect(title()).toBe("Waiting for approval");
 });
 
 test("a page that does not fit the server any more loads the newest", async () => {
@@ -1603,7 +1649,7 @@ test("after a removal nothing shows, and the page waits until that is stored", a
 
 test("who stops waiting starts over only when that is stored", async () => {
   const { say, answers, loadAnew } = await openPage({
-    "signin.register": ["signin.waiting", { waiting_token: "t1" }],
+    "signin.ask_to_join": asked,
     "signin.withdraw": ["signin.withdrawn", {}],
     "device_copy.waiting_registration_read": waits,
     "device_copy.waiting_registration_forget": [
@@ -1626,7 +1672,7 @@ test("who stops waiting starts over only when that is stored", async () => {
 test("a household device joins without email, and waits once that is stored", async () => {
   const { say, answers, bodiesOf } = await openPage({
     "signin.methods_read": ["signin.methods", { has_google: false }],
-    "signin.register": ["signin.waiting", { waiting_token: "t1" }],
+    "signin.ask_to_join": asked,
     "device_copy.waiting_registration_save": [
       "device_copy.read_failed",
       { reason: "full" },
@@ -1642,18 +1688,17 @@ test("a household device joins without email, and waits once that is stored", as
   await press("Continue");
   expect(title()).toBe("How do you want to join?");
   await press("Continue");
-  fireEvent.change(screen.getByLabelText("Device name"), {
-    target: { value: "Kitchen tablet" },
-  });
-  fireEvent.change(screen.getByLabelText("Room"), {
-    target: { value: "Kitchen" },
-  });
-  await press("Continue");
-  expect(bodiesOf("rooms.list")).toEqual([]);
   expect(title()).toBe("Heem could not save this");
   answers["device_copy.waiting_registration_save"] = waits;
   await press("Try again");
   expect(title()).toBe("Waiting for approval");
+  expect(screen.getByText("47")).toBeTruthy();
+  // Before the approval it may not read what the household has.
+  expect(bodiesOf("rooms.list")).toEqual([]);
+  expect(bodiesOf("signin.devices_list")).toEqual([]);
+  await say(...approved);
+  expect(title()).toBe("Name this device");
+  expect(bodiesOf("signin.devices_list")).toHaveLength(1);
   expect(bodiesOf("device_copy.waiting_registration_save")).toEqual([
     registration,
     registration,
@@ -1815,7 +1860,9 @@ test("a sign-out that is not cleared is only cleared again, also by a new page",
   expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
   await confirm("Sign out", "Sign out");
   expect(clearCopy).toHaveBeenCalledTimes(2);
-  expect(bodiesOf("devices.revoke")).toEqual([{ device: "d1" }]);
+  expect(bodiesOf("devices.revoke")).toEqual([
+    { device: "d1", keeps_device: true },
+  ]);
   expect(loadAnew).not.toHaveBeenCalled();
   cleanup();
 

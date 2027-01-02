@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::envelope::Message;
-use crate::ids::{Credential, DeviceId, PersonId};
+use crate::ids::{Credential, DeviceId, PersonId, Timestamp};
 use crate::people::Role;
 use crate::session::Capabilities;
 
@@ -87,6 +87,89 @@ impl Message for SignInInvite {
     const TYPE: &'static str = "signin.invite";
 }
 
+/// Device to server: a household device asks to join, and waits for an admin. Answered by
+/// `signin.waiting`, or by `signin.approved` when an admin approved it already.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct AskToJoin {
+    /// What the device is.
+    pub form: DeviceForm,
+    /// What the device can do.
+    pub capabilities: Capabilities,
+    /// The waiting token of an earlier `signin.waiting`, when the device announces itself
+    /// again. Without it, or with one the server does not know, it is a new request.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub waiting_token: Option<String>,
+}
+
+impl Message for AskToJoin {
+    const TYPE: &'static str = "signin.ask_to_join";
+}
+
+/// Server to device: an admin approved the request, and the device goes on with its name
+/// and its room. It answers `signin.ask_to_join`, and comes unasked when an admin approves
+/// while the device is connected.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct JoinApproved {
+    /// The waiting token of the request, for `signin.register`.
+    pub waiting_token: String,
+}
+
+impl Message for JoinApproved {
+    const TYPE: &'static str = "signin.approved";
+}
+
+/// Device to server: which devices it may take the place of. Only after an accepted
+/// personal sign-in or for an approved request to join; `permission.denied` before that.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, TS)]
+pub struct ListExistingDevices {
+    /// The key of the browser it is in, as in `signin.register`. Only a browser sends it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub browser_key: Option<String>,
+}
+
+impl Message for ListExistingDevices {
+    const TYPE: &'static str = "signin.devices_list";
+}
+
+/// A device whose place a device that is being set up may take.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct ExistingDevice {
+    /// The id of the device.
+    pub device: DeviceId,
+    /// Its name.
+    pub device_name: String,
+    /// The name of the room it is in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub room_name: Option<String>,
+    /// What it is. Absent when it never said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub form: Option<DeviceForm>,
+    /// When it was added.
+    pub registered_at: Timestamp,
+    /// Whether it is connected now.
+    pub connected: bool,
+    /// Whether it was registered in the browser whose key was sent. One browser can be
+    /// several, each of another form. Absent means false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub is_this_browser: bool,
+}
+
+/// Server to device: the devices it may take the place of, by name.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct ExistingDevices {
+    /// A person's own personal devices, with their admin panels, or the household devices.
+    pub devices: Vec<ExistingDevice>,
+}
+
+impl Message for ExistingDevices {
+    const TYPE: &'static str = "signin.devices";
+}
+
 /// Device to server: the last step, with the device's name and room.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 pub struct Register {
@@ -102,11 +185,27 @@ pub struct Register {
     pub room: Option<String>,
     /// What the device can do.
     pub capabilities: Capabilities,
-    /// The waiting token of an earlier `signin.waiting`, when a household device announces
-    /// itself again.
+    /// The waiting token of an approved request. A household device needs it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub waiting_token: Option<String>,
+    /// The device whose place this one takes, from `signin.devices`. Absent: a new device.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub existing_device: Option<DeviceId>,
+    /// The person said that this device takes the place of `existing_device` also while that
+    /// one is online, which signs it out there. Absent means false: such a device is then
+    /// refused with `device_is_online`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub confirms_online_device: bool,
+    /// The random key a browser keeps, of at least 32 characters, so that it stays the same
+    /// device. Every page that signs in from a browser sends it. It is no sign-in. An admin
+    /// panel gets its device back by it; any other form finds it with
+    /// `signin.devices_list`. Ignored when it is shorter.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub browser_key: Option<String>,
 }
 
 impl Message for Register {
@@ -116,10 +215,12 @@ impl Message for Register {
 /// Server to device: waiting for an admin to approve the device.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 pub struct WaitingForApproval {
-    /// The secret the device keeps and sends with `signin.register` when it announces itself
-    /// again, to take over its own request. A device that takes over its request gets the
-    /// same token back.
+    /// The secret the device keeps and sends with `signin.ask_to_join` when it announces
+    /// itself again, to take over its own request. A device that takes over its request gets
+    /// the same token back.
     pub waiting_token: String,
+    /// The number of two digits that the device shows, and the admin panel with the request.
+    pub match_number: u8,
 }
 
 impl Message for WaitingForApproval {
@@ -197,6 +298,13 @@ pub enum RefusedReason {
     NotApproved,
     /// The first set-up of the server is not finished, so no web app is signed in.
     SetupNotFinished,
+    /// The existing device that was chosen cannot be taken over: it is removed, of another
+    /// kind or of somebody else, or an admin panel registers. The device chooses again.
+    DeviceNotAvailable,
+    /// The existing device that was chosen is online, and the person did not say that it may
+    /// be taken over then. Nothing changed: the device asks the person, and may register
+    /// again with `confirms_online_device`.
+    DeviceIsOnline,
 }
 
 /// Server to device: the code or invite was refused.

@@ -15,8 +15,8 @@ use heem_protocol::assistants::{AssignedAssistant, AssistantsAssigned};
 use heem_protocol::ids::AssistantId;
 use heem_protocol::reference::Step;
 use heem_protocol::signin::{
-    CodeSent, DeviceKind, Granted, Refused, RefusedReason, SignInAccepted, SignInCode, SignInEmail,
-    WaitingForApproval,
+    AskToJoin, CodeSent, DeviceKind, Granted, Refused, RefusedReason, SignInAccepted, SignInCode,
+    SignInEmail, WaitingForApproval,
 };
 use heem_protocol::voice::{DeviceState, Speaker, Typed, VoiceState, VoiceText};
 use heem_protocol::{Envelope, Message};
@@ -125,23 +125,13 @@ impl FakeCore {
 
     fn register(&self, envelope: &Envelope, kind: DeviceKind, ui: &Ui) {
         let confirmed = self.lock().attempts.values().any(|a| a.confirmed);
-        if !confirmed {
-            answer(
-                ui,
-                envelope,
-                &Refused {
-                    reason: RefusedReason::Wrong,
-                },
-            );
-        } else if kind == DeviceKind::Household {
-            // The fake has no admin, so the device stays waiting.
-            answer(
-                ui,
-                envelope,
-                &WaitingForApproval {
-                    waiting_token: "token".into(),
-                },
-            );
+        if kind == DeviceKind::Household {
+            // The fake has no admin, so no request is ever approved.
+            let reason = RefusedReason::NotApproved;
+            answer(ui, envelope, &Refused { reason });
+        } else if !confirmed {
+            let reason = RefusedReason::Wrong;
+            answer(ui, envelope, &Refused { reason });
         } else {
             answer(ui, envelope, &self.granted);
             // The real server names the device's assistants right after the grant.
@@ -243,6 +233,16 @@ impl Core for FakeCore {
             self.email(&envelope, &email, ui);
         } else if let Some(Ok(code)) = envelope.decode::<SignInCode>() {
             self.code(&envelope, &code, ui);
+        } else if envelope.is::<AskToJoin>() {
+            // The fake has no admin, so the device stays waiting.
+            answer(
+                ui,
+                &envelope,
+                &WaitingForApproval {
+                    waiting_token: "token".into(),
+                    match_number: 42,
+                },
+            );
         } else if envelope.kind == "signin.register" {
             // Only the kind of a registration matters to the fake.
             if let Ok(kind) = serde_json::from_value(envelope.body["kind"].clone()) {
@@ -306,6 +306,7 @@ mod tests {
     }
 
     const EMAIL: &str = r#"{"email":"alex@example.com"}"#;
+    const REGISTER_PERSONAL: &str = r#"{"kind":"personal","name":"Desk"}"#;
     const REGISTER_HOUSEHOLD: &str = r#"{"kind":"household","name":"Hall"}"#;
 
     #[test]
@@ -328,17 +329,13 @@ mod tests {
     #[test]
     fn a_household_device_waits_and_is_never_granted() {
         let (bridge, got) = bridge();
-        say(&bridge, &got, 1, "signin.email", EMAIL);
-        say(
-            &bridge,
-            &got,
-            2,
-            "signin.code",
-            r#"{"email":"alex@example.com","code":"123456"}"#,
-        );
-        let sent = say(&bridge, &got, 3, "signin.register", REGISTER_HOUSEHOLD);
+        let asks = r#"{"form":"desktop","capabilities":{}}"#;
+        let sent = say(&bridge, &got, 1, "signin.ask_to_join", asks);
         assert_eq!(sent.len(), 1);
         assert!(sent[0].is::<WaitingForApproval>());
+        let sent = say(&bridge, &got, 2, "signin.register", REGISTER_HOUSEHOLD);
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].body["reason"], "not_approved");
     }
 
     #[test]
@@ -369,7 +366,7 @@ mod tests {
             "signin.email",
             r#"{"email":"sam@example.com"}"#,
         );
-        let sent = say(&bridge, &got, 4, "signin.register", REGISTER_HOUSEHOLD);
+        let sent = say(&bridge, &got, 4, "signin.register", REGISTER_PERSONAL);
         assert_eq!(sent.len(), 1);
         assert!(sent[0].is::<Refused>());
     }

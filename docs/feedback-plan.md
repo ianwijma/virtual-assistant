@@ -123,17 +123,17 @@ log.
 - Reproduce the back button on a release build for Android first. A failure
   to listen for it is logged.
 - The settings on the phone get a Back on the screen.
-- Text fields are 16 px on touch screens, in the web app and the admin
-  panel.
+- The web app and the admin panel never zoom (decision 2825). This is built,
+  without a change to the size of the text, and is still to be tried on the
+  owner's iPhone.
 
-Both change what a person sees, so each gets a picture of before and after.
+The Back changes what a person sees, so it gets a picture of before and
+after.
 
-Owns: `packages/app-frame`, the fields in `packages/ui`,
-`apps/client/src/tauriPlatform`, the search field of
-`apps/web-admin/src/pages/logs`.
+Owns: `packages/app-frame`, `apps/client/src/tauriPlatform`.
 
 Done when: The back button and Back both leave the settings on a phone, and
-no field zooms in Safari on the owner's iPhone.
+nothing zooms in Safari on the owner's iPhone, by a field or by two fingers.
 
 ### 3. Names and guests
 

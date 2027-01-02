@@ -7,14 +7,16 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use futures::{SinkExt, StreamExt};
-use heem_protocol::ids::{Credential, PersonId};
+use heem_protocol::devices::{ApproveDevice, DeviceDone, ListWaitingDevices, WaitingDevices};
+use heem_protocol::ids::{Credential, DeviceId, PersonId};
 use heem_protocol::people::{InvitePerson, PersonInvited, Role};
 use heem_protocol::session::{Capabilities, Hello, PROTOCOL_VERSION, Welcome};
 use heem_protocol::setup::{
     MailSecurity, SetupAiProvider, SetupHousehold, SetupMailAccount, SetupSaved,
 };
 use heem_protocol::signin::{
-    CodeSent, DeviceForm, DeviceKind, Granted, Register, SignInAccepted, SignInCode, SignInEmail,
+    AskToJoin, CodeSent, DeviceForm, DeviceKind, Granted, JoinApproved, Register, SignInAccepted,
+    SignInCode, SignInEmail, WaitingForApproval,
 };
 use heem_protocol::{Envelope, Message, MessageId, MessageIds};
 use heem_server::RunningServer;
@@ -250,6 +252,23 @@ impl TestClient {
         form: DeviceForm,
         capabilities: Capabilities,
     ) -> Granted {
+        self.confirm_email(sink, email).await;
+        self.ask(&Register {
+            kind: DeviceKind::Personal,
+            form,
+            name: format!("{email} laptop"),
+            room: None,
+            capabilities,
+            waiting_token: None,
+            existing_device: None,
+            confirms_online_device: false,
+            browser_key: None,
+        })
+        .await
+    }
+
+    /// Have an emailed code accepted, and register nothing yet.
+    pub async fn confirm_email(&mut self, sink: &SmtpSink, email: &str) {
         let mails_before = mail_count_to(sink, email);
         let _: CodeSent = self
             .ask(&SignInEmail {
@@ -271,15 +290,46 @@ impl TestClient {
                 code,
             })
             .await;
+    }
+
+    /// Ask to join as this household device, and have the admin approve it. Gives the
+    /// waiting token.
+    pub async fn ask_and_get_approved(
+        &mut self,
+        admin: &mut TestClient,
+        register: &Register,
+    ) -> String {
+        let waiting: WaitingForApproval = self.ask(&asks_to_join(register)).await;
+        admin.approve(waiting.match_number).await;
+        let (approved, _) = self.expect::<JoinApproved>().await;
+        assert_eq!(approved.waiting_token, waiting.waiting_token);
+        approved.waiting_token
+    }
+
+    /// Become this household device: ask to join, be approved by the admin and register.
+    pub async fn join_household(&mut self, admin: &mut TestClient, register: Register) -> Granted {
+        let waiting_token = self.ask_and_get_approved(admin, &register).await;
         self.ask(&Register {
-            kind: DeviceKind::Personal,
-            form,
-            name: format!("{email} laptop"),
-            room: None,
-            capabilities,
-            waiting_token: None,
+            waiting_token: Some(waiting_token),
+            ..register
         })
         .await
+    }
+
+    /// Approve the request that shows this number, as an admin. Gives the request's id.
+    pub async fn approve(&mut self, match_number: u8) -> DeviceId {
+        let waiting: WaitingDevices = self.ask(&ListWaitingDevices {}).await;
+        let request = waiting
+            .devices
+            .into_iter()
+            .find(|request| request.match_number == match_number)
+            .expect("the device waits");
+        let _: DeviceDone = self
+            .ask(&ApproveDevice {
+                device: request.device.clone(),
+            })
+            .await;
+        request.device
     }
 
     /// Invite a person, as an admin.
@@ -291,6 +341,30 @@ impl TestClient {
             })
             .await;
         invited.person
+    }
+}
+
+/// What a new household device registers with, before it has its waiting token.
+pub fn household_device(form: DeviceForm, name: &str) -> Register {
+    Register {
+        kind: DeviceKind::Household,
+        form,
+        name: name.to_string(),
+        room: None,
+        capabilities: Capabilities::default(),
+        waiting_token: None,
+        existing_device: None,
+        confirms_online_device: false,
+        browser_key: None,
+    }
+}
+
+/// The announcement of a household device that registers like this.
+pub fn asks_to_join(register: &Register) -> AskToJoin {
+    AskToJoin {
+        form: register.form,
+        capabilities: register.capabilities.clone(),
+        waiting_token: register.waiting_token.clone(),
     }
 }
 

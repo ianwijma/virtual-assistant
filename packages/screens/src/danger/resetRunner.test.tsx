@@ -32,6 +32,7 @@ function setUp({
   refusal?: BeginRefusal;
 } = {}) {
   const calls: string[] = [];
+  const revoked: unknown[] = [];
   const listeners = new Set<() => void>();
   let reply: (type: string) => void = () => {};
   const envelope = (type: string): Envelope => ({ type, id: 1, body: {} });
@@ -39,10 +40,11 @@ function setUp({
     for (const listener of [...listeners]) listener();
   };
   const bridge = {
-    request: (type: string) => {
+    request: (type: string, body: unknown) => {
       calls.push(type);
       if (type !== "devices.revoke")
         return Promise.resolve(envelope("session.done"));
+      revoked.push(body);
       const answer = new Promise<Envelope>((resolve) => {
         reply = (answered) => resolve(envelope(answered));
       });
@@ -78,6 +80,7 @@ function setUp({
   };
   return {
     calls,
+    revoked,
     runner,
     run,
     lose,
@@ -97,6 +100,19 @@ test("a reset goes on after a time-out, a refusal and while not signed in", asyn
   const { calls, run } = setUp();
   expect(await run("reset", { signedIn: false })).toBeUndefined();
   expect(calls).toEqual(["begin", ...cleared]);
+});
+
+test("home keeps a person's device in its list, and removes one of the household", async () => {
+  for (const kind of ["reset", "sign_out"] as const) {
+    const personal = setUp();
+    await personal.run(kind);
+    expect(personal.revoked).toEqual([
+      { device: "device-1", keeps_device: true },
+    ]);
+    const household = setUp();
+    await household.run(kind, { adminConfirms: true });
+    expect(household.revoked).toEqual([{ device: "device-1" }]);
+  }
 });
 
 test("a sign out goes on after an error answer, and not while signed out and refused", async () => {

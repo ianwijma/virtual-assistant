@@ -51,6 +51,11 @@ export interface AppPlatform {
   leftOutAreas?: readonly string[];
   /** The form this device registers with, asked when it does. */
   registrationForm(): DeviceForm;
+  /**
+   * The key by which home knows this browser again. Only a browser has one, and
+   * only when it can keep it.
+   */
+  browserKey?(): string | undefined;
   /** What this device can do, as the app states it when it connects. */
   capabilities(): Promise<Capabilities>;
   /**

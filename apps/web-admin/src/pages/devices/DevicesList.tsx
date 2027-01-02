@@ -1,5 +1,6 @@
 import {
   Browser,
+  CaretRight,
   Desktop,
   DeviceMobile,
   DeviceTablet,
@@ -11,10 +12,12 @@ import type {
   DeviceKind,
   ListedDevice,
   ListedInvite,
+  OpenWithoutSignIn,
   WaitingDevice,
 } from "@heem/bridge";
 import {
   Button,
+  Chip,
   Dot,
   EmptyLine,
   Icon,
@@ -65,17 +68,64 @@ function inviteLine(invite: ListedInvite): string {
     : `${added} · until ${whenWords(invite.valid_until)}`;
 }
 
+/** What is open without a sign-in: only the web app and the admin panel say what they are. */
+function openKind(form?: DeviceForm) {
+  if (form === "web_app") return { word: "Web app", icon: FORMS.web_app.icon };
+  if (form === "admin_panel") {
+    return { word: "Admin panel", icon: FORMS.admin_panel.icon };
+  }
+  return { word: "App", icon: DeviceMobile };
+}
+
+/** The folded list, closed at the start. Its rows cannot be chosen. */
+function NotSignedInList({ open }: { open: OpenWithoutSignIn[] }) {
+  return (
+    <details className="group flex-none">
+      <summary className="type-body-strong flex min-h-row cursor-pointer list-none items-center gap-3 px-pad py-2 text-text outline-solid outline-transparent outline-focus hover:bg-control-hover focus-visible:outline-accent [&::-webkit-details-marker]:hidden">
+        <span className="flex text-text-2 group-open:rotate-90">
+          <Icon icon={CaretRight} small />
+        </span>
+        <span className="flex-1">Not signed in</span>
+        <Chip>{open.length}</Chip>
+      </summary>
+      <List>
+        {open.map((one, place) => {
+          const kind = openKind(one.form);
+          return (
+            <Row
+              // The server gives these no key; they hold no state of their own.
+              key={place}
+              leading={
+                <IconBox>
+                  <Icon icon={kind.icon} small />
+                </IconBox>
+              }
+              title={kind.word}
+              description={`Open since ${whenWords(one.connected_at)}`}
+            />
+          );
+        })}
+      </List>
+    </details>
+  );
+}
+
 export type DevicesListProps = {
   /** Every device the server lists; a revoked one is left out here. */
   devices: ListedDevice[];
-  /** Devices that asked to join, by id, name and form. */
-  waiting: Pick<WaitingDevice, "device" | "name" | "form">[];
+  /** Devices that asked to join. They have no name or room yet. */
+  waiting: Pick<
+    WaitingDevice,
+    "device" | "form" | "match_number" | "requested_at"
+  >[];
   invites: ListedInvite[];
+  /** What is open without a sign-in. */
+  notSignedIn: OpenWithoutSignIn[];
   chosenId?: string;
   onChoose: (device: string) => void;
   onInvite: () => void;
   onWithdraw: (code: string) => void;
-  /** A member sees only the devices list: no waiting devices, invites or invite button. */
+  /** A member sees only the devices list: no other list and no invite button. */
   member?: boolean;
 };
 
@@ -87,6 +137,7 @@ export function DevicesList(props: DevicesListProps) {
   const { devices, chosenId, onChoose, onInvite, member } = props;
   const waiting = member ? [] : props.waiting;
   const invites = member ? [] : props.invites;
+  const notSignedIn = member ? [] : props.notSignedIn;
   const signedIn = devices.filter((one) => !one.revoked);
   return (
     <>
@@ -103,8 +154,8 @@ export function DevicesList(props: DevicesListProps) {
                       <Icon icon={kindIcon("household", one.form)} small />
                     </IconBox>
                   }
-                  title={one.name}
-                  description={`Waiting · ${kindLabel("household", one.form)}`}
+                  title={`${kindLabel("household", one.form)} · ${one.match_number}`}
+                  description={`Asked ${whenWords(one.requested_at)}`}
                   end={<Dot kind="warning" label="Waiting" />}
                   selected={one.device === chosenId}
                   onClick={() => onChoose(one.device)}
@@ -142,6 +193,7 @@ export function DevicesList(props: DevicesListProps) {
             </List>
           </div>
         )}
+        {notSignedIn.length > 0 ? <NotSignedInList open={notSignedIn} /> : null}
         {/* Provisional: open invites sit in the list as a group, each with Withdraw (Q4). */}
         {invites.length > 0 ? (
           <div className="flex flex-col">

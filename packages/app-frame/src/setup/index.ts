@@ -7,4 +7,4 @@ export {
   sendTyped,
   watchAssignedAssistant,
 } from "../chat/conversation";
-export { pair, register, requestCode, sendCode } from "./pairing";
+export { askToJoin, pair, register, requestCode, sendCode } from "./pairing";

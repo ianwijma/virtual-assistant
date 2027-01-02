@@ -8,6 +8,10 @@
 @source "./**/*.{ts,tsx}";
 
 /* The small base every client needs. */
+html {
+  /* A touch scrolls and never zooms (decision 2825). */
+  touch-action: pan-x pan-y;
+}
 body {
   font: var(--type-body);
   color: var(--text);
