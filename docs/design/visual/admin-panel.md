@@ -521,6 +521,10 @@ pictures is a stand-in.
 - **Before a figure is added the admin sees everything:** the picture, the
   facts, the warnings, the looks, and every tag with the text the AI model
   gets, a play button and a switch to leave it out. Then Add.
+- **With more than 20 tags switched on there is a warning,** in the same bar
+  as "Heavy model": "24 moves, about 480 tokens in every answer. It gets hard
+  for an AI model to pick the right one." It goes away when enough are
+  switched off. Add works all the same.
 
 ![Three files that cannot be added](mockups/own-assistant/figure-refused.webp)
 

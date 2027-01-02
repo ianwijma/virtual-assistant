@@ -253,9 +253,10 @@ you to do something a tag here shows, do it: put that tag in your reply.
   The manifest's text is used as written, so a figure's author writes it
   for the model.
 - **About 15 to 20 tokens a line.** Nine tags cost about 150 to 200
-  tokens; twenty about 300 to 400. A figure offers at most 20 tags to the
-  model. A small local model follows a short list better than a long
-  one.
+  tokens; twenty about 300 to 400. Every tag that is switched on is
+  offered. A small local model follows a short list better than a long
+  one, so above 20 the admin gets
+  [a warning](../figure/figure-format.md#what-it-can-do-the-tags).
 - **The section is the same for every request** to that assistant on a
   device with a character. It sits in the fixed part of the prompt, so a
   provider that caches prompts can reuse it.
