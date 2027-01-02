@@ -3,6 +3,7 @@
 
 pub mod blur;
 pub mod command_shortcuts;
+pub mod full_screen;
 pub mod gnome_extension;
 pub mod gnome_windows;
 pub mod keep_awake;
