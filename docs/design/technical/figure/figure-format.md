@@ -94,8 +94,8 @@ fallback = "smile"            # when it cannot be shown
 
 **Rules for tags:**
 
-- There is no limit to how many. The model is told all of them in every
-  answer, so a long list makes it harder to choose the right one, most of all
+- There is no limit to how many. Every tag that is switched on is in the
+  prompt, so a long list makes it harder to choose the right one, most of all
   for a small model at home. Above 20 a warning says so, with about how many
   tokens they take: 20 for each tag. The figure can still be added. 20 is a
   guess; nothing was measured.
