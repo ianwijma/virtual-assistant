@@ -8,10 +8,12 @@ assistant, where this part works. It is to be confirmed in Rust.
 ## Design
 
 - Providers are modular and configurable: local voices and cloud ones
-  behind one interface, chosen on the Speech page of the
+  behind one interface, chosen on the Talking page of the
   [admin panel](../clients/web-admin.md), where a voice can be tested.
   The page sets the household's default voice. An assistant's own voice
-  wins. See [speech to text](speech-to-text.md).
+  wins. A household can also make voices of its own, see
+  [voice cloning](voice-cloning.md). See
+  [speech to text](speech-to-text.md).
 - A local voice must be enough for the system to work.
 - **The default voice is downloaded when the server is first set up,**
   not bundled in the package.
@@ -88,11 +90,13 @@ assistant, where this part works. It is to be confirmed in Rust.
 
 ## Cloud voices
 
-- **The key is given on the Speech page,** in the group "Cloud voices":
+- **The key is given on the Talking page,** in the group "Cloud voices":
   one row for each company, with whether it is set up. An opened row takes
   the key, which is kept in the vault (`elevenlabs_api_key`,
-  `cartesia_api_key`). A new or removed key counts at once.
-- **A company with a key has its voices in the list,** on the Speech page
+  `cartesia_api_key`). A new or removed key counts at once. ElevenLabs
+  also writes down speech with the same key, which can be given on the
+  Listening page too.
+- **A company with a key has its voices in the list,** on the Talking page
   and on an assistant's page. ElevenLabs lists the voices of the account,
   Cartesia its English voices, at most 500 of each. The server asks a
   company only when somebody looks at the list, and answers with what it
@@ -111,7 +115,9 @@ assistant, where this part works. It is to be confirmed in Rust.
   own assistant too.
 - **Only an admin chooses a cloud voice,** also for a member's own
   assistant, as it spends the household's key. The server keeps the stored
-  voice when a member sends another cloud voice.
+  voice when a member sends another cloud voice. A
+  [cloned voice](voice-cloning.md) of the household is the exception: a
+  member may choose it for their own assistant.
 - **When a cloud voice fails, the server's own voice goes on.** It says the
   clause that broke off again from its start, and then the rest. A voice
   counts as failed on an error, or when no sound comes for 5 seconds. It is

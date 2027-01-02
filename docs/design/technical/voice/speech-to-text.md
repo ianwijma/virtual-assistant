@@ -9,11 +9,11 @@ assistant, where this part works. It is to be confirmed in Rust.
 ## Design
 
 - Providers are modular and configurable: local models and cloud ones
-  behind one interface, chosen on the Speech page of the
-  [admin panel](../clients/web-admin.md), which also holds the language,
-  the voice, the wake word sensitivity and a test of each. The Speech
-  page sets the provider of each side, speech to text and text to
-  speech, and the household's default language and voice. An assistant's own language and voice win.
+  behind one interface, chosen on the Listening page of the
+  [admin panel](../clients/web-admin.md), which also holds the wake word
+  sensitivity and a test of each. The household's default language and
+  voice, and so the provider of text to speech, are set on the Talking
+  page. An assistant's own language and voice win.
 - A local model must be enough for the system to work.
 - **The default model is downloaded when the server is first set up,**
   not bundled in the package. See
@@ -84,7 +84,7 @@ assistant, where this part works. It is to be confirmed in Rust.
   Deepgram reads what was said meanwhile hardly faster than it was spoken,
   so a short sentence there gains little.
 
-- **The Speech page says so** under the choice, as with a cloud voice.
+- **The Listening page says so** under the choice, as with a cloud voice.
 - **When the company cannot write it down, the server's own model does,**
   from the same sound, so nothing has to be said again.
   A company that failed is left alone for a minute, unless its key
@@ -113,13 +113,13 @@ assistant, where this part works. It is to be confirmed in Rust.
   does, and nothing leaves the house. Moonshine hears everything all the
   same, and its text counts when Parakeet is not ready or not in time.
 - **It is downloaded only when it is chosen.** After the choice is saved,
-  the Speech page offers the download: 488 MB, 656 MB on the disk, and 1.15
+  the Listening page offers the download: 488 MB, 656 MB on the disk, and 1.15
   GB for a moment while it is unpacked. A server with another choice does
   not need it. The files stay on the disk when another model is chosen
   later.
 - **It is in memory only while it is chosen.** It takes about 1.2 GB. With
   less than 1.5 GB of free memory it is not loaded, as the system could end
-  the whole server. The Speech page says why, and its test does too.
+  the whole server. The Listening page says why, and its test does too.
 - **It reads a turn when it is finished,** as a whole, with at most four
   processor threads, and one turn at a time. Measured on 29 December 2026
   on the development machine: 0.08 seconds for 2 seconds of sound, 0.2 for 6
@@ -134,9 +134,9 @@ assistant, where this part works. It is to be confirmed in Rust.
   pieces of speech, and without it for 2.
 - **Speech of more than 30 seconds is always written down by Moonshine.**
 - **The model finds the language by itself.** It knows 25 European
-  languages, and the language on the Speech page is not given to it.
+  languages, and the language on the Talking page is not given to it.
 
-## The tests on the Speech page
+## The tests on the Listening page
 
 - **Both listen to the admin.** Test turns into Stop, and the page listens
   through the browser's microphone until Stop is pressed, for 8 seconds at
